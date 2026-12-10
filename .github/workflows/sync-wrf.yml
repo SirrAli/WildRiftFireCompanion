@@ -1,0 +1,63 @@
+name: Sync All 144 Builds from WildRiftFire
+
+on:
+  workflow_dispatch:
+    inputs:
+      champions:
+        description: 'Optional comma-separated champions (leave empty for ALL 144)'
+        required: false
+        default: ''
+      concurrency:
+        description: 'Parallel browser tabs (3-5 recommended)'
+        required: false
+        default: '4'
+
+permissions:
+  contents: write
+
+jobs:
+  sync-wildriftfire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Playwright & Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          playwright install chromium
+
+      - name: Run WildRiftFire Sync Script
+        env:
+          INPUT_CHAMPS: ${{ github.event.inputs.champions }}
+          INPUT_CONCURRENCY: ${{ github.event.inputs.concurrency }}
+        run: |
+          python scripts/sync_wrf.py \
+            --input master_wr_live.json \
+            --output master_wr_live.json \
+            --also-update-asset app/src/main/assets/master_wr_7.3g.json \
+            --champs "$INPUT_CHAMPS" \
+            --concurrency "${INPUT_CONCURRENCY:-4}"
+
+      - name: Commit & Push Updated master_wr_live.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet master_wr_live.json app/src/main/assets/master_wr_7.3g.json 2>/dev/null; then
+            echo "No build changes detected."
+          else
+            git add master_wr_live.json
+            if [ -f app/src/main/assets/master_wr_7.3g.json ]; then
+              git add app/src/main/assets/master_wr_7.3g.json
+            fi
+            git commit -m "Auto-sync WildRiftFire builds into master_wr_live.json [skip ci]"
+            git push
+          fi
