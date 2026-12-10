@@ -252,6 +252,7 @@ def candidate_slugs(champ: Dict[str, Any]) -> List[str]:
     nm = champ["name"].lower()
     raw = [
         base,
+        re.sub(r"[^a-z0-9]+", "-", nm.replace("&", "amp").replace("'", "")).strip("-"),
         re.sub(r"[^a-z0-9]+", "-", nm.replace("&", "and").replace("'", "")).strip("-"),
         re.sub(r"[^a-z0-9]+", "-", nm.replace("&", "").replace("'", "")).strip("-"),
         re.sub(r"[^a-z0-9]+", "-", nm.split("&")[0].replace("'", "")).strip("-"),
