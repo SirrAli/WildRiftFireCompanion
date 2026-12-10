@@ -234,7 +234,19 @@ def sustain_text(core: List[str], boot_t3: str, runes: Dict[str, Any], fallback:
     return " + ".join(p[:4]) if p else fallback
 
 async def scrape_one(ctx, champ: Dict[str, Any], lk: Dict[str, Dict[str, str]], sem: asyncio.Semaphore) -> Tuple[str, Optional[Dict[str, Any]], Optional[str]]:
-    url = f"https://www.wildriftfire.com/guide/{champ['slug']}"
+    base_slug = champ["slug"]
+    slugs = list(dict.fromkeys([
+        base_slug,
+        base_slug.replace("-", ""),
+        champ["name"].lower().replace(" & ", "-").replace(" ", "-").replace("'", ""),
+        champ["name"].split("&")[0].strip().lower().replace(" ", "-"),
+    ]))
+    async with sem:
+        for attempt in range(3):
+            slug = slugs[min(attempt, len(slugs) - 1)]
+            url = f"https://www.wildriftfire.com/guide/{slug}"
+            page = await ctx.new_page()
+            try:
     async with sem:
         for attempt in range(3):
             page = await ctx.new_page()
