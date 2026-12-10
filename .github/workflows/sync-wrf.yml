@@ -31,16 +31,16 @@ jobs:
 
       - name: Install Playwright & Chromium
         run: |
-          python -m pip install --upgrade pip
           pip install playwright
           playwright install chromium
 
-      - name: Run WildRiftFire Sync Script
+      - name: Verify & Run WildRiftFire Sync Script
         env:
           INPUT_CHAMPS: ${{ github.event.inputs.champions }}
           INPUT_CONCURRENCY: ${{ github.event.inputs.concurrency }}
         run: |
-          python scripts/sync_wrf.py \
+          grep -q "__main__" scripts/sync_wrf.py || { echo "ERROR: scripts/sync_wrf.py was truncated during paste!"; exit 1; }
+          python -u scripts/sync_wrf.py \
             --input master_wr_live.json \
             --output master_wr_live.json \
             --also-update-asset app/src/main/assets/master_wr_7.3g.json \
@@ -51,13 +51,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet master_wr_live.json app/src/main/assets/master_wr_7.3g.json 2>/dev/null; then
-            echo "No build changes detected."
-          else
+          if [ -n "$(git status --porcelain master_wr_live.json app/src/main/assets/master_wr_7.3g.json 2>/dev/null)" ]; then
             git add master_wr_live.json
-            if [ -f app/src/main/assets/master_wr_7.3g.json ]; then
-              git add app/src/main/assets/master_wr_7.3g.json
-            fi
+            [ -f app/src/main/assets/master_wr_7.3g.json ] && git add app/src/main/assets/master_wr_7.3g.json
             git commit -m "Auto-sync WildRiftFire builds into master_wr_live.json [skip ci]"
             git push
+          else
+            echo "No build changes detected."
           fi
