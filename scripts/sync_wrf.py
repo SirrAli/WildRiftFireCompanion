@@ -281,6 +281,7 @@ async def scrape_one(ctx, champ: Dict[str, Any], lk: Dict[str, Dict[str, str]], 
                     except Exception:
                         await page.wait_for_timeout(2500)
                     parsed = parse_guide(await page.evaluate(DOM_JS), lk, champ["name"])
+                    parsed["resolvedSlug"] = slug
                     if len(parsed["core"]) < 5 and attempt < 2:
                         await asyncio.sleep(2.0 * (attempt + 1))
                         continue
@@ -332,6 +333,8 @@ async def run(args) -> int:
         for u in parsed["unknownItems"]:
             unk_all.add(f"{name}: {u}")
         b, ch = c["build"], []
+        if parsed.get("resolvedSlug") and c.get("slug") != parsed["resolvedSlug"]:
+            ch.append(f"Slug: {c.get('slug')} -> {parsed['resolvedSlug']}"); c["slug"] = parsed["resolvedSlug"]
         if len(parsed["core"]) == 5:
             if b["core"] != parsed["core"]:
                 ch.append(f"Items: {b['core']} -> {parsed['core']}"); b["core"] = parsed["core"]
