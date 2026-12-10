@@ -36,7 +36,7 @@ ITEM_ALIASES = {
     "seekers armguard": "Seeker's Armguard", "mejais soulstealer": "Mejai's Soulstealer",
     "blade of the ruined king": "Blade of the Ruined King", "botrk": "Blade of the Ruined King",
     "collector": "The Collector",
-}
+    "staff of flowing water": "Staff of Flowing Water",
 
 RUNE_ALIASES = {
     "summon aery": "Aery", "aery": "Aery", "coup de grace": "Coup de Grace",
