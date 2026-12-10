@@ -290,3 +290,98 @@ async def scrape_one(ctx, champ: Dict[str, Any], lk: Dict[str, Dict[str, str]], 
                         await asyncio.sleep(2.0 * (attempt + 1))
                         continue
                     return champ["name"], None, last_err
+                finally:
+                    try: await page.close()
+                    except Exception: pass
+    return champ["name"], None, last_err
+
+async def run(args) -> int:
+    from playwright.async_api import async_playwright
+    db = json.loads(Path(args.input).read_text("utf-8"))
+    lk = build_lookups(db)
+    targets = db["champions"]
+    if args.champs:
+        wanted = {norm_key(x) for x in args.champs.split(",") if x.strip()}
+        targets = [c for c in targets if norm_key(c["name"]) in wanted or norm_key(c["slug"]) in wanted]
+    print(f"Syncing {len(targets)} champions (concurrency={args.concurrency})...", flush=True)
+
+    sem = asyncio.Semaphore(args.concurrency)
+    results: Dict[str, Tuple[Optional[Dict[str, Any]], Optional[str]]] = {}
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled", "--no-sandbox", "--disable-dev-shm-usage"])
+        ctx = await browser.new_context(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", viewport={"width": 1366, "height": 900}, locale="en-US")
+        await ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', { get: () => undefined });")
+        done = 0
+        for coro in asyncio.as_completed([scrape_one(ctx, c, lk, sem) for c in targets]):
+            name, parsed, err = await coro
+            results[name] = (parsed, err)
+            done += 1
+            if done % 15 == 0 or done == len(targets):
+                print(f"Progress: {done}/{len(targets)}", flush=True)
+        await browser.close()
+
+    updated, unchanged, failed, unk_all, patches = [], [], [], set(), {}
+    for c in targets:
+        name = c["name"]
+        parsed, err = results.get(name, (None, "missing"))
+        if err or not parsed:
+            failed.append(f"{name}: {err}"); continue
+        if parsed["patch"]:
+            patches[parsed["patch"]] = patches.get(parsed["patch"], 0) + 1
+        for u in parsed["unknownItems"]:
+            unk_all.add(f"{name}: {u}")
+        b, ch = c["build"], []
+        if len(parsed["core"]) == 5:
+            if b["core"] != parsed["core"]:
+                ch.append(f"Items: {b['core']} -> {parsed['core']}"); b["core"] = parsed["core"]
+        else:
+            failed.append(f"{name}: parsed {len(parsed['core'])}/5 items ({parsed['core']})")
+        if parsed["bootT2"] and b["bootT2"] != parsed["bootT2"]:
+            ch.append(f"Boots: {b['bootT2']} -> {parsed['bootT2']}"); b["bootT2"], b["bootT3"] = parsed["bootT2"], parsed["bootT3"]
+        if parsed["runes"] and b["runes"] != parsed["runes"]:
+            ch.append(f"Runes: {b['runes']['keystone']} -> {parsed['runes']['keystone']}"); b["runes"] = parsed["runes"]
+        if len(parsed["spells"]) == 2 and b["spells"] != parsed["spells"]:
+            ch.append(f"Spells: {b['spells']} -> {parsed['spells']}"); b["spells"] = parsed["spells"]
+        if parsed["tier"] in ("S+", "S", "A", "B", "C", "D") and c["tier"] != parsed["tier"]:
+            ch.append(f"Tier: {c['tier']} -> {parsed['tier']}"); c["tier"] = parsed["tier"]
+            if c.get("lanes"): c["tierByLane"][c["lanes"][0]] = parsed["tier"]
+        if parsed["counteredBy"]: c["counteredBy"] = parsed["counteredBy"]
+        if parsed["skillOrder"] and b.get("skillOrder") != parsed["skillOrder"]:
+            ch.append(f"Skills: {b.get('skillOrder')} -> {parsed['skillOrder']}"); b["skillOrder"] = parsed["skillOrder"]
+        if len(parsed["core"]) == 5:
+            b["source"], b["verified"] = f"WRF {parsed['patch'] or db.get('patch', '7.3h')}", True
+            if ch:
+                b["sustain"] = sustain_text(b["core"], b["bootT3"], b["runes"], b["sustain"])
+                updated.append(f"- **{name}**: " + " | ".join(ch))
+            else:
+                unchanged.append(name)
+
+    if patches:
+        db["patch"] = max(patches.items(), key=lambda kv: kv[1])[0]
+    db["patchDate"] = db["rosterCutoff"] = datetime.date.today().isoformat()
+    if updated or unchanged:
+        m = re.match(r"^(\d+)\.(\d+)\.(\d+)$", db.get("schemaVersion", "3.5.5"))
+        db["schemaVersion"] = f"{m.group(1)}.{m.group(2)}.{int(m.group(3)) + 1}" if m else "3.5.6"
+
+    Path(args.output).write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    if args.also_update_asset and Path(args.also_update_asset).exists():
+        Path(args.also_update_asset).write_text(json.dumps(db, ensure_ascii=False, separators=(",", ":")), "utf-8")
+
+    rep = [f"## WildRiftFire Auto-Sync Report (Patch `{db['patch']}` • Schema `v{db['schemaVersion']}`)", f"- **Updated:** {len(updated)} | **Unchanged:** {len(unchanged)} | **Failed:** {len(failed)}", ""]
+    if updated: rep += ["### Updated Builds"] + updated[:80] + [""]
+    if failed: rep += ["### Failed / Partial"] + [f"- {x}" for x in failed[:40]] + [""]
+    if unk_all: rep += ["### Unknown Items"] + [f"- {x}" for x in sorted(unk_all)[:25]]
+    txt = "\n".join(rep)
+    print("\n" + txt, flush=True)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(txt + "\n", "utf-8")
+    return 0
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--input", default="master_wr_live.json")
+    p.add_argument("--output", default="master_wr_live.json")
+    p.add_argument("--also-update-asset", default="")
+    p.add_argument("--champs", default="")
+    p.add_argument("--concurrency", type=int, default=4)
+    sys.exit(asyncio.run(run(p.parse_args())))
