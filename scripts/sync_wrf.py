@@ -177,7 +177,7 @@ def parse_guide(dom: Dict[str, Any], lk: Dict[str, Dict[str, str]], champ_name: 
     if re.match(r"^[QWE]\s*>\s*[QWE]\s*>\s*[QWE]$", so):
         res["skillOrder"] = so
     return res
-    DOM_JS = r"""() => {
+DOM_JS = r"""() => {
   const clean = s => (s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
   const findBox = pats => {
     const els = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,div,span,p'));
