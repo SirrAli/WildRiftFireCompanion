@@ -1,0 +1,309 @@
+name: Fetch Wild Rift Live Stats (Probe)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fetch-stats:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch Wild Rift Official CN Stats & Hero Base Stats
+        run: |
+          cat << 'PYEOF' > /tmp/probe_wr_stats.py
+          import concurrent.futures
+          import glob
+          import json
+          import os
+          import re
+          import ssl
+          import time
+          import urllib.error
+          import urllib.request
+          import zipfile
+
+          OUT_DIR = "wr_probe_out"
+          os.makedirs(OUT_DIR, exist_ok=True)
+
+          HEADERS = {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+              "Accept": "application/json, text/javascript, */*; q=0.01",
+              "Accept-Language": "en-US,en;q=0.9,zh-CN;q=0.8",
+              "Referer": "https://lolm.qq.com/",
+          }
+
+          CTX = ssl.create_default_context()
+
+
+          def fetch_text(url, timeout=18):
+              req = urllib.request.Request(url, headers=HEADERS)
+              try:
+                  with urllib.request.urlopen(req, timeout=timeout, context=CTX) as resp:
+                      raw = resp.read()
+                      code = getattr(resp, "status", 200)
+                      return code, raw.decode("utf-8", errors="replace"), None
+              except urllib.error.HTTPError as e:
+                  body = ""
+                  try:
+                      body = e.read().decode("utf-8", errors="replace")[:300]
+                  except Exception:
+                      pass
+                  return e.code, body, f"HTTPError {e.code}: {e.reason}"
+              except Exception as e:
+                  return 0, "", f"{type(e).__name__}: {e}"
+
+
+          def parse_js_or_json(text):
+              s = (text or "").strip()
+              if not s:
+                  return None
+              # Direct JSON
+              try:
+                  return json.loads(s)
+              except Exception:
+                  pass
+              # Strip JS assignment e.g. `var heroList = {...};` or `window.xxx = {...};`
+              m = re.search(r"=\s*(\{[\s\S]*\}|\[[\s\S]*\])\s*;?\s*$", s)
+              if m:
+                  try:
+                      return json.loads(m.group(1))
+                  except Exception:
+                      pass
+              # Strip JSONP callback e.g. `callback({...});`
+              m2 = re.search(r"^[a-zA-Z0-9_$.]+\s*\(\s*(\{[\s\S]*\}|\[[\s\S]*\])\s*\)\s*;?\s*$", s)
+              if m2:
+                  try:
+                      return json.loads(m2.group(1))
+                  except Exception:
+                      pass
+              return None
+
+
+          def load_local_app_champions():
+              # Try direct asset path first, then any WildRiftFireCompanion-*.zip in repo root
+              direct_path = "app/src/main/assets/master_wr_7.3g.json"
+              if os.path.exists(direct_path):
+                  with open(direct_path, "r", encoding="utf-8") as f:
+                      db = json.load(f)
+                      return [c["name"] for c in db.get("champions", [])], direct_path
+              zips = sorted(glob.glob("WildRiftFireCompanion-*.zip"))
+              if zips:
+                  latest = zips[-1]
+                  try:
+                      with zipfile.ZipFile(latest, "r") as zf:
+                          db = json.loads(zf.read("app/src/main/assets/master_wr_7.3g.json").decode("utf-8"))
+                          return [c["name"] for c in db.get("champions", [])], latest
+                  except Exception:
+                      pass
+              return [], "none"
+
+
+          def main():
+              t0 = time.time()
+              app_champs, db_source = load_local_app_champions()
+              report = {
+                  "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                  "app_db_source": db_source,
+                  "app_champions_count": len(app_champs),
+                  "endpoints": {},
+              }
+              raw_bundle = {
+                  "timestamp_utc": report["timestamp_utc"],
+                  "hero_list": None,
+                  "hero_rank_list_v2": None,
+                  "ddragon": None,
+                  "hero_details": {},
+              }
+
+              # 1. Fetch hero_list.js
+              url_list = "https://game.gtimg.cn/images/lgamem/act/lrlib/js/heroList/hero_list.js"
+              code1, txt1, err1 = fetch_text(url_list)
+              parsed1 = parse_js_or_json(txt1) if code1 == 200 else None
+              heroes_map = {}
+              if isinstance(parsed1, dict):
+                  hl = parsed1.get("heroList")
+                  if isinstance(hl, dict):
+                      heroes_map = hl
+                  elif isinstance(hl, list):
+                      heroes_map = {str(h.get("heroId") or i): h for i, h in enumerate(hl) if isinstance(h, dict)}
+              report["endpoints"]["hero_list"] = {
+                  "url": url_list,
+                  "http_status": code1,
+                  "error": err1,
+                  "parsed_ok": parsed1 is not None,
+                  "top_keys": list(parsed1.keys())[:20] if isinstance(parsed1, dict) else [],
+                  "version": parsed1.get("version") if isinstance(parsed1, dict) else None,
+                  "fileTime": parsed1.get("fileTime") if isinstance(parsed1, dict) else None,
+                  "heroes_count": len(heroes_map),
+                  "sample_hero": None,
+              }
+              if parsed1 is not None:
+                  raw_bundle["hero_list"] = parsed1
+
+              # Pick Ashe (or first hero) as sample
+              ashe_id = None
+              first_id = None
+              for hid, hobj in heroes_map.items():
+                  if first_id is None:
+                      first_id = hid
+                  alias = str(hobj.get("alias") or hobj.get("heroId") or "").lower()
+                  name_s = str(hobj.get("name") or "").lower()
+                  if "ashe" in alias or "ashe" in name_s or str(hid) == "10022":
+                      ashe_id = hid
+                      break
+              sample_id = ashe_id or first_id
+              if sample_id and sample_id in heroes_map:
+                  report["endpoints"]["hero_list"]["sample_hero"] = {
+                      "heroId": sample_id,
+                      "data": heroes_map[sample_id],
+                  }
+
+              # 2. Fetch hero_rank_list_v2 (Win / Play / Ban rates)
+              url_rank = "https://mlol.qt.qq.com/go/lgame_battle_info/hero_rank_list_v2"
+              code2, txt2, err2 = fetch_text(url_rank)
+              parsed2 = parse_js_or_json(txt2) if code2 == 200 else None
+              rank_summary = {
+                  "url": url_rank,
+                  "http_status": code2,
+                  "error": err2,
+                  "parsed_ok": parsed2 is not None,
+                  "top_keys": list(parsed2.keys())[:20] if isinstance(parsed2, dict) else [],
+                  "raw_preview": txt2[:300] if parsed2 is None else "",
+              }
+              if isinstance(parsed2, dict):
+                  raw_bundle["hero_rank_list_v2"] = parsed2
+                  data2 = parsed2.get("data")
+                  if isinstance(data2, dict):
+                      rank_summary["data_keys"] = list(data2.keys())[:20]
+                      # Grab 1 nested sample leaf to inspect exact field names
+                      first_tier_key = next(iter(data2.keys()), None)
+                      if first_tier_key is not None:
+                          tier_val = data2[first_tier_key]
+                          if isinstance(tier_val, dict):
+                              rank_summary["tier_subkeys"] = list(tier_val.keys())[:15]
+                              first_pos_key = next(iter(tier_val.keys()), None)
+                              if first_pos_key is not None and isinstance(tier_val[first_pos_key], list) and tier_val[first_pos_key]:
+                                  rank_summary["sample_rank_entry"] = {
+                                      "tier_key": first_tier_key,
+                                      "pos_key": first_pos_key,
+                                      "count_in_bucket": len(tier_val[first_pos_key]),
+                                      "entry": tier_val[first_pos_key][0],
+                                  }
+              report["endpoints"]["hero_rank_list_v2"] = rank_summary
+
+              # 3. Fetch hero/{heroId}.js for all heroes in hero_list (parallel!)
+              hero_ids = list(heroes_map.keys())
+              detail_ok = 0
+              detail_fail = 0
+              sample_detail = None
+
+              def fetch_one_hero(hid):
+                  u = f"https://game.gtimg.cn/images/lgamem/act/lrlib/js/hero/{hid}.js"
+                  c, t, e = fetch_text(u, timeout=15)
+                  p = parse_js_or_json(t) if c == 200 else None
+                  return hid, c, p, e
+
+              if hero_ids:
+                  with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+                      futs = [pool.submit(fetch_one_hero, hid) for hid in hero_ids]
+                      for fut in concurrent.futures.as_completed(futs):
+                          hid, c, p, e = fut.result()
+                          if p is not None:
+                              detail_ok += 1
+                              # Keep full `hero` object (contains stats, ratings, roles) without huge skin arrays
+                              if isinstance(p, dict):
+                                  slim = {}
+                                  for k, v in p.items():
+                                      if k in ("skins", "spells"):
+                                          continue
+                                      slim[k] = v
+                                  raw_bundle["hero_details"][str(hid)] = slim
+                                  if str(hid) == str(sample_id):
+                                      sample_detail = slim
+                              else:
+                                  raw_bundle["hero_details"][str(hid)] = p
+                          else:
+                              detail_fail += 1
+
+              report["endpoints"]["hero_details"] = {
+                  "url_pattern": "https://game.gtimg.cn/images/lgamem/act/lrlib/js/hero/{heroId}.js",
+                  "requested": len(hero_ids),
+                  "succeeded": detail_ok,
+                  "failed": detail_fail,
+                  "sample_hero_id": sample_id,
+                  "sample_detail": sample_detail,
+              }
+
+              # 4. Fetch DDragon en_US champion.json for official English titles & tags
+              c_ver, t_ver, e_ver = fetch_text("https://ddragon.leagueoflegends.com/api/versions.json")
+              dd_ver = None
+              dd_ok = False
+              dd_count = 0
+              if c_ver == 200:
+                  vers = parse_js_or_json(t_ver)
+                  if isinstance(vers, list) and vers:
+                      dd_ver = vers[0]
+                      c_dd, t_dd, e_dd = fetch_text(f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/data/en_US/champion.json")
+                      p_dd = parse_js_or_json(t_dd) if c_dd == 200 else None
+                      if isinstance(p_dd, dict) and isinstance(p_dd.get("data"), dict):
+                          dd_ok = True
+                          dd_slim = {}
+                          for cid, cobj in p_dd["data"].items():
+                              dd_slim[cid] = {
+                                  "id": cobj.get("id"),
+                                  "key": cobj.get("key"),
+                                  "name": cobj.get("name"),
+                                  "title": cobj.get("title"),
+                                  "tags": cobj.get("tags", []),
+                              }
+                          dd_count = len(dd_slim)
+                          raw_bundle["ddragon"] = {"version": dd_ver, "champions": dd_slim}
+              report["endpoints"]["ddragon"] = {
+                  "version": dd_ver,
+                  "ok": dd_ok,
+                  "champions_count": dd_count,
+              }
+
+              report["elapsed_seconds"] = round(time.time() - t0, 2)
+
+              with open(os.path.join(OUT_DIR, "probe_report.json"), "w", encoding="utf-8") as f:
+                  json.dump(report, f, ensure_ascii=False, indent=2)
+              with open(os.path.join(OUT_DIR, "wr_raw_bundle.json"), "w", encoding="utf-8") as f:
+                  json.dump(raw_bundle, f, ensure_ascii=False)
+
+              print("================ WILD RIFT LIVE STATS PROBE SUMMARY ================")
+              print(f"Elapsed: {report['elapsed_seconds']}s | App DB: {db_source} ({len(app_champs)} champs)")
+              print(f"1. hero_list.js      : HTTP {code1} | heroes={len(heroes_map)} | version={report['endpoints']['hero_list'].get('version')} | err={err1}")
+              print(f"2. hero_rank_list_v2 : HTTP {code2} | parsed={parsed2 is not None} | top_keys={rank_summary.get('top_keys')} | err={err2}")
+              print(f"3. hero/{{id}}.js      : ok={detail_ok}/{len(hero_ids)} (failed={detail_fail})")
+              print(f"4. DDragon en_US     : ok={dd_ok} | version={dd_ver} | champs={dd_count}")
+              if rank_summary.get("sample_rank_entry"):
+                  print("Sample Rank Entry    :", json.dumps(rank_summary["sample_rank_entry"], ensure_ascii=False))
+              if sample_detail:
+                  hero_sub = sample_detail.get("hero") if isinstance(sample_detail, dict) else sample_detail
+                  if isinstance(hero_sub, dict):
+                      print("Sample Hero Detail Keys:", list(hero_sub.keys()))
+              print("====================================================================")
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python3 /tmp/probe_wr_stats.py
+
+      - name: Upload Probe Report & Raw Stats Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: wr-live-stats-probe
+          path: |
+            wr_probe_out/probe_report.json
+            wr_probe_out/wr_raw_bundle.json
+          retention-days: 14
