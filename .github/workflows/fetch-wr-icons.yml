@@ -1,0 +1,614 @@
+name: Fetch Wild Rift Official HD Icons
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fetch-icons:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow for Lossless PNG Preservation
+        run: pip install --quiet Pillow
+
+      - name: Fetch All Wild Rift Official Icons (Full Original Quality)
+        run: |
+          cat << 'PYEOF' > /tmp/fetch_wr_icons.py
+          import concurrent.futures
+          import glob
+          import io
+          import json
+          import os
+          import random
+          import re
+          import ssl
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          import zipfile
+
+          OUT_DIR = "wr_icons_out"
+          for sub in ("items", "runes", "spells", "champions"):
+              os.makedirs(os.path.join(OUT_DIR, sub), exist_ok=True)
+
+          WIKI_API = "https://wiki.leagueoflegends.com/en-us/api.php"
+          CN_HERO_LIST_URL = "https://game.gtimg.cn/images/lgamem/act/lrlib/js/heroList/hero_list.js"
+
+          WIKI_HEADERS = {
+              "User-Agent": "WRFCompanionIconSync/1.0 (https://github.com/; contact: companion-sync)",
+              "Accept": "application/json",
+          }
+          CN_HEADERS = {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+              "Referer": "https://lolm.qq.com/",
+              "Connection": "close",
+          }
+
+          CTX = ssl.create_default_context()
+
+          FALLBACK_ITEMS = ["Quicksilver Sash", "Stridebreaker", "Goredrinker", "Mercurial Scimitar", "Galeforce", "Fiendhunter Bolts", "Rapid Firecannon", "Runaan's Hurricane", "Phantom Dancer", "Navori Quickblades", "Wit's End", "Statikk Shiv", "Hexoptics C44", "Kraken Slayer", "Yun Tal Wildarrows", "Guinsoo's Rageblade", "Mortal Reminder", "Essence Reaver", "Immortal Shieldbow", "The Collector", "Terminus", "Stormrazor", "Blade of the Ruined King", "Bloodthirster", "Lord Dominik's Regard", "Infinity Edge", "Chempunk Chainsword", "Serpent's Fang", "Manamune", "Muramana", "Eclipse", "Sundered Sky", "Youmuu's Ghostblade", "Experimental Hexplate", "Maw of Malmortius", "Black Cleaver", "Titanic Hydra", "Duskblade of Draktharr", "Edge of Night", "Serylda's Grudge", "Spear of Shojin", "Hullbreaker", "Overlord's Bloodmail", "Guardian Angel", "Sterak's Gage", "Death's Dance", "Divine Sunderer", "Trinity Force", "Seeker's Armguard", "Mejai's Soulstealer", "Morellonomicon", "Oceanid's Trident", "Rod of Ages", "Hextech Rocketbelt", "Rylai's Crystal Scepter", "Horizon Focus", "Malignance", "Stormsurge", "Blackfire Torch", "Luden's Echo", "Lich Bane", "Bloodletter's Curse", "Nashor's Tooth", "Banshee's Veil", "Cryptbloom", "Void Staff", "Liandry's Torment", "Archangel's Staff", "Seraph's Embrace", "Cosmic Drive", "Dusk and Dawn", "Infinity Orb", "Riftmaker", "Zhonya's Hourglass", "Rabadon's Deathcap", "Abyssal Mask", "Zeke's Convergence", "Yordle Trap", "Knight's Vow", "Locket of the Iron Solari", "Frozen Heart", "Mantle of the Twelfth Hour", "Winter's Approach", "Fimbulwinter", "Radiant Virtue", "Dawnshroud", "Hollow Radiance", "Randuin's Omen", "Dead Man's Plate", "Force of Nature", "Heartsteel", "Kaenic Rookern", "Thornmail", "Warmog's Armor", "Gargoyle Stoneplate", "Sunfire Aegis", "Unending Despair", "Iceborn Gauntlet", "Amaranth's Twinguard", "Spectral Sickle", "Black Mist Scythe", "Relic Shield", "Bulwark of the Mountain", "Echoes of Helia", "Whispering Circlet", "Diadem of Songs", "Ardent Censer", "Staff of Flowing Waters", "Shurelya's Battlesong", "Redemption", "Harmonic Echo", "Mikael's Blessing", "Imperial Mandate", "Boots of Speed", "Berserker's Greaves", "Gluttonous Greaves", "Mercury's Treads", "Plated Steelcaps", "Boots of Dynamism", "Ionian Boots of Lucidity", "Boots of Mana", "Gunmetal Greaves", "Immortal Treads", "Chainlaced Crushers", "Armored Advance", "Armorcrusher Boots", "Crimson Lucidity", "Spellslinger's Shoes"]
+          FALLBACK_RUNES = ["Electrocute", "Dark Harvest", "Empowerment", "Lethal Tempo", "Fleet Footwork", "Conqueror", "Grasp of the Undying", "Guardian", "Aery", "Arcane Comet", "Phase Rush", "First Strike", "Ice Overlord", "Cheap Shot", "Sudden Impact", "Empowered Attack", "Chain Assault", "Tyrant", "Hubris", "Eyeball Collection", "Relentless Hunter", "Zombie Ward", "Brutal", "Triumph", "Battle Zeal", "Last Stand", "Cut Down", "Coup de Grace", "Legend: Alacrity", "Legend: Bloodline", "Legend: Haste", "Demolish", "Font of Life", "Courage of the Colossus", "Unshakeable", "Second Wind", "Nullifying Orb", "Bone Plating", "Overgrowth", "Revitalize", "Perseverance", "Axiom Arcanist", "Manaflow Band", "Botanist", "Hextech Flashtraption", "Transcendence", "Celerity", "Absolute Focus", "Scorch", "Nimbus Cloak", "Gathering Storm", "Ixtali Seedjar"]
+          FALLBACK_SPELLS = ["Flash", "Ignite", "Barrier", "Heal", "Exhaust", "Ghost", "Smite", "Cleanse", "Teleport"]
+          FALLBACK_CHAMPS = ["Aatrox", "Ahri", "Akali", "Akshan", "Alistar", "Ambessa", "Amumu", "Annie", "Ashe", "Aurelion Sol", "Aurora", "Bard", "Blitzcrank", "Brand", "Braum", "Caitlyn", "Camille", "Cho'Gath", "Corki", "Darius", "Diana", "Dr. Mundo", "Draven", "Ekko", "Evelynn", "Ezreal", "Fiddlesticks", "Fiora", "Fizz", "Galio", "Garen", "Gnar", "Gragas", "Graves", "Gwen", "Hecarim", "Heimerdinger", "Hwei", "Irelia", "Janna", "Jarvan IV", "Jax", "Jayce", "Jhin", "Jinx", "K'Sante", "Kai'Sa", "Kalista", "Karma", "Kassadin", "Katarina", "Kayle", "Kayn", "Kennen", "Kha'Zix", "Kindred", "Kog'Maw", "Lee Sin", "Leona", "Lillia", "Lissandra", "Lucian", "Lulu", "Lux", "Malphite", "Maokai", "Master Yi", "Mel", "Milio", "Miss Fortune", "Mordekaiser", "Morgana", "Nami", "Nasus", "Nautilus", "Nidalee", "Nilah", "Nocturne", "Norra", "Nunu & Willump", "Olaf", "Orianna", "Ornn", "Pantheon", "Poppy", "Pyke", "Rakan", "Rammus", "Rek'Sai", "Rell", "Renekton", "Rengar", "Riven", "Rumble", "Ryze", "Samira", "Senna", "Seraphine", "Sett", "Shen", "Shyvana", "Singed", "Sion", "Sivir", "Skarner", "Smolder", "Sona", "Soraka", "Swain", "Sylas", "Syndra", "Taliyah", "Talon", "Teemo", "Thresh", "Tristana", "Tryndamere", "Twisted Fate", "Twitch", "Urgot", "Varus", "Vayne", "Veigar", "Vel'Koz", "Vex", "Vi", "Viego", "Viktor", "Vladimir", "Volibear", "Warwick", "Wukong", "Xayah", "Xin Zhao", "Yasuo", "Yone", "Yunara", "Yuumi", "Zed", "Zeri", "Ziggs", "Zilean", "Zoe", "Zyra"]
+
+          # Smart Wild Rift wiki name aliases (WR enchantments / WR-specific names)
+          ITEM_ALIASES = {
+              "Quicksilver Sash": ["Quicksilver Enchant", "Quicksilver Sash"],
+              "Zhonya's Hourglass": ["Stasis Enchant", "Zhonya's Hourglass"],
+              "Hextech Rocketbelt": ["Protobelt Enchant", "Hextech Rocketbelt"],
+              "Locket of the Iron Solari": ["Locket Enchant", "Locket of the Iron Solari"],
+              "Gargoyle Stoneplate": ["Gargoyle Enchant", "Stoneplate Enchant", "Gargoyle Stoneplate"],
+              "Redemption": ["Redeeming Enchant", "Redemption"],
+              "Stridebreaker": ["Stridebreaker Enchant", "Stridebreaker"],
+              "Goredrinker": ["Goredrinker Enchant", "Goredrinker"],
+              "Galeforce": ["Galeforce Enchant", "Galeforce"],
+              "Luden's Echo": ["Luden's Echo", "Luden's Companion"],
+              "Navori Quickblades": ["Navori Quickblades", "Navori Flickerblade"],
+              "Black Mist Scythe": ["Black Mist Scythe", "Spectral Sickle"],
+              "Bulwark of the Mountain": ["Bulwark of the Mountain", "Relic Shield"],
+              "Plated Steelcaps": ["Plated Steelcaps", "Ninja Tabi"],
+              "Ionian Boots of Lucidity": ["Ionian Boots of Lucidity"],
+              "Armorcrusher Boots": ["Armorcrusher Boots", "Armorcrusher"],
+              "Immortal Treads": ["Immortal Treads"],
+              "Gunmetal Greaves": ["Gunmetal Greaves"],
+              "Chainlaced Crushers": ["Chainlaced Crushers"],
+              "Armored Advance": ["Armored Advance"],
+              "Crimson Lucidity": ["Crimson Lucidity"],
+              "Spellslinger's Shoes": ["Spellslinger's Shoes"],
+          }
+
+          RUNE_ALIASES = {
+              "Aery": ["Summon Aery", "Aery"],
+              "Empowerment": ["Empowerment", "Press the Attack"],
+              "Empowered Attack": ["Empowered Attack", "Cheap Shot"],
+              "Ice Overlord": ["Glacial Augment", "Ice Overlord"],
+              "Courage of the Colossus": ["Courage of the Colossus", "Aftershock"],
+              "Legend: Alacrity": ["Legend: Alacrity", "Legend - Alacrity", "Legend Alacrity"],
+              "Legend: Haste": ["Legend: Haste", "Legend - Haste", "Legend Haste"],
+              "Legend: Bloodline": ["Legend: Bloodline", "Legend - Bloodline", "Legend Bloodline"],
+              "Hextech Flashtraption": ["Hextech Flashtraption", "Hexflash"],
+              "Botanist": ["Sweet Tooth", "Botanist"],
+              "Unshakeable": ["Unshakeable", "Conditioning"],
+              "Battle Zeal": ["Giant Slayer", "Battle Zeal"],
+              "Tyrant": ["Mark of the Weak", "Tyrant"],
+          }
+
+
+          def slugify(name):
+              s = name.lower().replace("'", "").replace(".", "").replace(":", "").replace("&", "and")
+              s = re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+              return s
+
+
+          def norm(s):
+              return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+
+          def http_get(url, headers=None, timeout=22, max_retries=4):
+              hdrs = headers or WIKI_HEADERS
+              last_code, last_err = 0, "not_attempted"
+              for attempt in range(max_retries + 1):
+                  if attempt > 0:
+                      time.sleep((0.5 * (2 ** (attempt - 1))) + random.uniform(0.05, 0.3))
+                  req = urllib.request.Request(url, headers=hdrs)
+                  try:
+                      with urllib.request.urlopen(req, timeout=timeout, context=CTX) as resp:
+                          return getattr(resp, "status", 200), resp.read(), None
+                  except urllib.error.HTTPError as e:
+                      last_code, last_err = e.code, f"HTTP {e.code}: {e.reason}"
+                      if e.code == 404 and attempt >= 1:
+                          break
+                      if e.code == 429:
+                          time.sleep(2.5)
+                  except Exception as e:
+                      last_code, last_err = 0, f"{type(e).__name__}: {e}"
+              return last_code, b"", last_err
+
+
+          def wiki_api_query(params):
+              p = dict(params)
+              p["format"] = "json"
+              p["formatversion"] = "2"
+              url = WIKI_API + "?" + urllib.parse.urlencode(p)
+              code, raw, err = http_get(url, headers=WIKI_HEADERS, timeout=25, max_retries=4)
+              if code != 200 or not raw:
+                  return None, err or f"HTTP {code}"
+              try:
+                  return json.loads(raw.decode("utf-8", errors="replace")), None
+              except Exception as e:
+                  return None, f"JSONError: {e}"
+
+
+          def load_app_lists():
+              items, runes, spells, champs = list(FALLBACK_ITEMS), list(FALLBACK_RUNES), list(FALLBACK_SPELLS), list(FALLBACK_CHAMPS)
+              src = "embedded_fallback"
+              try:
+                  db_text, html_text = None, None
+                  if os.path.exists("app/src/main/assets/master_wr_7.3g.json"):
+                      with open("app/src/main/assets/master_wr_7.3g.json", "r", encoding="utf-8") as f:
+                          db_text = f.read()
+                      if os.path.exists("app/src/main/assets/wrf_companion.html"):
+                          with open("app/src/main/assets/wrf_companion.html", "r", encoding="utf-8") as f:
+                              html_text = f.read()
+                      src = "app/src/main/assets"
+                  else:
+                      zips = sorted(glob.glob("WildRiftFireCompanion-*.zip"))
+                      if zips:
+                          with zipfile.ZipFile(zips[-1], "r") as zf:
+                              db_text = zf.read("app/src/main/assets/master_wr_7.3g.json").decode("utf-8")
+                              html_text = zf.read("app/src/main/assets/wrf_companion.html").decode("utf-8")
+                          src = zips[-1]
+                  if db_text:
+                      db = json.loads(db_text)
+                      items = [it["name"] for it in db.get("items", [])]
+                      champs = [c["name"] for c in db.get("champions", [])]
+                  if html_text:
+                      m_r = re.search(r"const RUNE_ICON_MAP = \{([\s\S]*?)\};", html_text)
+                      if m_r:
+                          runes = re.findall(r"'([^']+)':\s*\{", m_r.group(1))
+                      m_s = re.search(r"const SPELL_ICON_MAP = \{([\s\S]*?)\};", html_text)
+                      if m_s:
+                          spells = re.findall(r"'([^']+)':\s*\{", m_s.group(1))
+              except Exception as e:
+                  print("Warning loading local lists:", e)
+              return items, runes, spells, champs, src
+
+
+          def collect_wiki_page_images(page_titles):
+              found = set()
+              for pt in page_titles:
+                  cont = None
+                  pages_fetched = 0
+                  while pages_fetched < 12:
+                      params = {"action": "query", "titles": pt, "prop": "images", "imlimit": "max"}
+                      if cont:
+                          params["imcontinue"] = cont
+                      data, err = wiki_api_query(params)
+                      if not data:
+                          break
+                      pages_fetched += 1
+                      for pg in data.get("query", {}).get("pages", []):
+                          for im in pg.get("images", []):
+                              t = im.get("title", "")
+                              if t.startswith("File:"):
+                                  found.add(t)
+                      cont = data.get("continue", {}).get("imcontinue")
+                      if not cont:
+                          break
+                      time.sleep(0.12)
+              return sorted(found)
+
+
+          def collect_wiki_category_files(cat_titles):
+              found = set()
+              for ct in cat_titles:
+                  cont = None
+                  pages_fetched = 0
+                  while pages_fetched < 15:
+                      params = {
+                          "action": "query",
+                          "list": "categorymembers",
+                          "cmtitle": ct,
+                          "cmnamespace": "6",
+                          "cmlimit": "max",
+                      }
+                      if cont:
+                          params["cmcontinue"] = cont
+                      data, err = wiki_api_query(params)
+                      if not data:
+                          break
+                      pages_fetched += 1
+                      for cm in data.get("query", {}).get("categorymembers", []):
+                          t = cm.get("title", "")
+                          if t.startswith("File:"):
+                              found.add(t)
+                      cont = data.get("continue", {}).get("cmcontinue")
+                      if not cont:
+                          break
+                      time.sleep(0.12)
+              return sorted(found)
+
+
+          def batch_imageinfo(file_titles):
+              """Returns dict: title -> {url, width, height, size, mime} for existing wiki files."""
+              res = {}
+              unique = list(dict.fromkeys(file_titles))
+              for i in range(0, len(unique), 40):
+                  chunk = unique[i : i + 40]
+                  data, err = wiki_api_query({
+                      "action": "query",
+                      "titles": "|".join(chunk),
+                      "prop": "imageinfo",
+                      "iiprop": "url|size|mime",
+                      "redirects": "1",
+                  })
+                  if not data:
+                      continue
+                  q = data.get("query", {})
+                  # Track normalized & redirected titles back to original requested keys
+                  norm_map = {n["to"]: n["from"] for n in q.get("normalized", [])}
+                  redir_map = {r["to"]: r["from"] for r in q.get("redirects", [])}
+                  for pg in q.get("pages", []):
+                      if pg.get("missing"):
+                          continue
+                      ii = (pg.get("imageinfo") or [None])[0]
+                      if not ii or not ii.get("url"):
+                          continue
+                      info = {
+                          "title": pg.get("title", ""),
+                          "url": ii["url"],
+                          "width": ii.get("width", 0),
+                          "height": ii.get("height", 0),
+                          "size": ii.get("size", 0),
+                          "mime": ii.get("mime", ""),
+                      }
+                      t = pg.get("title", "")
+                      res[t] = info
+                      if t in redir_map:
+                          rfrom = redir_map[t]
+                          res[rfrom] = info
+                          if rfrom in norm_map:
+                              res[norm_map[rfrom]] = info
+                      if t in norm_map:
+                          res[norm_map[t]] = info
+                  time.sleep(0.12)
+              return res
+
+
+          def wiki_search_files(query, limit=8):
+              data, err = wiki_api_query({
+                  "action": "query",
+                  "list": "search",
+                  "srnamespace": "6",
+                  "srlimit": str(limit),
+                  "srsearch": query,
+              })
+              if not data:
+                  return []
+              return [x.get("title", "") for x in data.get("query", {}).get("search", []) if x.get("title", "").startswith("File:")]
+
+
+          def score_wiki_file(title, category, target_names):
+              """Prefer Wild Rift official icons (WR) first, then highest relevance, avoiding sprites/models/vfx."""
+              t_low = title.lower()
+              if not any(t_low.endswith(ext) for ext in (".png", ".webp", ".jpg", ".jpeg")):
+                  return -999
+              if any(bad in t_low for bad in ("old", "legacy", "concept", "model", "render", "screenshot", "tft", "lor", "arena", "swarm", "nexus", "doom", "chroma", "splash", "border", "emote", "ward_skin")):
+                  return -500
+
+              base = re.sub(r"^file:", "", title, flags=re.I)
+              base_no_ext = re.sub(r"\.[a-z0-9]+$", "", base, flags=re.I)
+              base_clean = re.sub(r"[_ ]+(wr|wild[_ ]?rift|item|rune|hd|icon|spell|summoner[_ ]?spell)+", " ", base_no_ext, flags=re.I)
+              bn = norm(base_clean)
+
+              best_match = 0
+              for tn in target_names:
+                  tn_n = norm(tn)
+                  if bn == tn_n:
+                      best_match = max(best_match, 100)
+                  elif tn_n and tn_n in norm(base_no_ext):
+                      # Penalize extra words so "Boots of Speed" doesn't match "Enchant"
+                      extra = len(norm(base_no_ext)) - len(tn_n)
+                      best_match = max(best_match, max(20, 75 - extra))
+
+              if best_match == 0:
+                  return -100
+
+              score = best_match
+              is_wr = bool(re.search(r"(^|[_\s\(])(wr|wild[_\s]?rift)([_\s\)\.]|$)", base_no_ext, flags=re.I))
+              if is_wr:
+                  score += 200
+              if category == "item" and "item" in t_low:
+                  score += 35
+              if category == "rune" and "rune" in t_low:
+                  score += 35
+              if "hd" in t_low:
+                  score += 15
+              if t_low.endswith(".png"):
+                  score += 10
+              return score
+
+
+          def save_original_png(raw_bytes, dst_path):
+              """Save image at 100% ORIGINAL pixel dimensions with ZERO downscaling and ZERO lossy compression."""
+              from PIL import Image
+              im = Image.open(io.BytesIO(raw_bytes))
+              w, h = im.size
+              # If already a valid PNG, write raw original bytes directly (zero re-encoding!)
+              if raw_bytes[:8] == b"\x89PNG\r\n\x1a\n":
+                  with open(dst_path, "wb") as f:
+                      f.write(raw_bytes)
+                  return w, h, len(raw_bytes)
+              # Otherwise convert losslessly to PNG at EXACT original WxH
+              im.save(dst_path, format="PNG")
+              return w, h, os.path.getsize(dst_path)
+
+
+          def build_candidates_for_item(name):
+              variants = ITEM_ALIASES.get(name, [name])
+              cands = []
+              for v in variants:
+                  u = v.replace(":", "").replace(" ", "_")
+                  cands.extend([
+                      f"File:{u}_WR_item.png",
+                      f"File:{u}_item_WR.png",
+                      f"File:{u}_WR.png",
+                      f"File:{u}_item_HD.png",
+                      f"File:{u}_item.png",
+                      f"File:{u}_WR_item.webp",
+                      f"File:{u}_item_WR.webp",
+                  ])
+              return cands
+
+
+          def build_candidates_for_rune(name):
+              variants = RUNE_ALIASES.get(name, [name])
+              cands = []
+              for v in variants:
+                  u = v.replace(":", "").replace(" ", "_")
+                  u_dash = v.replace(": ", "-_").replace(" ", "_")
+                  for base in dict.fromkeys([u, u_dash]):
+                      cands.extend([
+                          f"File:{base}_WR_rune.png",
+                          f"File:{base}_rune_WR.png",
+                          f"File:{base}_WR.png",
+                          f"File:{base}_rune.png",
+                          f"File:{base}_WR_rune.webp",
+                          f"File:{base}_rune_WR.webp",
+                      ])
+              return cands
+
+
+          def build_candidates_for_spell(name):
+              u = name.replace(" ", "_")
+              return [
+                  f"File:{u}_WR.png",
+                  f"File:{u}_WR_spell.png",
+                  f"File:{u}_spell_WR.png",
+                  f"File:{u}_HD.png",
+                  f"File:{u}.png",
+                  f"File:{u}_WR.webp",
+              ]
+
+
+          def resolve_category(cat_name, names, cand_builder, aliases_map, pool_titles):
+              print(f"\n--- Resolving {cat_name} ({len(names)}) ---")
+              # Step 1: Collect candidate titles from direct builder + matching pool titles
+              pool_by_norm = {}
+              for pt in pool_titles:
+                  pclean = norm(re.sub(r"^file:|\.[a-z0-9]+$|[_ ]+(wr|wild[_ ]?rift|item|rune|hd|icon|spell)+", "", pt, flags=re.I))
+                  pool_by_norm.setdefault(pclean, []).append(pt)
+
+              per_name_cands = {}
+              all_cands = []
+              for nm in names:
+                  cands = list(cand_builder(nm))
+                  targets = aliases_map.get(nm, [nm])
+                  for tn in targets:
+                      tn_n = norm(tn)
+                      if tn_n in pool_by_norm:
+                          cands.extend(pool_by_norm[tn_n])
+                      # Also substring scan in pool_titles for WR files
+                      for pt in pool_titles:
+                          if tn_n and tn_n in norm(pt) and ("wr" in pt.lower() or "wild" in pt.lower()):
+                              cands.append(pt)
+                  cands = list(dict.fromkeys(cands))
+                  per_name_cands[nm] = cands
+                  all_cands.extend(cands)
+
+              info_map = batch_imageinfo(all_cands)
+
+              # Step 2: Pick best scored existing file per name; fallback to wiki file search for misses or non-WR hits
+              chosen = {}
+              needs_search = []
+              for nm in names:
+                  targets = aliases_map.get(nm, [nm])
+                  found_list = []
+                  for c in per_name_cands[nm]:
+                      if c in info_map:
+                          sc = score_wiki_file(info_map[c]["title"], cat_name, targets)
+                          if sc > 0:
+                              found_list.append((sc, info_map[c]["width"] * info_map[c]["height"], info_map[c]))
+                  if found_list:
+                      found_list.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                      best_sc, _, best_info = found_list[0]
+                      chosen[nm] = best_info
+                      # If we only found a PC icon (score < 200), still try wiki search once to see if a WR version exists!
+                      if best_sc < 200:
+                          needs_search.append(nm)
+                  else:
+                      needs_search.append(nm)
+
+              if needs_search:
+                  print(f"  Running targeted Wiki File search for {len(needs_search)} {cat_name}(s)...")
+                  extra_titles = []
+                  search_hits = {}
+                  for nm in needs_search:
+                      targets = aliases_map.get(nm, [nm])
+                      hits = []
+                      for q in (f'"{targets[0]}" WR', f'"{nm}" {cat_name}'):
+                          hits.extend(wiki_search_files(q, limit=6))
+                          time.sleep(0.1)
+                      hits = list(dict.fromkeys(hits))
+                      search_hits[nm] = hits
+                      extra_titles.extend(hits)
+                  extra_info = batch_imageinfo(extra_titles)
+                  for nm in needs_search:
+                      targets = aliases_map.get(nm, [nm])
+                      candidates = []
+                      if nm in chosen:
+                          candidates.append((score_wiki_file(chosen[nm]["title"], cat_name, targets), chosen[nm]["width"] * chosen[nm]["height"], chosen[nm]))
+                      for h in search_hits.get(nm, []):
+                          if h in extra_info:
+                              sc = score_wiki_file(extra_info[h]["title"], cat_name, targets)
+                              if sc > 0:
+                                  candidates.append((sc, extra_info[h]["width"] * extra_info[h]["height"], extra_info[h]))
+                      if candidates:
+                          candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                          chosen[nm] = candidates[0][2]
+
+              wr_cnt = sum(1 for v in chosen.values() if re.search(r"(^|[_\s\(])(wr|wild[_\s]?rift)([_\s\)\.]|$)", v["title"], flags=re.I))
+              print(f"  Resolved {cat_name}: {len(chosen)}/{len(names)} (explicit WR icons: {wr_cnt})")
+              return chosen
+
+
+          def main():
+              t0 = time.time()
+              items, runes, spells, champs, src = load_app_lists()
+              print(f"Loaded app roster from {src}: {len(items)} items, {len(runes)} runes, {len(spells)} spells, {len(champs)} champs")
+
+              # 1. Discover real file names directly from Wild Rift Wiki index pages & categories
+              print("Querying Wild Rift Wiki index pages & categories...")
+              item_pool = collect_wiki_page_images(["WR:Item", "Item_(Wild_Rift)", "WR:Enchantment", "WR:Boots"]) + collect_wiki_category_files(["Category:Wild_Rift_item_icons", "Category:WR_item_icons"])
+              rune_pool = collect_wiki_page_images(["WR:Rune", "Rune_(Wild_Rift)"]) + collect_wiki_category_files(["Category:Wild_Rift_rune_icons", "Category:WR_rune_icons"])
+              spell_pool = collect_wiki_page_images(["WR:Summoner_spell", "Summoner_spell_(Wild_Rift)"]) + collect_wiki_category_files(["Category:Wild_Rift_summoner_spell_icons", "Category:Wild_Rift_spell_icons"])
+              print(f"Discovered wiki file pools -> items={len(item_pool)}, runes={len(rune_pool)}, spells={len(spell_pool)}")
+
+              chosen_items = resolve_category("item", items, build_candidates_for_item, ITEM_ALIASES, item_pool)
+              chosen_runes = resolve_category("rune", runes, build_candidates_for_rune, RUNE_ALIASES, rune_pool)
+              chosen_spells = resolve_category("spell", spells, build_candidates_for_spell, {}, spell_pool)
+
+              # 2. Fetch official CN Wild Rift champion list for all 144 full-res HeadIcons
+              print("\nFetching official Wild Rift CN hero_list.js for 144 champion icons...")
+              code_hl, raw_hl, err_hl = http_get(CN_HERO_LIST_URL, headers=CN_HEADERS, timeout=20, max_retries=4)
+              cn_heroes = {}
+              if code_hl == 200 and raw_hl:
+                  txt = raw_hl.decode("utf-8", errors="replace").strip()
+                  try:
+                      parsed = json.loads(txt)
+                  except Exception:
+                      m = re.search(r"=\s*(\{[\s\S]*\})\s*;?\s*$", txt)
+                      parsed = json.loads(m.group(1)) if m else {}
+                  cn_heroes = parsed.get("heroList", {}) if isinstance(parsed, dict) else {}
+
+              app_by_norm = {norm(nm): nm for nm in champs}
+              app_by_norm["monkeyking"] = "Wukong"
+              app_by_norm["nunu"] = "Nunu & Willump"
+              chosen_champs = {}
+              for hid, hobj in cn_heroes.items():
+                  poster = hobj.get("poster", "")
+                  m = re.search(r"/Posters/([^/_]+)_", poster)
+                  pbase = m.group(1) if m else ""
+                  nm = app_by_norm.get(norm(pbase)) or app_by_norm.get(norm(hobj.get("alias", "")))
+                  if nm and hobj.get("avatar"):
+                      chosen_champs[nm] = {"title": f"CN_HeadIcon_{hid}", "url": hobj["avatar"], "heroId": str(hid)}
+              print(f"Mapped official WR champion HeadIcons: {len(chosen_champs)}/{len(champs)}")
+
+              # 3. Download ALL icons in parallel (gentle concurrency=4, FULL ORIGINAL QUALITY, NO RESIZING!)
+              download_jobs = []
+              for nm, info in chosen_items.items():
+                  download_jobs.append(("items", nm, f"item_{slugify(nm)}.png", info, WIKI_HEADERS))
+              for nm, info in chosen_runes.items():
+                  download_jobs.append(("runes", nm, f"rune_{slugify(nm)}.png", info, WIKI_HEADERS))
+              for nm, info in chosen_spells.items():
+                  download_jobs.append(("spells", nm, f"spell_{slugify(nm)}.png", info, WIKI_HEADERS))
+              for nm, info in chosen_champs.items():
+                  download_jobs.append(("champions", nm, f"champ_{slugify(nm)}.png", info, CN_HEADERS))
+
+              print(f"\nDownloading {len(download_jobs)} full-resolution icons (ZERO downscaling)...")
+              manifest = {"items": {}, "runes": {}, "spells": {}, "champions": {}}
+              download_errors = []
+
+              def do_dl(job):
+                  cat, nm, fname, info, hdrs = job
+                  time.sleep(random.uniform(0.03, 0.12))
+                  code, raw, err = http_get(info["url"], headers=hdrs, timeout=25, max_retries=4)
+                  if code != 200 or not raw:
+                      return cat, nm, fname, info, None, err or f"HTTP {code}"
+                  dst = os.path.join(OUT_DIR, cat, fname)
+                  try:
+                      w, h, sz = save_original_png(raw, dst)
+                      return cat, nm, fname, info, (w, h, sz), None
+                  except Exception as e:
+                      return cat, nm, fname, info, None, f"ImageDecodeError: {e}"
+
+              with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                  futs = [pool.submit(do_dl, j) for j in download_jobs]
+                  for fut in concurrent.futures.as_completed(futs):
+                      cat, nm, fname, info, dims, err = fut.result()
+                      if dims:
+                          w, h, sz = dims
+                          manifest[cat][nm] = {
+                              "file": f"{cat}/{fname}",
+                              "source_title": info.get("title", ""),
+                              "source_url": info.get("url", ""),
+                              "width": w,
+                              "height": h,
+                              "bytes": sz,
+                              "is_wr_tagged": bool(cat == "champions" or re.search(r"(^|[_\s\(])(wr|wild[_\s]?rift)([_\s\)\.]|$)", info.get("title", ""), flags=re.I)),
+                          }
+                      else:
+                          download_errors.append({"category": cat, "name": nm, "url": info.get("url", ""), "error": err})
+
+              # Build clean audit report
+              report = {
+                  "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                  "elapsed_seconds": round(time.time() - t0, 2),
+                  "app_source": src,
+                  "summary": {
+                      "items": {"total": len(items), "downloaded": len(manifest["items"]), "wr_tagged": sum(1 for v in manifest["items"].values() if v["is_wr_tagged"]), "missing": [x for x in items if x not in manifest["items"]]},
+                      "runes": {"total": len(runes), "downloaded": len(manifest["runes"]), "wr_tagged": sum(1 for v in manifest["runes"].values() if v["is_wr_tagged"]), "missing": [x for x in runes if x not in manifest["runes"]]},
+                      "spells": {"total": len(spells), "downloaded": len(manifest["spells"]), "wr_tagged": sum(1 for v in manifest["spells"].values() if v["is_wr_tagged"]), "missing": [x for x in spells if x not in manifest["spells"]]},
+                      "champions": {"total": len(champs), "downloaded": len(manifest["champions"]), "wr_tagged": len(manifest["champions"]), "missing": [x for x in champs if x not in manifest["champions"]]},
+                  },
+                  "download_errors": download_errors,
+                  "wiki_pool_sizes": {"items": len(item_pool), "runes": len(rune_pool), "spells": len(spell_pool)},
+              }
+
+              with open(os.path.join(OUT_DIR, "icons_report.json"), "w", encoding="utf-8") as f:
+                  json.dump(report, f, ensure_ascii=False, indent=2)
+              with open(os.path.join(OUT_DIR, "icons_manifest.json"), "w", encoding="utf-8") as f:
+                  json.dump(manifest, f, ensure_ascii=False, indent=2)
+
+              print("\n================ WILD RIFT FULL-QUALITY ICONS SUMMARY ================")
+              print(f"Elapsed: {report['elapsed_seconds']}s")
+              for k in ("items", "runes", "spells", "champions"):
+                  s = report["summary"][k]
+                  print(f"  {k:10s}: {s['downloaded']:3d}/{s['total']:3d} downloaded | WR-tagged={s['wr_tagged']:3d} | missing={len(s['missing'])}")
+                  if s["missing"]:
+                      print(f"              missing: {s['missing']}")
+              if download_errors:
+                  print(f"  Download errors: {len(download_errors)}")
+              print("======================================================================")
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python3 /tmp/fetch_wr_icons.py
+
+      - name: Upload Full-Quality Wild Rift Icons Pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: wr-official-hd-icons-pack
+          path: wr_icons_out/
+          retention-days: 14
