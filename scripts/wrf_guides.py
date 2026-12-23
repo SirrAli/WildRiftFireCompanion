@@ -141,6 +141,49 @@ def parse_guides(html, known):
     return out
 
 
+# Same labels and order as computeCustomSustainSummary in wrf_companion.html.
+SUSTAIN_ITEMS = {
+    "Bloodthirster": "Bloodthirster (+15% LS)",
+    "Blade of the Ruined King": "BotRK (+12% LS)",
+    "Mercurial Scimitar": "Mercurial Scimitar (+10% LS + Cleanse)",
+    "Sundered Sky": "Sundered Sky Heal",
+    "Warmog's Armor": "Warmog's Regen",
+    "Diadem of Songs": "Diadem Aura",
+    "Rod of Ages": "Rod of Ages Eternity",
+    "Riftmaker": "Riftmaker Omnivamp",
+    "Maw of Malmortius": "Maw Lifeline (+10% Omni)",
+    "Immortal Shieldbow": "Shieldbow Lifeline",
+    "Guardian Angel": "Guardian Angel Revive",
+    "Zhonya's Hourglass": "Zhonya's Stasis",
+    "Banshee's Veil": "Banshee's Spell Shield",
+    "Sterak's Gage": "Sterak's (+20% Tenacity)",
+    "Edge of Night": "Edge of Night (Spell Shield)",
+}
+SUSTAIN_BOOTS = {
+    "Immortal Treads": "Immortal Treads (5–10% Omni)",
+    "Gunmetal Greaves": "Gunmetal Greaves (+5% LS)",
+    "Chainlaced Crushers": "Chainlaced Crushers (30% Tenacity)",
+    "Armored Advance": "Armored Advance (-10% AA)",
+}
+SUSTAIN_RUNES = {
+    "Legend: Bloodline": "Legend: Bloodline (1–7% Omni)",
+    "Legend: Alacrity": "Legend: Alacrity (+3–18% AS)",
+    "Conqueror": "Conqueror",
+    "Fleet Footwork": "Fleet Footwork",
+    "Second Wind": "Second Wind Regen",
+    "Perseverance": "Perseverance (+10% Tenacity)",
+}
+
+
+def sustain_text(build):
+    runes = build["runes"]
+    picked = {runes["keystone"], *runes["primary"], runes["secondary"]}
+    parts = [label for item, label in SUSTAIN_ITEMS.items() if item in build["core"]]
+    parts += [SUSTAIN_BOOTS[build["bootT3"]]] if build["bootT3"] in SUSTAIN_BOOTS else []
+    parts += [label for rune, label in SUSTAIN_RUNES.items() if rune in picked]
+    return " + ".join(parts) or runes["keystone"]
+
+
 def apply_guides(champ, guides, source):
     """Merge parsed guides into a champion. Anything the page lacks keeps its previous data."""
     main_lane = champ["lanes"][0]
@@ -158,8 +201,9 @@ def apply_guides(champ, guides, source):
             **prev, **g["build"], "verified": True, "source": source,
         }
         # The page has no sustain text. Keep the written one only while the build it describes stands.
-        if any(prev.get(k) != new[k] for k in ("core", "runes")) or not new["sustain"]:
-            new["sustain"] = new["runes"]["keystone"]
+        changed = any(prev.get(k) != new[k] for k in ("core", "bootT3", "runes"))
+        if changed or new["sustain"] in ("", new["runes"]["keystone"]):
+            new["sustain"] = sustain_text(new)
         if lane == main_lane:
             champ["build"] = new
         else:
