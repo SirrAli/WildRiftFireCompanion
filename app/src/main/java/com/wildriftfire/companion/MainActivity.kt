@@ -26,6 +26,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
+import com.companion.overlay.OverlayService
 import com.wildriftfire.companion.overlay.WrfOverlayService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -242,8 +243,8 @@ class MainActivity : AppCompatActivity() {
         prefsEd.apply()
 
         val intent = Intent(this, WrfOverlayService::class.java).apply {
-            action = WrfOverlayService.ACTION_SHOW_OR_UPDATE
-            putExtra(WrfOverlayService.EXTRA_PAYLOAD_JSON, payloadJson)
+            action = OverlayService.ACTION_SHOW_OR_UPDATE
+            putExtra(OverlayService.EXTRA_PAYLOAD_JSON, payloadJson)
         }
         ContextCompat.startForegroundService(this, intent)
 
@@ -358,10 +359,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun notifyRunningOverlayRefresh(fullReload: Boolean = false) {
         try {
-            if (!WrfOverlayService.isRunning) return
+            if (!OverlayService.isRunning) return
             val i = Intent(this, WrfOverlayService::class.java).apply {
-                action = WrfOverlayService.ACTION_REFRESH_LIVE_OVERLAY
-                putExtra(WrfOverlayService.EXTRA_FULL_RELOAD, fullReload)
+                action = OverlayService.ACTION_REFRESH_LIVE_OVERLAY
+                putExtra(OverlayService.EXTRA_FULL_RELOAD, fullReload)
             }
             startService(i)
         } catch (_: Exception) {
@@ -921,9 +922,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun toggleSystemOverlay(payloadJson: String) {
             runOnUiThread {
-                if (WrfOverlayService.isRunning) {
+                if (OverlayService.isRunning) {
                     val stopIntent = Intent(this@MainActivity, WrfOverlayService::class.java).apply {
-                        action = WrfOverlayService.ACTION_STOP
+                        action = OverlayService.ACTION_STOP
                     }
                     startService(stopIntent)
                     notifyWebToast("Floating HUD hidden.")
@@ -941,10 +942,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setOverlayOpacity(percent: Int) {
             runOnUiThread {
-                if (WrfOverlayService.isRunning) {
+                if (OverlayService.isRunning) {
                     val i = Intent(this@MainActivity, WrfOverlayService::class.java).apply {
-                        action = WrfOverlayService.ACTION_SET_OPACITY
-                        putExtra(WrfOverlayService.EXTRA_OPACITY, percent)
+                        action = OverlayService.ACTION_SET_OPACITY
+                        putExtra(OverlayService.EXTRA_OPACITY, percent)
                     }
                     startService(i)
                 }
@@ -1486,9 +1487,9 @@ class MainActivity : AppCompatActivity() {
                     .edit()
                     .remove("last_payload")
                     .apply()
-                if (WrfOverlayService.isRunning) {
+                if (OverlayService.isRunning) {
                     val i = Intent(this@MainActivity, WrfOverlayService::class.java).apply {
-                        action = WrfOverlayService.ACTION_CLEAR_HUD
+                        action = OverlayService.ACTION_CLEAR_HUD
                     }
                     startService(i)
                 }

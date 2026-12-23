@@ -1,77 +1,30 @@
 package com.companion.overlay
 
-import android.app.Service
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.time.Duration
 
 /**
  * Draws every state of the floating window to build/overlay-pictures, so a change can be compared
- * with the version before it. Each app has a subclass with its own service and sample build.
+ * with the version before it. Each app has a subclass with its own sample build.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
-abstract class OverlayPicturesTest(
-    private val serviceClass: Class<out Service>,
-    private val actionPrefix: String,
-    private val runesOnLabel: String,
-    private val sampleBuild: String
-) {
-    private lateinit var service: Service
-
-    private fun start(action: String, payload: String? = null) {
-        val intent = Intent(RuntimeEnvironment.getApplication(), serviceClass).setAction("$actionPrefix.$action")
-        if (payload != null) intent.putExtra("extra_payload_json", payload)
-        if (!::service.isInitialized) service = Robolectric.buildService(serviceClass, intent).create().get()
-        service.onStartCommand(intent, 0, 1)
-        settle()
-    }
-
-    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-
-    private fun root(): ViewGroup {
-        var type: Class<*>? = service.javaClass
-        while (type != null) {
-            type.declaredFields.firstOrNull { it.name == "rootView" }?.let {
-                it.isAccessible = true
-                return it.get(service) as ViewGroup
-            }
-            type = type.superclass
-        }
-        error("The service has no rootView")
-    }
-
-    private fun views(v: View): List<View> =
-        if (v.visibility != View.VISIBLE) emptyList()
-        else listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-
-    private fun button(text: String): View =
-        views(root()).first { it is TextView && it.text.toString() == text && it.hasOnClickListeners() }
-
-    private fun tap(text: String) {
-        button(text).performClick()
-        settle()
-    }
+abstract class OverlayPicturesTest(private val app: OverlayApp, private val sampleBuild: String) {
+    private val window by lazy { OverlayHarness(app) }
 
     private fun picture(name: String, wholeScreen: Boolean = false) {
-        val root = root()
-        val dm = service.resources.displayMetrics
+        val root = window.root()
+        val dm = window.service.resources.displayMetrics
         val mode = if (wholeScreen) View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST
         root.measure(
             View.MeasureSpec.makeMeasureSpec(dm.widthPixels, mode),
@@ -87,24 +40,20 @@ abstract class OverlayPicturesTest(
     }
 
     private fun compactStates(screen: String) {
-        start("ACTION_SHOW_OR_UPDATE")
+        window.start(OverlayService.ACTION_SHOW_OR_UPDATE)
         picture("$screen-1-empty-orb")
-        views(root()).first { it is TextView && it.text.toString() == "⚡" }.let { (it.parent as View).performClick() }
-        settle()
+        window.tap("⚡")
         picture("$screen-2-empty-bar")
-        start("ACTION_SHOW_OR_UPDATE", sampleBuild)
+        window.start(OverlayService.ACTION_SHOW_OR_UPDATE, sampleBuild)
         picture("$screen-3-items")
-        views(root()).filter { it.isLongClickable && it is ViewGroup }.let { slots ->
-            slots.first().performLongClick()
-            settle()
-        }
-        views(root()).first { it is TextView && it.text.toString() == "2" }.let { (it.parent as View).performClick() }
-        settle()
+        window.visible().first { it.isLongClickable && it is ViewGroup }.performLongClick()
+        window.settle()
+        window.tap("2")
         picture("$screen-4-bought-and-tip")
-        tap(runesOnLabel)
-        tap("🔓")
+        window.tap("+${app.words.runes}")
+        window.tap("🔓")
         picture("$screen-5-full-locked")
-        tap("─")
+        window.tap("─")
         picture("$screen-6-orb")
     }
 
@@ -119,10 +68,10 @@ abstract class OverlayPicturesTest(
     @Test
     @Config(qualifiers = "w891dp-h411dp-land-420dpi")
     fun draft() {
-        start("ACTION_OPEN_DRAFT", sampleBuild)
+        window.start(OverlayService.ACTION_OPEN_DRAFT, sampleBuild)
         picture("draft-1", wholeScreen = true)
-        tap("⤢ Mid")
-        tap("👁")
+        window.tap("⤢ Mid")
+        window.tap("👁")
         picture("draft-2-wide-and-see-through", wholeScreen = true)
     }
 }

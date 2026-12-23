@@ -1,11 +1,12 @@
 package com.wildriftfire.companion.overlay
 
+import com.companion.overlay.OverlayBehaviorTest
 import com.companion.overlay.OverlayPicturesTest
 
+class WrfOverlayBehaviorTest : OverlayBehaviorTest(WrfOverlay)
+
 class WrfOverlayPicturesTest : OverlayPicturesTest(
-    serviceClass = WrfOverlayService::class.java,
-    actionPrefix = "com.wildriftfire.companion",
-    runesOnLabel = "+Runes",
+    app = WrfOverlay,
     sampleBuild = """
         {
           "champion": "Sample", "champInitials": "SA", "tag": "Baron", "sustainShort": "Sustain 12%",

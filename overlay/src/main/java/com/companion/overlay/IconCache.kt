@@ -1,4 +1,4 @@
-package com.wildriftfire.companion.overlay
+package com.companion.overlay
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -24,22 +24,22 @@ object IconCache {
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
-    private val memoryCache = object : LruCache<String, Bitmap>(160) {}
+    private val memoryCache = object : LruCache<String, Bitmap>(220) {}
     private val skillMetaCache = ConcurrentHashMap<String, Map<String, SkillMeta>>()
 
-    suspend fun load(context: Context, primaryUrl: String, fallbackUrl: String = ""): Bitmap? {
+    suspend fun load(context: Context, userAgent: String, primaryUrl: String, fallbackUrl: String = ""): Bitmap? {
         if (primaryUrl.isBlank() && fallbackUrl.isBlank()) return null
         val cacheKey = primaryUrl.ifBlank { fallbackUrl }
         memoryCache.get(cacheKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val first = fetchSingle(context, primaryUrl)
+            val first = fetchSingle(context, userAgent, primaryUrl)
             if (first != null) {
                 memoryCache.put(cacheKey, first)
                 return@withContext first
             }
             if (fallbackUrl.isNotBlank() && fallbackUrl != primaryUrl) {
-                val second = fetchSingle(context, fallbackUrl)
+                val second = fetchSingle(context, userAgent, fallbackUrl)
                 if (second != null) {
                     memoryCache.put(cacheKey, second)
                     return@withContext second
@@ -50,9 +50,10 @@ object IconCache {
     }
 
     suspend fun loadSkillMeta(
+        userAgent: String,
         ddragonId: String,
-        primaryVer: String = "16.23.1",
-        legacyVer: String = "13.24.1"
+        primaryVer: String,
+        legacyVer: String
     ): Map<String, SkillMeta>? {
         val id = ddragonId.trim()
         if (id.isEmpty()) return null
@@ -61,7 +62,7 @@ object IconCache {
         return withContext(Dispatchers.IO) {
             val versions = listOf(primaryVer, legacyVer).filter { it.isNotBlank() }.distinct()
             for (ver in versions) {
-                val parsed = fetchSkillMetaForVersion(id, ver)
+                val parsed = fetchSkillMetaForVersion(userAgent, id, ver)
                 if (parsed != null && parsed.isNotEmpty()) {
                     skillMetaCache[id] = parsed
                     return@withContext parsed
@@ -71,13 +72,13 @@ object IconCache {
         }
     }
 
-    private fun fetchSkillMetaForVersion(ddragonId: String, ver: String): Map<String, SkillMeta>? {
+    private fun fetchSkillMetaForVersion(userAgent: String, ddragonId: String, ver: String): Map<String, SkillMeta>? {
         return try {
             val encId = URLEncoder.encode(ddragonId, "UTF-8")
             val url = "https://ddragon.leagueoflegends.com/cdn/$ver/data/en_US/champion/$encId.json"
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "WildRiftFireCompanion/3.0")
+                .header("User-Agent", userAgent)
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
@@ -108,7 +109,7 @@ object IconCache {
         }
     }
 
-    private fun fetchSingle(context: Context, url: String): Bitmap? {
+    private fun fetchSingle(context: Context, userAgent: String, url: String): Bitmap? {
         if (url.isBlank()) return null
         return try {
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -119,7 +120,7 @@ object IconCache {
             }
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "WildRiftFireCompanion/3.0")
+                .header("User-Agent", userAgent)
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
