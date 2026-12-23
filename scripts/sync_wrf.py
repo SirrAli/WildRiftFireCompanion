@@ -1,10 +1,13 @@
 import json
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
+
+import wrf_guides
 
 DB_PATH = Path("app/src/main/assets/master_wr_7.3g.json")
 WRF_BASE = "https://www.wildriftfire.com"
@@ -525,156 +528,34 @@ BOOT_T2_TO_T3 = {
     "Mercury's Treads": "Chainlaced Crushers",
     "Gluttonous Greaves": "Immortal Treads",
 }
-BOOT_T3_TO_T2 = {v: k for k, v in BOOT_T2_TO_T3.items()}
-
-
-def _extract_section_tokens_py(html_txt: str, start_markers, end_markers, max_len=24000):
-    low = html_txt.lower()
-    s_idx = -1
-    for mk in start_markers:
-        i = low.find(mk.lower())
-        if i >= 0 and (s_idx == -1 or i < s_idx):
-            s_idx = i
-    if s_idx < 0:
-        return []
-    e_idx = min(len(html_txt), s_idx + max_len)
-    for emk in end_markers:
-        i = low.find(emk.lower(), s_idx + 12)
-        if s_idx + 12 <= i < e_idx:
-            e_idx = i
-    sub = html_txt[s_idx:e_idx]
-    soup = BeautifulSoup(sub, "html.parser")
-    toks = []
-    for el in soup.find_all(True):
-        for attr in ("alt", "title", "data-name", "data-title"):
-            v = (el.get(attr) or "").strip()
-            if 2 <= len(v) <= 52:
-                toks.append(re.sub(r"\s+(?:icon|image|wild\s*rift)$", "", v, flags=re.I).strip())
-    for txt in soup.stripped_strings:
-        v = txt.strip()
-        if 2 <= len(v) <= 52:
-            toks.append(v)
-    return toks
 
 
 def sync_wrf_champion_guides(session: requests.Session, db: dict) -> int:
-    """Syncs official Base Builds from wildriftfire.com/guide/<slug> into champ['build']."""
-    import time
-
-    item_by_norm = {}
-    boot_names = set(BOOT_T2_TO_T3.keys()) | set(BOOT_T3_TO_T2.keys()) | {"Boots of Speed"}
-    for it in db.get("items", []):
-        item_by_norm[norm(it["name"])] = it["name"]
-    if "Staff of Flowing Waters" in item_by_norm.values():
-        item_by_norm[norm("Staff of Flowing Water")] = "Staff of Flowing Waters"
-
-    keystone_by_norm = {norm(k["name"]): k["name"] for k in (db.get("runes") or {}).get("keystones", [])}
-    minor_rune_info = {}
-    for tree, rows in ((db.get("runes") or {}).get("trees") or {}).items():
-        for row_idx, row in enumerate(rows):
-            for entry in row:
-                rn = entry.split(" (")[0].strip()
-                minor_rune_info[norm(rn)] = (rn, tree, row_idx)
-    minor_rune_info[norm("Eyeball Collector")] = ("Eyeball Collection", "Domination", 2)
-
-    spell_by_norm = {norm(s["name"]): s["name"] for s in db.get("spells", [])}
-    updated = 0
-
+    """Syncs every lane's build and countered-by list from wildriftfire.com/guide/<slug>."""
+    known = wrf_guides.Lookups(db, BOOT_T2_TO_T3)
+    source = f"WRF {db.get('patch', '7.3h')} (Auto-Synced)"
+    pages = builds = counters = 0
+    skipped = []
     for c in db.get("champions", []):
         slug = (c.get("slug") or "").strip().lower()
-        if not slug:
+        html_txt = fetch_html(session, f"{WRF_BASE}/guide/{slug}") if slug else ""
+        guides = wrf_guides.parse_guides(html_txt, known) if len(html_txt) >= 1500 else {}
+        if not guides:
+            skipped.append(f"{c['name']}: no guide found on the page")
             continue
-        html_txt = fetch_html(session, f"{WRF_BASE}/guide/{slug}")
-        if not html_txt or len(html_txt) < 1500:
-            continue
-
-        body_html = html_txt.split("LEAGUE OF LEGENDS: WILD RIFT CHAMPIONS")[0]
-        final_toks = _extract_section_tokens_py(body_html, ["FINAL BUILD"], ["SITUATIONAL", "RUNES", "SUMMONER SPELLS", "SPELLS", "SKILL ORDER", "ABILITIES"], 14000)
-        item_toks = _extract_section_tokens_py(body_html, ["ITEM BUILD", "CORE ITEMS"], ["SITUATIONAL", "RUNES", "SUMMONER SPELLS", "SPELLS", "SKILL ORDER", "ABILITIES"], 24000)
-        rune_toks = _extract_section_tokens_py(body_html, ["RUNES", "KEYSTONE"], ["SUMMONER SPELLS", "SPELLS", "SKILL ORDER", "ABILITIES", "COUNTERS"], 18000)
-        spell_toks = _extract_section_tokens_py(body_html, ["SUMMONER SPELLS", "SPELLS"], ["SKILL ORDER", "ABILITIES", "COUNTERS", "GAMEPLAY"], 10000)
-        full_toks = _extract_section_tokens_py(body_html, ["ITEM BUILD", "FINAL BUILD", "<h1"], ["LEAGUE OF LEGENDS: WILD RIFT CHAMPIONS"], 90000)
-
-        found_core = []
-        found_t2 = ""
-        found_t3 = ""
-
-        def scan_items(toks):
-            nonlocal found_t2, found_t3
-            for tok in toks:
-                nk = norm(tok)
-                if nk in item_by_norm:
-                    nm = item_by_norm[nk]
-                    if nm in BOOT_T2_TO_T3 and not found_t2:
-                        found_t2 = nm
-                        if not found_t3:
-                            found_t3 = BOOT_T2_TO_T3[nm]
-                    elif nm in BOOT_T3_TO_T2 and not found_t3:
-                        found_t3 = nm
-                        if not found_t2:
-                            found_t2 = BOOT_T3_TO_T2[nm]
-                    elif nm not in boot_names and nm not in found_core and len(found_core) < 5:
-                        found_core.append(nm)
-
-        scan_items(final_toks)
-        if len(found_core) < 5 or not found_t2:
-            scan_items(item_toks)
-        if len(found_core) < 5 or not found_t2:
-            scan_items(full_toks)
-
-        found_ks = ""
-        found_minors = []
-
-        def scan_runes(toks):
-            nonlocal found_ks
-            for tok in toks:
-                nk = norm(tok)
-                if nk in keystone_by_norm and not found_ks:
-                    found_ks = keystone_by_norm[nk]
-                elif nk in minor_rune_info:
-                    rn, tr, ridx = minor_rune_info[nk]
-                    if not any(x[0] == rn for x in found_minors):
-                        found_minors.append((rn, tr, ridx))
-
-        scan_runes(rune_toks)
-        if not found_ks or len(found_minors) < 4:
-            scan_runes(full_toks)
-
-        found_spells = []
-        for toks in (spell_toks, full_toks):
-            for tok in toks:
-                nk = norm(tok)
-                if nk in spell_by_norm:
-                    sp = spell_by_norm[nk]
-                    if sp not in found_spells and len(found_spells) < 2:
-                        found_spells.append(sp)
-            if len(found_spells) == 2:
-                break
-
-        if len(found_core) == 5:
-            b = c.setdefault("build", {})
-            b["core"] = found_core
-            b["source"] = f"WRF {db.get('patch', '7.3h')} (Auto-Synced)"
-            if found_t2 and found_t3:
-                b["bootT2"] = found_t2
-                b["bootT3"] = found_t3
-            if found_ks and len(found_minors) >= 4:
-                by_tree = {}
-                for rn, tr, ridx in found_minors:
-                    by_tree.setdefault(tr, {})[ridx] = rn
-                best_tree = max(by_tree.items(), key=lambda kv: len(kv[1]))[0]
-                if len(by_tree[best_tree]) == 3:
-                    prim = [by_tree[best_tree][0], by_tree[best_tree][1], by_tree[best_tree][2]]
-                    sec = next((rn for rn, tr, _ in found_minors if tr != best_tree), "")
-                    if sec:
-                        b["runes"] = {"keystone": found_ks, "primary": prim, "secondary": sec}
-            if len(found_spells) == 2:
-                b["spells"] = found_spells
-            updated += 1
+        wrf_guides.apply_guides(c, guides, source)
+        pages += 1
+        builds += sum(1 for g in guides.values() if g["build"])
+        counters += sum(1 for g in guides.values() if len(g["counters"]) >= wrf_guides.MIN_COUNTERS)
+        for lane, g in guides.items():
+            if not g["build"]:
+                skipped.append(f"{c['name']} {lane}: kept the old build, unknown names {g['unknown']}")
         time.sleep(0.15)
-
-    print(f"  WildRiftFire Champion Base Builds synced: {updated}/{len(db.get('champions', []))}")
-    return updated
+    total = len(db.get("champions", []))
+    print(f"  WildRiftFire guides synced: {pages}/{total} champions, {builds} lane builds, {counters} countered-by lists")
+    for line in skipped:
+        print(f"  [warn] {line}")
+    return pages
 
 
 def sync_latest_ddragon_ver(session: requests.Session, db: dict):
