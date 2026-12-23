@@ -1573,9 +1573,10 @@
     (function () {
       'use strict';
 
+      const IS_OVERLAY_MODE = new URLSearchParams(window.location.search).get('mode') === 'overlay';
+
       const ALL_ROLES = ['Baron', 'Jungle', 'Mid', 'Dragon', 'Support'];
       const ENEMY_SLOT_LANES = ['Baron', 'Jungle', 'Mid', 'Dragon', 'Support'];
-      const IS_OVERLAY_MODE = new URLSearchParams(window.location.search).get('mode') === 'overlay';
       const TIER_ORDER = { 'S+': 4, 'S': 3, 'A': 2, 'B': 1, 'C': 0 };
 
       const SWAP_MODES = [
@@ -1664,6 +1665,48 @@
         drawerUrl: ''
       };
 
+      // Makes a downloaded database the one every engine function reads.
+      function useDatabase(db) {
+        DB = db;
+        ITEMS_BY_NAME = {};
+        DB.items.forEach(it => { ITEMS_BY_NAME[it.name] = it; });
+        CHAMPS_BY_NAME = {};
+        DB.champions.forEach(c => { CHAMPS_BY_NAME[c.name] = c; });
+        syncFlexLanesFromRankStats();
+      }
+
+      const WRF_VERIFIED_FLEX_LANES = {"sylas": ["Baron"], "kalista": ["Baron"], "sett": ["Support"], "smolder": ["Baron"], "akali": ["Baron"], "skarner": ["Baron"], "lissandra": ["Support"], "reksai": ["Baron"], "tristana": ["Mid"]};
+
+      // A champion is offered in every lane where at least 1% of ranked games have them.
+      function syncFlexLanesFromRankStats(liveByHeroId = null) {
+        if (!DB || !Array.isArray(DB.champions)) return;
+        const validLanes = new Set(['Baron', 'Jungle', 'Mid', 'Dragon', 'Support']);
+        DB.champions.forEach(c => {
+          if (!Array.isArray(c.lanes) || !c.lanes.length) c.lanes = ['Mid'];
+          if (!c.tierByLane || typeof c.tierByLane !== 'object') c.tierByLane = {};
+          const baseTier = c.tierByLane[c.lanes[0]] || c.tier || 'A';
+          const sl = String(c.slug || '').toLowerCase();
+          (WRF_VERIFIED_FLEX_LANES[sl] || []).forEach(ln => {
+            if (validLanes.has(ln) && !c.lanes.includes(ln)) c.lanes.push(ln);
+          });
+          const rsSource = (liveByHeroId && c.heroId && liveByHeroId[String(c.heroId)])
+            ? liveByHeroId[String(c.heroId)]
+            : (c.rankStats || {});
+          Object.values(rsSource).forEach(laneMap => {
+            if (!laneMap || typeof laneMap !== 'object') return;
+            Object.entries(laneMap).forEach(([ln, arr]) => {
+              const pr = Array.isArray(arr) ? Number(arr[1] || 0) : Number(arr?.play || 0);
+              if (validLanes.has(ln) && pr >= 1.0 && !c.lanes.includes(ln)) {
+                c.lanes.push(ln);
+              }
+            });
+          });
+          c.lanes.forEach(ln => {
+            if (!c.tierByLane[ln]) c.tierByLane[ln] = baseTier;
+          });
+        });
+      }
+
       // =======================================================================
       // 1. UTILITIES & 3-TIER ZERO-404 IMAGE RESOLVER
       // =======================================================================
@@ -1693,7 +1736,6 @@
           : 'bg-obsidian/85 border-hexGold/35 text-hexGold';
         return `<span class="inline-flex items-center ${padCls} rounded-md border ${toneCls} font-extrabold leading-none whitespace-nowrap">${renderLaneIcon(lane, sizeCls)}<span>${escapeHtml(lane)}</span></span>`;
       }
-
 
       const RUSH_COMPONENT_HINTS = {
         'Mortal Reminder':        "Rush Executioner's (800g)",
@@ -2222,16 +2264,6 @@
         return 'base';
       }
 
-      function saveCustomBuilds() {
-        try {
-          state.customBuilds = normalizeAllCustomBuilds(state.customBuilds);
-          const str = JSON.stringify(state.customBuilds);
-          localStorage.setItem('wrf_custom_builds_v1', str);
-          localStorage.setItem('wrf_loadout_modes_v1', JSON.stringify(state.loadoutModes || {}));
-          _lastSyncedCustomBuildsStr = str;
-        } catch (_) {}
-      }
-
       function getCustomSlotsFor(champName, lane) {
         const key = getCustomBuildKey(champName, lane);
         return normalizeCustomEntry(state.customBuilds[key]).slots;
@@ -2259,6 +2291,78 @@
           total += Object.keys(normalizeCustomEntry(entry).slots).length;
         });
         return total;
+      }
+
+      function getCustomBuildKey(champName, lane) {
+        return `${champName}|${lane || 'primary'}`;
+      }
+
+      function getCustomBuild(champObj, lane, slotId = null) {
+        if (!champObj) return null;
+        const targetLane = lane || (champObj.lanes && champObj.lanes[0]) || 'primary';
+        const slots = getCustomSlotsFor(champObj.name, targetLane);
+        if (slotId && CUSTOM_SLOT_IDS.includes(String(slotId))) {
+          return slots[String(slotId)] || null;
+        }
+        const activeMode = getActiveLoadoutMode(champObj.name, targetLane);
+        if (activeMode !== 'base' && slots[activeMode]) return slots[activeMode];
+        return slots['1'] || slots['2'] || slots['3'] || null;
+      }
+
+      function hasAnyCustomSlotForLane(champObj, lane) {
+        if (!champObj) return false;
+        const targetLane = lane || (champObj.lanes && champObj.lanes[0]) || 'primary';
+        return Object.keys(getCustomSlotsFor(champObj.name, targetLane)).length > 0;
+      }
+
+      function hasAnyCustomBuild(champObj) {
+        if (!champObj) return false;
+        const prefix = `${champObj.name}|`;
+        return Object.entries(state.customBuilds || {}).some(([k, v]) => k.startsWith(prefix) && Object.keys(normalizeCustomEntry(v).slots).length > 0);
+      }
+
+      function computeCustomSustainSummary(bObj) {
+        if (!bObj) return 'Custom Patch 7.3h Setup';
+        const items = bObj.core || [];
+        const rn = bObj.runes || {};
+        const allRunes = [rn.keystone, ...(rn.primary || []), rn.secondary].filter(Boolean);
+        const sParts = [];
+        if (items.includes('Bloodthirster')) sParts.push('Bloodthirster (+15% LS)');
+        if (items.includes('Blade of the Ruined King')) sParts.push('BotRK (+12% LS)');
+        if (items.includes('Mercurial Scimitar')) sParts.push('Mercurial Scimitar (+10% LS + Cleanse)');
+        if (items.includes('Sundered Sky')) sParts.push('Sundered Sky Heal');
+        if (items.includes("Warmog's Armor")) sParts.push("Warmog's Regen");
+        if (items.includes('Diadem of Songs')) sParts.push('Diadem Aura');
+        if (items.includes('Rod of Ages')) sParts.push('Rod of Ages Eternity');
+        if (items.includes('Riftmaker')) sParts.push('Riftmaker Omnivamp');
+        if (items.includes('Maw of Malmortius')) sParts.push('Maw Lifeline (+10% Omni)');
+        if (items.includes('Immortal Shieldbow')) sParts.push('Shieldbow Lifeline');
+        if (items.includes('Guardian Angel')) sParts.push('Guardian Angel Revive');
+        if (items.includes("Zhonya's Hourglass")) sParts.push("Zhonya's Stasis");
+        if (items.includes("Banshee's Veil")) sParts.push("Banshee's Spell Shield");
+        if (items.includes("Sterak's Gage")) sParts.push("Sterak's (+20% Tenacity)");
+        if (items.includes('Edge of Night')) sParts.push('Edge of Night (Spell Shield)');
+        if (bObj.bootT3 === 'Immortal Treads') sParts.push('Immortal Treads (5–10% Omni)');
+        else if (bObj.bootT3 === 'Gunmetal Greaves') sParts.push('Gunmetal Greaves (+5% LS)');
+        else if (bObj.bootT3 === 'Chainlaced Crushers') sParts.push('Chainlaced Crushers (30% Tenacity)');
+        else if (bObj.bootT3 === 'Armored Advance') sParts.push('Armored Advance (-10% AA)');
+        if (allRunes.includes('Legend: Bloodline')) sParts.push('Legend: Bloodline (1–7% Omni)');
+        if (allRunes.includes('Legend: Alacrity')) sParts.push('Legend: Alacrity (+3–18% AS)');
+        if (allRunes.includes('Conqueror')) sParts.push('Conqueror');
+        if (allRunes.includes('Fleet Footwork')) sParts.push('Fleet Footwork');
+        if (allRunes.includes('Second Wind')) sParts.push('Second Wind Regen');
+        if (allRunes.includes('Perseverance')) sParts.push('Perseverance (+10% Tenacity)');
+        return sParts.length ? sParts.join(' + ') : `Custom ${DB ? DB.patch : '7.3h'} Setup`;
+      }
+
+      function saveCustomBuilds() {
+        try {
+          state.customBuilds = normalizeAllCustomBuilds(state.customBuilds);
+          const str = JSON.stringify(state.customBuilds);
+          localStorage.setItem('wrf_custom_builds_v1', str);
+          localStorage.setItem('wrf_loadout_modes_v1', JSON.stringify(state.loadoutModes || {}));
+          _lastSyncedCustomBuildsStr = str;
+        } catch (_) {}
       }
 
       let _lastSyncedPickHistoryStr = '';
@@ -2381,68 +2485,6 @@
         }
         return changed;
       };
-
-      function getCustomBuildKey(champName, lane) {
-        return `${champName}|${lane || 'primary'}`;
-      }
-
-      function getCustomBuild(champObj, lane, slotId = null) {
-        if (!champObj) return null;
-        const targetLane = lane || (champObj.lanes && champObj.lanes[0]) || 'primary';
-        const slots = getCustomSlotsFor(champObj.name, targetLane);
-        if (slotId && CUSTOM_SLOT_IDS.includes(String(slotId))) {
-          return slots[String(slotId)] || null;
-        }
-        const activeMode = getActiveLoadoutMode(champObj.name, targetLane);
-        if (activeMode !== 'base' && slots[activeMode]) return slots[activeMode];
-        return slots['1'] || slots['2'] || slots['3'] || null;
-      }
-
-      function hasAnyCustomSlotForLane(champObj, lane) {
-        if (!champObj) return false;
-        const targetLane = lane || (champObj.lanes && champObj.lanes[0]) || 'primary';
-        return Object.keys(getCustomSlotsFor(champObj.name, targetLane)).length > 0;
-      }
-
-      function hasAnyCustomBuild(champObj) {
-        if (!champObj) return false;
-        const prefix = `${champObj.name}|`;
-        return Object.entries(state.customBuilds || {}).some(([k, v]) => k.startsWith(prefix) && Object.keys(normalizeCustomEntry(v).slots).length > 0);
-      }
-
-      function computeCustomSustainSummary(bObj) {
-        if (!bObj) return 'Custom Patch 7.3h Setup';
-        const items = bObj.core || [];
-        const rn = bObj.runes || {};
-        const allRunes = [rn.keystone, ...(rn.primary || []), rn.secondary].filter(Boolean);
-        const sParts = [];
-        if (items.includes('Bloodthirster')) sParts.push('Bloodthirster (+15% LS)');
-        if (items.includes('Blade of the Ruined King')) sParts.push('BotRK (+12% LS)');
-        if (items.includes('Mercurial Scimitar')) sParts.push('Mercurial Scimitar (+10% LS + Cleanse)');
-        if (items.includes('Sundered Sky')) sParts.push('Sundered Sky Heal');
-        if (items.includes("Warmog's Armor")) sParts.push("Warmog's Regen");
-        if (items.includes('Diadem of Songs')) sParts.push('Diadem Aura');
-        if (items.includes('Rod of Ages')) sParts.push('Rod of Ages Eternity');
-        if (items.includes('Riftmaker')) sParts.push('Riftmaker Omnivamp');
-        if (items.includes('Maw of Malmortius')) sParts.push('Maw Lifeline (+10% Omni)');
-        if (items.includes('Immortal Shieldbow')) sParts.push('Shieldbow Lifeline');
-        if (items.includes('Guardian Angel')) sParts.push('Guardian Angel Revive');
-        if (items.includes("Zhonya's Hourglass")) sParts.push("Zhonya's Stasis");
-        if (items.includes("Banshee's Veil")) sParts.push("Banshee's Spell Shield");
-        if (items.includes("Sterak's Gage")) sParts.push("Sterak's (+20% Tenacity)");
-        if (items.includes('Edge of Night')) sParts.push('Edge of Night (Spell Shield)');
-        if (bObj.bootT3 === 'Immortal Treads') sParts.push('Immortal Treads (5–10% Omni)');
-        else if (bObj.bootT3 === 'Gunmetal Greaves') sParts.push('Gunmetal Greaves (+5% LS)');
-        else if (bObj.bootT3 === 'Chainlaced Crushers') sParts.push('Chainlaced Crushers (30% Tenacity)');
-        else if (bObj.bootT3 === 'Armored Advance') sParts.push('Armored Advance (-10% AA)');
-        if (allRunes.includes('Legend: Bloodline')) sParts.push('Legend: Bloodline (1–7% Omni)');
-        if (allRunes.includes('Legend: Alacrity')) sParts.push('Legend: Alacrity (+3–18% AS)');
-        if (allRunes.includes('Conqueror')) sParts.push('Conqueror');
-        if (allRunes.includes('Fleet Footwork')) sParts.push('Fleet Footwork');
-        if (allRunes.includes('Second Wind')) sParts.push('Second Wind Regen');
-        if (allRunes.includes('Perseverance')) sParts.push('Perseverance (+10% Tenacity)');
-        return sParts.length ? sParts.join(' + ') : `Custom ${DB ? DB.patch : '7.3h'} Setup`;
-      }
 
       function saveFavorites() {
         try {
@@ -3680,8 +3722,7 @@
         }
         return out;
       }
-      window._isWrfActiveItem = isWrfActiveItem;
-      window._findWrfExclusiveConflictIdx = findWrfExclusiveConflictIdx;
+
       const HP_STACKER_TANKS = new Set([
         'Dr. Mundo', 'Sion', "Cho'Gath", 'Ornn', 'Volibear', 'Sett',
         'Nasus', 'Shen', 'Maokai', 'Poppy', 'Skarner', 'Swain', 'Urgot',
@@ -8280,7 +8321,7 @@
               </div>
               <span class="px-2 py-0.5 rounded-lg bg-card border border-hexCyan/40 text-[10px] font-black text-hexCyan shrink-0">Expand ▾</span>
             </button>
-` : `
+      ` : `
             <!-- Counter-Adjusted Runes & Summoner Spells (Visual Circular Icons) -->
             <div id="draft-runes-section" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div class="sm:col-span-8 rounded-xl p-2.5 sm:p-3 bg-obsidian/95 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/45'} space-y-2">
@@ -8319,7 +8360,7 @@
                 ${renderSkillOrderCard(c, res.activeBuildObj ? res.activeBuildObj.skillOrder : c.build.skillOrder, { compact: true, containerId: 'draft-skill-matrix' })}
               </div>
             </div>
-`;
+      `;
 
         const inGameFocus = Boolean(state.inGameFocus);
         const itemsBuildHtml = `
@@ -8396,7 +8437,7 @@
                 </div>
               ` : ''}
             </div>
-`;
+      `;
 
         const altPicksExpandedHtml = (altPicks.length || state.excludedCounters.size) ? `
             <!-- Next 3 Distinct Counter Picks (4 Unique Counter Heroes Total — Zero Duplication!) -->
@@ -8444,7 +8485,7 @@
                 </div>
               ` : ''}
             </div>
-` : '';
+      ` : '';
 
         const botPartnersExpandedHtml = hasBotPartners ? `
             <!-- Best 4 Bot Partner Synergies (Tell your Duo on Discord & Tap to Lock!) -->
@@ -8477,7 +8518,7 @@
                 `).join('')}
               </div>
             </div>
-` : '';
+      ` : '';
 
         const countersCollapsedBarHtml = hasAnyAltOrPartners ? `
             <!-- Collapsed Counter Picks & Ally Synergies (1-Tap Expand ▾) -->
@@ -8489,7 +8530,7 @@
               </div>
               <span class="px-2 py-0.5 rounded-lg bg-card border border-hexCyan/40 text-[10px] font-black text-hexCyan shrink-0">Expand ▾</span>
             </button>
-` : '';
+      ` : '';
 
         const appliedLogicHtml = `
             <div id="draft-logic-section" class="rounded-xl p-2.5 sm:p-3 bg-obsidian/90 border border-hexCyan/35 space-y-1.5">
@@ -8498,7 +8539,7 @@
                 ? `<ul class="space-y-1 text-xs text-champagne">${res.notes.map(n => `<li>• ${escapeHtml(n)}</li>`).join('')}</ul>`
                 : `<p class="text-xs text-slate-300">Standard Patch ${escapeHtml(DB.patch)} core build &amp; runes are optimal against this comp.</p>`}
             </div>
-`;
+      `;
 
         const countersSectionHtml = countersCollapsed ? countersCollapsedBarHtml : (altPicksExpandedHtml + botPartnersExpandedHtml);
 
@@ -10321,9 +10362,7 @@
               state.statsHistoryLocal = state.statsHistoryLocal.slice(-45);
               try { localStorage.setItem('wrf_stats_history_v1', JSON.stringify(state.statsHistoryLocal)); } catch (_) {}
             }
-            if (typeof window.syncFlexLanesFromRankStats === 'function') {
-              window.syncFlexLanesFromRankStats(parsed.byHeroId);
-            }
+            syncFlexLanesFromRankStats(parsed.byHeroId);
             renderChampionGrid();
             if (state.activeTab === 'tierlist') renderChampionTierListTab();
             if (state.activeTab === 'stats') renderStatsTab();
@@ -10408,41 +10447,7 @@
           return;
         }
 
-        ITEMS_BY_NAME = {};
-        DB.items.forEach(it => { ITEMS_BY_NAME[it.name] = it; });
-        const WRF_VERIFIED_FLEX_LANES = {"sylas": ["Baron"], "kalista": ["Baron"], "sett": ["Support"], "smolder": ["Baron"], "akali": ["Baron"], "skarner": ["Baron"], "lissandra": ["Support"], "reksai": ["Baron"], "tristana": ["Mid"]};
-        window.syncFlexLanesFromRankStats = function (liveByHeroId = null) {
-          if (!DB || !Array.isArray(DB.champions)) return;
-          const validLanes = new Set(['Baron', 'Jungle', 'Mid', 'Dragon', 'Support']);
-          DB.champions.forEach(c => {
-            if (!Array.isArray(c.lanes) || !c.lanes.length) c.lanes = ['Mid'];
-            if (!c.tierByLane || typeof c.tierByLane !== 'object') c.tierByLane = {};
-            const baseTier = c.tierByLane[c.lanes[0]] || c.tier || 'A';
-            const sl = String(c.slug || '').toLowerCase();
-            (WRF_VERIFIED_FLEX_LANES[sl] || []).forEach(ln => {
-              if (validLanes.has(ln) && !c.lanes.includes(ln)) c.lanes.push(ln);
-            });
-            const rsSource = (liveByHeroId && c.heroId && liveByHeroId[String(c.heroId)])
-              ? liveByHeroId[String(c.heroId)]
-              : (c.rankStats || {});
-            Object.values(rsSource).forEach(laneMap => {
-              if (!laneMap || typeof laneMap !== 'object') return;
-              Object.entries(laneMap).forEach(([ln, arr]) => {
-                const pr = Array.isArray(arr) ? Number(arr[1] || 0) : Number(arr?.play || 0);
-                if (validLanes.has(ln) && pr >= 1.0 && !c.lanes.includes(ln)) {
-                  c.lanes.push(ln);
-                }
-              });
-            });
-            c.lanes.forEach(ln => {
-              if (!c.tierByLane[ln]) c.tierByLane[ln] = baseTier;
-            });
-          });
-        };
-
-        CHAMPS_BY_NAME = {};
-        DB.champions.forEach(c => { CHAMPS_BY_NAME[c.name] = c; });
-        window.syncFlexLanesFromRankStats();
+        useDatabase(DB);
         buildRuneSpellLookup();
         bindDraftQuickNavStepper();
 

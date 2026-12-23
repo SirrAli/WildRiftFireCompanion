@@ -1,0 +1,33 @@
+// Runs web/engine/ on its own, without a browser, for the tests and the accuracy measurement.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { includedFiles } from './build_page.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const DATABASE = path.join(ROOT, 'app/src/main/assets/master_wr_7.3g.json');
+
+const EXPORTS = [
+  'ALL_ROLES', 'ENEMY_SLOT_LANES', 'state', 'CHAMPS', 'ITEMS', 'useDatabase',
+  'computeLocalAnalysis', 'computeTop3Counters', 'computeBestBotPartners', 'computeSmartBans',
+  'applyThreatsToBuild', 'getCombinedThreats', 'getBaseDefaultBuild', 'getCounteredBy',
+  'findWrfExclusiveConflict', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
+];
+
+/** A fresh engine with its own state, using the given database object. */
+export function loadEngine(database) {
+  const source = includedFiles()
+    .filter(name => name.startsWith('engine/'))
+    .map(name => readFileSync(path.join(ROOT, 'web', name), 'utf8'))
+    .join('\n');
+  // The page sets this one from its address before the engine files.
+  const make = new Function(`'use strict'; const IS_OVERLAY_MODE = false;
+    ${source}
+    const CHAMPS = () => CHAMPS_BY_NAME, ITEMS = () => ITEMS_BY_NAME;
+    return { ${EXPORTS.join(', ')} };`);
+  const engine = make();
+  engine.useDatabase(structuredClone(database));
+  return engine;
+}
+
+export const readDatabase = (file = DATABASE) => JSON.parse(readFileSync(file, 'utf8'));

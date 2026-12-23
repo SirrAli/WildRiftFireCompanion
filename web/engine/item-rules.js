@@ -1,0 +1,202 @@
+// =======================================================================
+// 2. CLASS-AWARE 7-MODE COUNTER SWAP ENGINE (ALL 5 LANES)
+// =======================================================================
+const SUPPORT_STARTER_ITEMS = new Set([
+  'Black Mist Scythe', 'Bulwark of the Mountain', 'Spectral Sickle', 'Relic Shield',
+  'World Atlas', 'Bounty of Worlds', 'Bloodsong', 'Celestial Opposition', 'Dream Maker', "Zaz'Zak's Realmspike"
+]);
+const LIFELINE_ITEMS = new Set([
+  'Immortal Shieldbow', 'Maw of Malmortius', "Sterak's Gage",
+  "Seraph's Embrace", 'Mantle of the Twelfth Hour'
+]);
+const ARMOR_PEN_PCT_ITEMS = new Set([
+  'Mortal Reminder', "Lord Dominik's Regard", "Serylda's Grudge", 'Terminus'
+]);
+const MAGIC_PEN_PCT_ITEMS = new Set([
+  'Void Staff', 'Cryptbloom', "Bloodletter's Curse", 'Terminus'
+]);
+const QSS_CLEANSE_ITEMS = new Set([
+  'Mercurial Scimitar', 'Quicksilver Sash'
+]);
+const TEAR_STACK_ITEMS = new Set([
+  'Muramana', 'Manamune', "Seraph's Embrace", "Archangel's Staff",
+  'Fimbulwinter', "Winter's Approach", 'Diadem of Songs', 'Whispering Circlet'
+]);
+const SPELLBLADE_ITEMS = new Set([
+  'Trinity Force', 'Divine Sunderer', 'Iceborn Gauntlet',
+  'Lich Bane', 'Essence Reaver', 'Dusk and Dawn'
+]);
+const ACTIVE_ITEMS = new Set([
+  'Quicksilver Sash', 'Mercurial Scimitar', 'Stridebreaker', 'Goredrinker',
+  'Galeforce', "Seeker's Armguard", 'Hextech Rocketbelt', "Zhonya's Hourglass",
+  'Locket of the Iron Solari', 'Gargoyle Stoneplate', "Shurelya's Battlesong",
+  'Redemption', "Mikael's Blessing"
+]);
+const IMMOLATE_ITEMS = new Set(['Sunfire Aegis', 'Hollow Radiance']);
+const ANNUL_ITEMS = new Set(["Banshee's Veil", 'Edge of Night']);
+const WRF_EXCL_GROUP_LABELS = {
+  ACTIVE_ITEM: '1 Active item limit',
+  LIFELINE: 'Unique Lifeline passive',
+  ARMOR_PEN_PCT: 'Unique % Armor Pen',
+  MAGIC_PEN_PCT: 'Unique % Magic Pen',
+  QSS_CLEANSE: 'Unique Quicksilver',
+  TEAR_STACK: 'Unique Tear / Mana Charge',
+  SPELLBLADE: 'Unique Spellblade',
+  IMMOLATE: 'Unique Immolate',
+  ANNUL: 'Unique Spell Shield (Annul)',
+  SUPPORT_STARTER: '1 Support starter limit',
+  ANTI_HEAL: 'Duplicate Anti-Heal',
+  ANTI_SHIELD: 'Duplicate Anti-Shield'
+};
+function isWrfActiveItem(itemName) {
+  if (!itemName) return false;
+  if (ACTIVE_ITEMS.has(itemName)) return true;
+  const meta = ITEMS_BY_NAME[itemName];
+  if (!meta) return false;
+  if (meta.active === true || meta.sub === 'Active') return true;
+  const tags = Array.isArray(meta.tags) ? meta.tags : [];
+  if (tags.includes('STASIS')) return true;
+  return /\(Active\)|\bActive\s*:/i.test(meta.passive || '');
+}
+function isWrfAntiHeal(itemName) {
+  if (['Mortal Reminder', 'Morellonomicon', 'Thornmail', 'Chempunk Chainsword'].includes(itemName)) return true;
+  const meta = ITEMS_BY_NAME[itemName];
+  if (!meta) return false;
+  if ((meta.tags || []).includes('ANTI_HEAL')) return true;
+  const cleanPassive = String(meta.passive || '').replace(/\bno\s+Grievous\s*Wounds/gi, '');
+  return /Grievous\s*Wounds/i.test(cleanPassive);
+}
+function isWrfAntiShield(itemName) {
+  if (["Serpent's Fang", "Oceanid's Trident"].includes(itemName)) return true;
+  const meta = ITEMS_BY_NAME[itemName];
+  return Boolean(meta && ((meta.tags || []).includes('ANTI_SHIELD') || /Shield\s*Reaver|reduces\s+enemy\s+shields/i.test(meta.passive || '')));
+}
+function getWrfExclusiveGroups(itemName) {
+  const grps = new Set();
+  if (!itemName) return grps;
+  const meta = ITEMS_BY_NAME[itemName];
+  const txt = meta ? `${meta.stats || ''} ${meta.passive || ''} ${meta.sub || ''}` : '';
+  const tags = Array.isArray(meta?.tags) ? meta.tags : [];
+  if (isWrfActiveItem(itemName)) grps.add('ACTIVE_ITEM');
+  if (ARMOR_PEN_PCT_ITEMS.has(itemName) || /\+\d+%\s*Armor\s*Pen|\bLast\s*Whisper\b/i.test(txt)) grps.add('ARMOR_PEN_PCT');
+  if (MAGIC_PEN_PCT_ITEMS.has(itemName) || /\+\d+%\s*Magic\s*Pen/i.test(txt)) grps.add('MAGIC_PEN_PCT');
+  if (LIFELINE_ITEMS.has(itemName) || /\bLifeline\b/i.test(txt)) grps.add('LIFELINE');
+  if (QSS_CLEANSE_ITEMS.has(itemName) || /\bQuicksilver\b/i.test(txt)) grps.add('QSS_CLEANSE');
+  if (TEAR_STACK_ITEMS.has(itemName) || /\bMana\s*Charge\b|\bAwe:/i.test(txt)) grps.add('TEAR_STACK');
+  if (SPELLBLADE_ITEMS.has(itemName) || /\bSpellblade\b/i.test(txt) || tags.includes('SPELLBLADE')) grps.add('SPELLBLADE');
+  if (IMMOLATE_ITEMS.has(itemName) || /\bImmolate\b/i.test(txt)) grps.add('IMMOLATE');
+  if (ANNUL_ITEMS.has(itemName) || /\bAnnul\b/i.test(txt)) grps.add('ANNUL');
+  if (SUPPORT_STARTER_ITEMS.has(itemName) || (tags.includes('SUPPORT') && tags.includes('STARTER')) || /Support\s*Quest/i.test(txt)) grps.add('SUPPORT_STARTER');
+  return grps;
+}
+function findWrfExclusiveConflict(candName, nameList, skipIdx = -1, { includeAntiTags = false } = {}) {
+  const candGrps = getWrfExclusiveGroups(candName);
+  const candAH = includeAntiTags && isWrfAntiHeal(candName);
+  const candAS = includeAntiTags && isWrfAntiShield(candName);
+  for (let i = 0; i < nameList.length; i++) {
+    if (i === skipIdx) continue;
+    const nm = nameList[i];
+    if (!nm || nm === candName) continue;
+    if (candGrps.size) {
+      const otherGrps = getWrfExclusiveGroups(nm);
+      for (const g of candGrps) {
+        if (otherGrps.has(g)) return { idx: i, group: g, item: nm };
+      }
+    }
+    if (candAH && isWrfAntiHeal(nm)) return { idx: i, group: 'ANTI_HEAL', item: nm };
+    if (candAS && isWrfAntiShield(nm)) return { idx: i, group: 'ANTI_SHIELD', item: nm };
+  }
+  return null;
+}
+function findWrfExclusiveConflictIdx(candName, nameList) {
+  const hit = findWrfExclusiveConflict(candName, nameList);
+  return hit ? hit.idx : -1;
+}
+function sanitizeWrfLiveCore(coreArr, champObj) {
+  const blSet = new Set(DB?.blacklist?.items || []);
+  const grp = getClassGroup(champObj?.archetype || 'Crit');
+  const pools = {
+    ENCHANTER: ["Knight's Vow", 'Harmonic Echo', 'Staff of Flowing Waters', 'Ardent Censer', 'Echoes of Helia', 'Diadem of Songs', "Banshee's Veil", 'Frozen Heart'],
+    AP: ["Banshee's Veil", 'Infinity Orb', 'Cosmic Drive', 'Riftmaker', 'Stormsurge', 'Horizon Focus'],
+    TANK: ["Amaranth's Twinguard", 'Frozen Heart', "Randuin's Omen", 'Kaenic Rookern', 'Force of Nature', "Warmog's Armor"],
+    AD_MELEE: ['Guardian Angel', "Death's Dance", 'Black Cleaver', 'Sundered Sky', 'Spear of Shojin', 'Hullbreaker'],
+    ADC: ['Guardian Angel', 'Bloodthirster', 'Phantom Dancer', 'Rapid Firecannon', 'Stormrazor', 'Blade of the Ruined King']
+  };
+  const pool = pools[grp] || pools.ADC;
+  const out = (coreArr || []).slice(0, 5);
+  const seenNames = new Set();
+  const seenGrps = new Set();
+  let seenAH = false;
+  let seenAS = false;
+  for (let i = 0; i < out.length; i++) {
+    const nm = out[i];
+    const grps = getWrfExclusiveGroups(nm);
+    const hasBl = !nm || blSet.has(nm) || !ITEMS_BY_NAME[nm];
+    const hasDup = seenNames.has(nm);
+    let hasExcl = false;
+    for (const g of grps) { if (seenGrps.has(g)) { hasExcl = true; break; } }
+    if (!hasExcl && seenAH && isWrfAntiHeal(nm)) hasExcl = true;
+    if (!hasExcl && seenAS && isWrfAntiShield(nm)) hasExcl = true;
+    if (hasBl || hasDup || hasExcl) {
+      const others = out.filter((_, j) => j !== i);
+      const rep = pool.find(c =>
+        ITEMS_BY_NAME[c] && !blSet.has(c) && !seenNames.has(c) && !others.includes(c)
+        && !findWrfExclusiveConflict(c, others, -1, { includeAntiTags: true })
+      );
+      if (rep) out[i] = rep;
+    }
+    const finalNm = out[i];
+    seenNames.add(finalNm);
+    for (const g of getWrfExclusiveGroups(finalNm)) seenGrps.add(g);
+    if (isWrfAntiHeal(finalNm)) seenAH = true;
+    if (isWrfAntiShield(finalNm)) seenAS = true;
+  }
+  return out;
+}
+
+const HP_STACKER_TANKS = new Set([
+  'Dr. Mundo', 'Sion', "Cho'Gath", 'Ornn', 'Volibear', 'Sett',
+  'Nasus', 'Shen', 'Maokai', 'Poppy', 'Skarner', 'Swain', 'Urgot',
+  'Darius', 'Garen', 'Mordekaiser', 'Nunu & Willump', 'Olaf'
+]);
+const CC_IMMUNE_CHAMPS = new Set(['Olaf', 'Sivir', 'Morgana', 'Dr. Mundo', 'Milio']);
+const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Mordekaiser', 'Vi', 'Sett']);
+const HEAVY_LOCKDOWN_CC = new Set([
+  'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
+  'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',
+  'Rammus', 'Thresh', 'Varus', 'Seraphine', 'Maokai', 'Veigar', 'Zoe',
+  'Galio', 'Alistar', 'Braum', 'Rell', 'Rakan', 'Pantheon',
+  'Shen', 'Kennen', 'Warwick', 'Skarner', 'Lulu'
+]);
+const AD_THREAT_ARCHETYPES = new Set([
+  'Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin'
+]);
+const HIGH_AS_ONHIT_NAMES = new Set([
+  'Kayle', 'Irelia', 'Jax', 'Warwick', 'Gwen',
+  'Yasuo', 'Yone', 'Tryndamere', 'Jinx', 'Ashe',
+  'Twitch', 'Tristana', 'Yunara', 'Viego'
+]);
+
+function isCritItemName(itemName) {
+  const meta = ITEMS_BY_NAME[itemName];
+  if (!meta) return false;
+  if (Array.isArray(meta.tags) && meta.tags.includes('Crit')) return true;
+  return /\+\d+%\s*Crit\b/i.test(meta.stats || '');
+}
+
+function isCritEnemyChamp(champObj) {
+  if (!champObj) return false;
+  if (champObj.archetype === 'Crit') return true;
+  if (champObj.archetype === 'On-Hit') return false;
+  const core = champObj.build?.core || [];
+  let critCnt = 0;
+  for (const it of core) {
+    if (isCritItemName(it)) critCnt++;
+  }
+  return critCnt >= 2;
+}
+
+function isOnHitOrHighAsEnemy(champObj) {
+  if (!champObj) return false;
+  return champObj.archetype === 'On-Hit' || HIGH_AS_ONHIT_NAMES.has(champObj.name);
+}
