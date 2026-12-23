@@ -15,8 +15,8 @@ android {
         applicationId = "com.wildriftfire.companion"
         minSdk = 26
         targetSdk = 34
-        versionCode = 126
-        versionName = "4.7.0-7.3h-ALLY-SPELL-SYNC"
+        versionCode = 127
+        versionName = "4.8.0-7.3h"
     }
 
     signingConfigs {
