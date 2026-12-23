@@ -1,7 +1,7 @@
 // =======================================================================
 // 6. ITEM INSPECTOR MODAL (WORKS EVERYWHERE IN THE APP)
 // =======================================================================
-function openItemModal(itemName) {
+function openItemModal(itemName, why = null) {
   const it = ITEMS_BY_NAME[itemName];
   if (!it) return;
   const panel = document.getElementById('item-modal-panel');
@@ -23,6 +23,7 @@ function openItemModal(itemName) {
       <button type="button" data-action="close-item-modal" class="w-[40px] h-[40px] rounded-xl bg-obsidian border border-slate-700 hover:border-threatRed text-champagne font-black shrink-0">✕</button>
     </div>
     <div class="p-4 space-y-3">
+      ${why ? `<div class="why-box"><span class="why-head">${sourceTag(why.basis.source)}<span class="why-basis">Why it is in this build</span></span><div class="why-text">${escapeHtml([why.answers, why.basis.text].filter(Boolean).join(' '))}</div></div>` : ''}
       <div class="rounded-xl p-3 bg-obsidian/90 border border-hexGold/30">
         <div class="text-[10px] font-extrabold uppercase tracking-wider text-hexGold mb-1">Wild Rift Patch ${escapeHtml(DB.patch)} Stats</div>
         <div class="text-xs sm:text-sm font-bold text-champagne">${escapeHtml(it.stats)}</div>

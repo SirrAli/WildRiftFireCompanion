@@ -23,14 +23,18 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
   suggestSpares(ctx);
 
   const {
-    runeSwaps, b, notes, items, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+    champObj: champ, activeLane, runeSwaps, b, notes, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
     runeSwapped, spellsObj, spellSwapped, effArchetype, group, spareItems
   } = ctx;
   const runeSwapLabel = runeSwaps.length ? `${runeSwaps.length} RUNE SWAP${runeSwaps.length > 1 ? 'S' : ''}` : '';
+  const items = explainItems(ctx.items, champ, b, activeLane);
+  const bootWhy = explainBoots(champ, b, activeLane, ctx.bootSwapped, ctx.bootReason);
+  const runeWhy = explainRunes(champ, b, activeLane, [keystone, ...primaryRunesObj.map(r => r.name), secondaryRuneObj.name], runeSwapped);
   if (b.measuredNotes) notes.push(...b.measuredNotes);
   const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
   return {
     items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
+    bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: b.measuredNotes || [],
     keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
     runeSwapped, runeSwaps, runeSwapLabel,
     spellsObj, spellSwapped,

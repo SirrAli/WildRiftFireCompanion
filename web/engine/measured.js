@@ -24,7 +24,7 @@ function getLaneWinRate(champObj, lane) {
   const seenWin = info && !info.isFallbackLane ? Number(info.win) : NaN;
   if (seenWin > 0 && seenWin < 100) {
     const win = info.isFallbackTier ? (seenWin + 50) / 2 - NO_WIN_DATA_PENALTY : seenWin;
-    return { win, seenWin, tierLabel: info.tierLabel };
+    return { win, seenWin, tierLabel: info.tierLabel, otherRank: info.isFallbackTier };
   }
   const tier = champObj.tierByLane?.[lane] || champObj.tier;
   return { win: (TIER_WIN[tier] || 49) - NO_WIN_DATA_PENALTY, seenWin: null, tierLabel: '' };
@@ -34,15 +34,15 @@ function getLaneWinRate(champObj, lane) {
  * How often champObj beats opponent when they meet in this lane. Starts from both win rates and
  * moves to the measured result as far as its weight supports. `edge` is what the matchup itself
  * adds, beyond one champion simply being stronger than the other. `seenWin` is the measured result
- * on its own, null when this matchup is not measured.
+ * on its own, null when this matchup is not measured, and `weight` how much of it was seen.
  */
 function getLaneMatchup(champObj, opponent, lane) {
   const expected = winToLogit(getLaneWinRate(champObj, lane).win) - winToLogit(getLaneWinRate(opponent, lane).win);
   const row = champObj.measured?.[lane]?.vs?.[opponent.name];
-  if (!row) return { win: logitToWin(expected), edge: 0, seenWin: null };
+  if (!row) return { win: logitToWin(expected), edge: 0, seenWin: null, weight: 0 };
   const [win, weight] = row;
   const logit = expected + (winToLogit(win) - expected) * weight / (weight + MEASURED_HALF_TRUST);
-  return { win: logitToWin(logit), edge: logitToWin(logit) - logitToWin(expected), seenWin: win };
+  return { win: logitToWin(logit), edge: logitToWin(logit) - logitToWin(expected), seenWin: win, weight };
 }
 
 const COUNTER_MAX_WIN = 49.5;

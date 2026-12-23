@@ -1,6 +1,8 @@
 // =======================================================================
 // 10. FLOATING HUD & ANDROID OVERLAY BRIDGE
 // =======================================================================
+const itemTip = (hint, why) => [hint, why?.answers.replace(/\.$/, ''), reasonLine(why?.basis)].filter(Boolean).join(' • ');
+
 function buildAndroidOverlayPayload(payload) {
   if (!payload || !payload.champion) return null;
   const c = CHAMPS_BY_NAME[payload.champion];
@@ -52,10 +54,10 @@ function buildAndroidOverlayPayload(payload) {
     };
   };
   const swappedFlags = Array.isArray(payload.swappedItems) ? payload.swappedItems : [];
-  const slots = (payload.items || []).slice(0, 5).map((n, i) => makeSlot(n, false, Boolean(swappedFlags[i])));
+  const slots = (payload.items || []).slice(0, 5).map((n, i) => makeSlot(n, false, Boolean(swappedFlags[i]), itemTip(getRushHint(n), payload.itemWhy?.[i])));
   if (payload.bootT3) {
     const bootFromTip = payload.bootT2 ? `From ${payload.bootT2}` : (c?.build?.bootT2 ? `From ${c.build.bootT2}` : '');
-    slots.push(makeSlot(payload.bootT3, true, Boolean(payload.bootSwapped), bootFromTip));
+    slots.push(makeSlot(payload.bootT3, true, Boolean(payload.bootSwapped), itemTip(bootFromTip, payload.bootWhy)));
   }
   const spareSlots = Array.isArray(payload.spareItems)
     ? payload.spareItems.slice(0, 2).map(sp => makeSlot(sp.item, false, false, `${sp.tag}: ${sp.reason} (⇄ #${sp.targetIdx + 1} ${sp.replaceItem})`))
@@ -118,6 +120,8 @@ function buildOverlayPayloadFromAnalysis(res) {
     tag: res.activeTag,
     items: res.items.map(x => x.item),
     swappedItems: res.items.map(x => x.swapped),
+    itemWhy: res.items.map(x => x.why),
+    bootWhy: res.bootWhy,
     spareItems: Array.isArray(res.spareItems) ? res.spareItems : [],
     bootT2: res.bootT2 || bObj?.bootT2 || res.champ.build.bootT2 || '',
     bootT3: res.bootT3,

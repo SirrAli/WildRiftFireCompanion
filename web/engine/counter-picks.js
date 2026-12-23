@@ -12,6 +12,14 @@ const THREAT_POINTS = { tanks: 1.5, burst: 1, cc: 0.7, shields: 0.5, crit: 0.5, 
 const THREAT_POINTS_CAP = 2;
 // Bot lane pairs could not be checked against results. An iconic pair is worth 1.4 points.
 const SYNERGY_POINT_VALUE = 0.05;
+// A matchup seen less than this was off by 1.5 to 2.7 points a week later, the others by 0.9.
+const MATCHUP_STEADY_WEIGHT = 10;
+
+/** The site's own list is a guide; a counter we carry over from another lane's results is an estimate. */
+function counterSource(victim, lane, name) {
+  const own = lane && victim.counteredByLane?.[lane];
+  return (own?.length ? own : (victim.counteredBy || [])).includes(name) ? 'guide' : 'estimate';
+}
 
 function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null) {
   const enemyNames = new Set(enemies.map(e => e.name));
@@ -52,18 +60,22 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
     let matchup = null;
     let countersLaneOpp = false;
     const reasons = [];
+    const add = (source, text, points, more) => reasons.push({ source, text, points, ...more });
 
     if (laneOpponent) {
       matchup = getLaneMatchup(c, laneOpponent, role);
       score = matchup.win;
       if (matchup.seenWin !== null) {
         countersLaneOpp = matchup.win > 50 && matchup.edge > 0;
+        const thin = matchup.weight < MATCHUP_STEADY_WEIGHT;
+        add('games', `Wins ${matchup.seenWin.toFixed(1)}% vs ${laneOpponent.name}${thin ? ' (few games)' : ''}`, matchup.win - 50, { enemy: laneOpponent.name, thin });
       } else if (getCounteredBy(laneOpponent, role).includes(c.name)) {
         countersLaneOpp = true;
         score += LISTED_COUNTER_POINTS;
-        reasons.push(`Direct ${role} counter vs ${laneOpponent.name}`);
+        add(counterSource(laneOpponent, role, c.name), `Lane counter to ${laneOpponent.name}`, LISTED_COUNTER_POINTS, { enemy: laneOpponent.name });
       } else if (getCounteredBy(c, role).includes(laneOpponent.name)) {
         score -= LISTED_COUNTER_POINTS;
+        add(counterSource(c, role, laneOpponent.name), `Weak vs ${laneOpponent.name}`, -LISTED_COUNTER_POINTS, { enemy: laneOpponent.name });
       }
     }
 
@@ -74,58 +86,61 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
       if (getCounteredBy(e, slotLane).includes(c.name)) {
         if (isBotPartnerOpp) countersLaneOpp = true;
         score += points;
-        reasons.push(`${isBotPartnerOpp ? 'Bot Lane' : 'Team'} counter vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`);
+        add(counterSource(e, slotLane, c.name), `Counter to ${e.name}${slotLane ? ` (${slotLane})` : ''}`, points, { enemy: e.name });
       }
-      if (getCounteredBy(c, role).includes(e.name)) score -= points;
+      if (getCounteredBy(c, role).includes(e.name)) {
+        score -= points;
+        add(counterSource(c, role, e.name), `Weak vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`, -points, { enemy: e.name });
+      }
     });
 
     let threatBonus = 0;
     if (threats.has('tanks')) {
       if (['Vayne', 'Kai\'Sa', 'Kog\'Maw', 'Varus', 'Xayah', 'Smolder', 'Gwen', 'Fiora', 'Ambessa', 'Brand', 'Aurelion Sol', 'Lillia', 'Mordekaiser', 'Darius', 'Braum', 'Vel\'Koz', 'Swain'].includes(c.name)) {
         threatBonus += THREAT_POINTS.tanks;
-        reasons.push('Melts stacked Armor & HP tanks');
+        add('estimate', 'Melts stacked Armor & HP tanks', THREAT_POINTS.tanks);
       }
     }
     if (threats.has('burst')) {
       if (['Xayah', 'Ezreal', 'Tristana', 'Kai\'Sa', 'Samira', 'Nilah', 'Sivir', 'Lulu', 'Braum', 'Janna', 'Galio', 'Lissandra', 'Vex', 'Malphite', 'Ornn', 'Vi', 'Poppy', 'Rammus', 'Milio', 'Zilean'].includes(c.name)) {
         threatBonus += THREAT_POINTS.burst;
-        reasons.push('High anti-burst peel / survival vs dive');
+        add('estimate', 'High anti-burst peel / survival vs dive', THREAT_POINTS.burst);
       }
     }
     if (isTrueHeavyCc) {
       if (['Sivir', 'Xayah', 'Ezreal', 'Tristana', 'Mel', 'Morgana', 'Milio', 'Olaf', 'Garen', 'Braum', 'Dr. Mundo', 'Alistar'].includes(c.name)) {
         threatBonus += THREAT_POINTS.cc;
-        reasons.push('Negates or buffers heavy enemy CC');
+        add('estimate', 'Negates or buffers heavy enemy CC', THREAT_POINTS.cc);
       }
     }
     if (threats.has('shields')) {
       if (['Blitzcrank', 'Pyke', 'Zed', 'Talon', 'Kayn', 'Ambessa', 'Brand', 'Seraphine', 'Varus', 'Corki', 'Jhin', 'Senna'].includes(c.name)) {
         threatBonus += THREAT_POINTS.shields;
-        reasons.push('Strong shield-break kit / itemization');
+        add('estimate', 'Strong shield-break kit / itemization', THREAT_POINTS.shields);
       }
     }
     if (threats.has('healing')) {
       if (['Varus', 'Katarina', 'Ashe', 'Sivir', 'Miss Fortune', 'Samira', 'Brand', 'Seraphine', 'Singed', 'Swain', 'Zyra', 'Hwei'].includes(c.name)) {
         threatBonus += THREAT_POINTS.healing;
-        reasons.push('Easy Grievous Wounds / Anti-Heal pressure');
+        add('estimate', 'Easy Grievous Wounds / Anti-Heal pressure', THREAT_POINTS.healing);
       }
     }
     if (threats.has('crit')) {
       if (['Malphite', 'Rammus', 'Braum', 'Shen', 'Leona', 'Alistar', 'Nautilus', 'Amumu', 'Jax', 'Nilah', 'Teemo', 'Poppy', 'Ornn', 'Nasus'].includes(c.name)) {
         threatBonus += THREAT_POINTS.crit;
-        reasons.push('Shuts down Crit & auto-attack carries');
+        add('estimate', 'Shuts down Crit & auto-attack carries', THREAT_POINTS.crit);
       }
     }
     if (threats.has('poke')) {
       if (['Caitlyn', 'Sivir', 'Samira', 'Draven', 'Varus', 'Ashe', 'Ezreal', 'Mel', 'Norra', 'Soraka', 'Nami', 'Sona', 'Milio', 'Blitzcrank', 'Nautilus', 'Leona', 'Darius', 'Sett'].includes(c.name)) {
         threatBonus += THREAT_POINTS.poke;
-        reasons.push('Out-sustains or punishes poke lanes');
+        add('estimate', 'Out-sustains or punishes poke lanes', THREAT_POINTS.poke);
       }
     }
     if (isSquishyComp) {
       if (['Jinx', 'Jhin', 'Caitlyn', 'Samira', 'Miss Fortune', 'Twitch', 'Lucian', 'Yunara', 'Draven', 'Tristana', 'Corki', 'Smolder', 'Zeri', 'Zed', 'Talon', 'Akali', 'Katarina', 'Fizz', 'Evelynn', 'Kha\'Zix', 'Rengar', 'Lux', 'Syndra', 'Zoe', 'Ahri', 'Annie'].includes(c.name)) {
         threatBonus += THREAT_POINTS.squishy;
-        reasons.push('Punishes squishy low-frontline comp');
+        add('estimate', 'Punishes squishy low-frontline comp', THREAT_POINTS.squishy);
       }
     }
     score += Math.min(threatBonus, THREAT_POINTS_CAP);
@@ -134,18 +149,19 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
     const syn = checkBotSynergy(role, c, allyPartner);
     if (syn) {
       score += syn.score * SYNERGY_POINT_VALUE;
-      reasons.unshift(syn.reason);
+      add('estimate', syn.reason, syn.score * SYNERGY_POINT_VALUE);
     }
 
+    // Against a measured opponent the win rate is already part of the matchup.
     const seenWin = matchup ? matchup.seenWin : null;
-    const facts = [];
-    if (seenWin !== null) facts.push(`Wins ${seenWin.toFixed(1)}% vs ${laneOpponent.name} in real games.`);
-    if (laneWin.seenWin !== null) facts.push(`${laneWin.seenWin.toFixed(1)}% win rate (${laneWin.tierLabel}).`);
-    if (reasons.length) facts.push(`${reasons.slice(0, 2).join(' • ')}.`);
-    else if (seenWin === null) facts.push(`${tier}-Tier ${role} meta pick (${c.archetype}) in Patch ${DB.patch}.`);
+    const winPoints = seenWin === null ? (matchup ? matchup.win : laneWin.win) - 50 : 0;
+    if (laneWin.seenWin !== null) add('games', `${laneWin.seenWin.toFixed(1)}% win rate (${laneWin.tierLabel})`, winPoints, { thin: laneWin.otherRank });
+    else add('guide', `${tier} tier in ${role}, no win rate yet`, winPoints);
     return {
       champ: c, score, tier,
-      reason: facts.join(' '),
+      reasons: sortReasons(reasons),
+      confidence: rateConfidence(reasons),
+      basis: describeBasis(laneOpponent, reasons.find(r => r.enemy === laneOpponent?.name)),
       win: laneWin.seenWin,
       matchupWin: seenWin,
       weakWithoutMatchup: laneWin.seenWin !== null && laneWin.win < WEAK_WIN_RATE && !countersLaneOpp
@@ -159,4 +175,11 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
     if (leadIdx > 0) scored.unshift(scored.splice(leadIdx, 1)[0]);
   }
   return scored.slice(0, 4).map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+}
+
+function describeBasis(laneOpponent, reason) {
+  if (!laneOpponent) return 'Lane opponent not known yet';
+  if (reason?.source === 'games') return `${reason.thin ? 'Few real' : 'Real'} games vs ${laneOpponent.name}`;
+  if (reason?.source === 'guide') return `Guide on ${laneOpponent.name}`;
+  return `No real games vs ${laneOpponent.name}`;
 }

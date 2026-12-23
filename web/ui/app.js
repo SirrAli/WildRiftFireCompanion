@@ -744,7 +744,8 @@ async function initApp() {
       renderChampionGrid();
     } else if (action === 'inspect-item') {
       e.stopPropagation();
-      openItemModal(el.dataset.item);
+      const { slot } = el.dataset, shown = state.lastAnalysis;
+      openItemModal(el.dataset.item, slot && shown ? (slot === 'boots' ? shown.bootWhy : shown.items[slot]?.why) : null);
     } else if (action === 'inspect-rune') {
       e.stopPropagation();
       openRuneModal(el.dataset.rune);
@@ -879,10 +880,11 @@ async function initApp() {
         }
         const targetIdx = forcedHit ? forcedHit.idx : sp.targetIdx;
         const prevSlot = cur.items[targetIdx];
-        const nextItems = cur.items.map((s, i) => i === targetIdx
-          ? { item: sp.item, origItem: s.origItem, swapped: true, locked: true, reason: `${sp.tag}: ${sp.reason}` }
+        const swappedItems = cur.items.map((s, i) => i === targetIdx
+          ? { item: sp.item, origItem: s.origItem, swapped: true, locked: true, byPlayer: true, reason: `${sp.tag}: ${sp.reason}` }
           : s
         );
+        const nextItems = explainItems(swappedItems, cur.champ, cur.activeBuildObj, state.myRole);
         const nextItemNames = nextItems.map(s => s.item);
         const nextHasActive = nextItemNames.some(isWrfActiveItem);
         const nextHasAntiHeal = nextItemNames.some(isWrfAntiHeal);
@@ -919,6 +921,7 @@ async function initApp() {
         const nextRes = {
           ...cur,
           items: nextItems,
+          buildConfidence: rateBuild(nextItems, cur.bootWhy, cur.runeWhy),
           spareItems: nextSpares,
           activeSpareSwap: { item: sp.item, prevItem: prevSlot.item, targetIdx }
         };
@@ -957,6 +960,9 @@ async function initApp() {
       state.draftSetupCollapsed = !state.draftSetupCollapsed;
       renderDraftBoard();
       requestAnimationFrame(updateDraftQuickNavVisibility);
+    } else if (action === 'toggle-why') {
+      state.whyOpen = !state.whyOpen;
+      if (state.lastAnalysis) renderAnalyzerOutput(state.lastAnalysis, { scroll: false });
     } else if (action === 'toggle-draft-runes') {
       state.draftRunesCollapsed = !state.draftRunesCollapsed;
       if (state.lastAnalysis) renderAnalyzerOutput(state.lastAnalysis, { scroll: false });

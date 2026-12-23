@@ -420,6 +420,7 @@ function renderAnalyzerOutput(res, opts = {}) {
               ${res.runeSwaps.map(sw => `<span>⚡ <span class="text-slate-400 line-through">${escapeHtml(sw.oldRune)}</span> → <strong class="text-white">${escapeHtml(sw.newRune)}</strong></span>`).join('')}
             </div>
           ` : ''}
+          <div class="why-line${res.runeWhy.losing ? ' why-against' : ''}">${sourceTag(res.runeWhy.source)}<span class="why-text">${escapeHtml(res.runeWhy.text)}</span></div>
           <div class="rune-row">
             ${renderRuneCircleTile(res.keystone, { isKeystone: true })}
             ${res.primaryRunesObj.map(ro => renderRuneCircleTile(ro.name, { swapped: ro.swapped, oldRune: ro.orig, reason: ro.reason })).join('')}
@@ -463,24 +464,25 @@ function renderAnalyzerOutput(res, opts = {}) {
           <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
             ${inGameFocus ? `<div class="w-5 h-5 rounded-md overflow-hidden border border-hexCyan bg-obsidian shrink-0">${renderChampImg(c)}</div>` : ''}
             <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-hexGold">${inGameFocus ? `${escapeHtml(c.name)} • ` : ''}6-Slot Build${inGameFocus ? '' : ' (Tap item)'}</h4>
+            ${res.buildConfidence ? `<span class="build-conf">${confidenceChip(res.buildConfidence.confidence)}<span class="why-basis">${escapeHtml(res.buildConfidence.basis)}</span></span>` : ''}
             ${inGameFocus ? `<span class="px-1.5 py-0.5 rounded-full bg-hexCyan/15 border border-hexCyan/50 text-hexCyan text-[8.5px] font-extrabold uppercase">${escapeHtml(res.activeTag)}</span>` : ''}
           </div>
           ${inGameFocus ? `<button type="button" data-action="send-analysis-hud" class="btn-hex-shimmer px-2.5 py-1 rounded-lg bg-gradient-to-r from-hexGold to-amber-500 text-obsidian font-black text-[10px] hover:brightness-110 transition shadow-goldGlow shrink-0">📌 Pin HUD</button>` : ''}
         </div>
         <div id="draft-build-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2">
           ${res.items.map((s, idx) => `
-            <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" style="--slot-i:${idx}" class="slot-pop-in rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightSlotSet.has(idx) ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
+            <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" data-slot="${idx}" style="--slot-i:${idx}" class="slot-pop-in rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightSlotSet.has(idx) ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
               <span class="absolute top-1 left-1.5 text-[8.5px] font-black ${s.swapped ? 'text-hexCyan' : 'text-slate-500'}">#${idx + 1}</span>
               ${s.swapped ? '<span class="absolute top-1 right-1 px-1 py-0.2 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase leading-tight">SW</span>' : ''}
               <div class="w-8 h-8 sm:w-9 sm:h-9 mt-2.5 rounded-lg overflow-hidden border ${s.swapped ? 'border-hexCyan' : 'border-hexGold/60'} bg-cardLight shrink-0">
                 ${renderItemImg(s.item)}
               </div>
               <div class="text-[10px] font-extrabold text-champagne leading-tight line-clamp-2 w-full">${escapeHtml(s.item)}</div>
-              ${s.swapped ? `<div class="text-[8.5px] text-hexCyan leading-tight line-clamp-2 w-full">${escapeHtml(s.reason)}</div>` : ''}
+              ${itemWhy(s.why)}
             </button>
           `).join('')}
 
-          <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" class="rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${res.bootSwapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightBoot ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
+          <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" data-slot="boots" class="rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${res.bootSwapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightBoot ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
             <span class="absolute top-1 left-1.5 text-[8.5px] font-black ${res.bootSwapped ? 'text-hexCyan' : 'text-hexGold'}">T3</span>
             ${res.bootSwapped ? '<span class="absolute top-1 right-1 px-1 py-0.2 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase leading-tight">SW</span>' : ''}
             <div class="w-8 h-8 sm:w-9 sm:h-9 mt-2.5 rounded-lg overflow-hidden border ${res.bootSwapped ? 'border-hexCyan' : 'border-hexGold/60'} bg-cardLight shrink-0">
@@ -488,6 +490,7 @@ function renderAnalyzerOutput(res, opts = {}) {
             </div>
             <div class="text-[10px] font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-tight line-clamp-2 w-full">${escapeHtml(res.bootT3)}</div>
             <div class="text-[8.5px] text-slate-400 truncate w-full">${escapeHtml(res.bootT2)}</div>
+            ${itemWhy(res.bootWhy)}
           </button>
         </div>
         ${Array.isArray(res.spareItems) && res.spareItems.length ? `
@@ -544,7 +547,7 @@ function renderAnalyzerOutput(res, opts = {}) {
                   </div>
                   <button type="button" data-action="exclude-counter-pick" data-champ-name="${escapeHtml(p.champ.name)}" title="Taken / Banned — hide &amp; promote next counter" class="w-7 h-7 rounded-lg bg-threatRed/15 border border-threatRed/45 text-rose-300 hover:bg-threatRed/35 hover:text-white flex items-center justify-center text-xs font-black shrink-0 transition">✕</button>
                 </div>
-                <p class="text-[10.5px] text-slate-400 mt-0.5 leading-tight line-clamp-2">${escapeHtml(p.reason)}</p>
+                ${whyLine(p)}
               </div>
             </div>
           `;
@@ -613,7 +616,7 @@ function renderAnalyzerOutput(res, opts = {}) {
       <div id="draft-logic-section" class="rounded-xl p-2.5 sm:p-3 bg-obsidian/90 border border-hexCyan/35 space-y-1.5">
         <div class="text-[11px] font-extrabold uppercase text-hexCyan">Applied Counter Logic (Items + Boots + Runes + Spells)</div>
         ${res.notes.length
-          ? `<ul class="space-y-1 text-xs text-champagne">${res.notes.map(n => `<li>• ${escapeHtml(n)}</li>`).join('')}</ul>`
+          ? `<ul class="space-y-1 text-xs text-champagne">${res.notes.map(n => `<li>${sourceDot(res.measuredNotes.includes(n) ? 'games' : 'estimate')} ${escapeHtml(n)}</li>`).join('')}</ul>`
           : `<p class="text-xs text-slate-300">Standard Patch ${escapeHtml(DB.patch)} core build &amp; runes are optimal against this comp.</p>`}
       </div>
 `;
@@ -650,10 +653,10 @@ function renderAnalyzerOutput(res, opts = {}) {
               ${res.directLaneOpp ? `<span class="px-2.5 py-0.5 rounded-full bg-threatRed/15 border border-threatRed/50 text-rose-200 text-[10px] font-extrabold">⚔️ vs ${escapeHtml(res.directLaneOpp.name)}${res.botPartnerOpp ? ' + ' + escapeHtml(res.botPartnerOpp.name) : ''} (${escapeHtml(state.myRole)})</span>` : ''}
               ${res.allyPartner ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-300 text-[10px] font-extrabold">🤝 Duo: ${escapeHtml(res.allyPartner.name)}${res.allyPartnerSpell ? ' (' + escapeHtml(res.allyPartnerSpell) + ')' : ''}${res.duoSynergyInfo?.styleTag ? ' • ' + escapeHtml(res.duoSynergyInfo.styleTag) : ''}</span>` : ''}
             </div>
-            ${res.activeCounterMeta ? `<p class="text-xs text-slate-300 font-medium mt-1 leading-snug">⚡ ${escapeHtml(res.activeCounterMeta.reason)}</p>` : ''}
             <p class="text-xs text-sustainGreen font-semibold mt-0.5">♥ ${escapeHtml(res.sustainText)}</p>
           </div>
         </div>
+        ${res.activeCounterMeta ? whyBox(res.activeCounterMeta, state.whyOpen) : ''}
         <div class="flex flex-wrap gap-2 shrink-0">
           <button type="button" data-action="send-analysis-hud" class="btn-hex-shimmer min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-hexGold to-amber-500 text-obsidian font-black text-xs hover:brightness-110 transition shadow-goldGlow">
             📌 Pin to HUD
