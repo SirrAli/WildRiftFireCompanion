@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.7.2 -->
+<!-- OTA_ENGINE_VER: 4.8.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v3.6.72 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.8.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -612,6 +612,306 @@
       gap: 4px;
       will-change: left, top;
     }
+
+    /* =====================================================================
+       v4.8 VISUAL REFRESH: Hextech ink + gold, champion art, motion.
+       Motion uses transform/opacity only, and one-shot effects are scoped to
+       .tab-enter / .reveal-seq so live data refreshes never replay them.
+       ===================================================================== */
+    :root {
+      --gold: #C8AA6E;
+      --teal: #0AC8B9;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --nav-h: 62px;
+    }
+    [data-tier="S+"] { --tc: 255, 196, 92; }
+    [data-tier="S"]  { --tc: 10, 200, 185; }
+    [data-tier="A"]  { --tc: 74, 222, 128; }
+    [data-tier="B"]  { --tc: 86, 168, 255; }
+    [data-tier="C"]  { --tc: 148, 163, 184; }
+    [data-tier="D"]  { --tc: 255, 92, 108; }
+
+    /* Backdrop lives on its own layer, so scrolling never repaints it */
+    body { background-image: none; background-attachment: scroll; }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 1 55 16.5v31L28 63 1 47.5v-31zM28 63v33M1 47.5 -26 63M55 47.5 82 63' fill='none' stroke='%23C8AA6E' stroke-opacity='.055'/%3E%3C/svg%3E"),
+        radial-gradient(120% 46% at 50% -6%, rgba(10, 200, 185, 0.20), transparent 70%),
+        radial-gradient(90% 40% at 100% 100%, rgba(200, 170, 110, 0.10), transparent 70%),
+        linear-gradient(180deg, #081222 0%, #050911 100%);
+      transform: translateZ(0);
+    }
+    body.overlay-compact::before { background: linear-gradient(180deg, #081222 0%, #050911 100%); }
+
+    .page-title {
+      font-family: 'Cinzel', Georgia, serif;
+      font-weight: 900;
+      font-size: 1.15rem;
+      line-height: 1.25;
+      letter-spacing: 0.02em;
+      color: #F0E6D2;
+    }
+
+    /* ---------- Header ---------- */
+    #app-header { background: linear-gradient(180deg, #0A1526 0%, #070E1B 100%); }
+    #patch-badge { white-space: nowrap; }
+    .hdr-btn {
+      height: 38px;
+      padding: 0 11px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .hdr-btn.hidden { display: none; }
+    .hdr-btn svg { width: 16px; height: 16px; }
+
+    /* ---------- Navigation: bottom bar on phones, inline on wide screens ---------- */
+    .app-nav { position: relative; display: flex; }
+    .app-tab {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8494AB;
+      font-weight: 800;
+      transition: color 0.2s ease;
+    }
+    .app-tab svg {
+      width: 21px;
+      height: 21px;
+      flex-shrink: 0;
+      transition: transform 0.32s var(--ease-out);
+    }
+    .app-tab.is-active { color: #FCE8B2; }
+    .nav-glider { position: absolute; pointer-events: none; }
+    @media (max-width: 1023.98px) {
+      .app-nav {
+        position: fixed;
+        left: 0; right: 0; bottom: 0;
+        height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+        padding: 0 4px env(safe-area-inset-bottom, 0px);
+        background: linear-gradient(180deg, #0D192C 0%, #070E1B 100%);
+        border-top: 1px solid rgba(200, 170, 110, 0.32);
+        box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.5);
+      }
+      .app-tab { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; font-size: 10px; }
+      .app-tab.is-active svg { transform: translate3d(0, -1px, 0) scale(1.12); }
+      .nav-glider {
+        top: -1px; left: 4px;
+        width: calc((100% - 8px) / 7);
+        height: var(--nav-h);
+        transform: translate3d(calc(var(--nav-i, 0) * 100%), 0, 0);
+        transition: transform 0.36s var(--ease-out);
+        background: radial-gradient(70% 62% at 50% 0%, rgba(200, 170, 110, 0.30), transparent 100%);
+      }
+      .nav-glider::before {
+        content: "";
+        position: absolute;
+        top: 0; left: 22%; right: 22%;
+        height: 2.5px;
+        border-radius: 0 0 4px 4px;
+        background: linear-gradient(90deg, #C8AA6E, #FCE8B2, #C8AA6E);
+      }
+      body:not(.overlay-compact) { padding-bottom: calc(var(--nav-h) + 26px) !important; }
+      body:not(.overlay-compact) #draft-quick-nav { bottom: calc(var(--nav-h) + 14px); }
+      body:not(.overlay-compact) #floating-hud { bottom: calc(var(--nav-h) + 14px); }
+      /* Keep the bar out of the way of the on-screen keyboard */
+      body:has(#app-header ~ main input[type="text"]:focus) .app-nav { display: none; }
+    }
+    @media (min-width: 1024px) {
+      .app-nav { gap: 2px; padding: 4px; border-radius: 12px; border: 1px solid rgba(200, 170, 110, 0.25); background: rgba(14, 23, 38, 0.9); }
+      .app-tab { gap: 6px; padding: 8px 10px; border-radius: 8px; font-size: 12px; }
+      .app-tab svg { width: 16px; height: 16px; }
+      .app-tab:hover { color: #F0E6D2; }
+      .app-tab.is-active { background: rgba(200, 170, 110, 0.18); box-shadow: inset 0 0 0 1px rgba(200, 170, 110, 0.5); }
+      .nav-glider { display: none; }
+    }
+
+    /* ---------- Toast ---------- */
+    #toast { left: 14px; right: 74px; bottom: 18px; width: fit-content; }
+    @media (max-width: 1023.98px) {
+      body:not(.overlay-compact) #toast { bottom: calc(var(--nav-h) + 16px); }
+    }
+
+    /* ---------- Champion guide cards ---------- */
+    #champion-grid > div { contain-intrinsic-size: auto 226px; }
+    .champ-card { position: relative; overflow: hidden; border-color: rgba(var(--tc), 0.30); }
+    .champ-card > * { position: relative; }
+    .champ-card > .card-art {
+      position: absolute;
+      top: 0; right: 0;
+      width: 190px; height: 132px;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+    .card-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+    .card-art::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, #132138 2%, rgba(19, 33, 56, 0.55) 55%, rgba(19, 33, 56, 0.15) 100%),
+        linear-gradient(0deg, #101b30 0%, transparent 62%);
+    }
+    .champ-card::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: linear-gradient(180deg, rgb(var(--tc)), rgba(var(--tc), 0.08));
+    }
+    .tier-chip {
+      min-width: 26px;
+      padding: 3px 6px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1;
+      text-align: center;
+      color: #07101D;
+      background: rgb(var(--tc));
+    }
+
+    /* ---------- Tier boards ---------- */
+    .tier-block { border-color: rgba(var(--tc), 0.34); }
+    .tier-head {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 14px;
+      background: linear-gradient(90deg, rgba(var(--tc), 0.26) 0%, rgba(var(--tc), 0.05) 62%, transparent 100%);
+      border-bottom: 1px solid rgba(var(--tc), 0.28);
+    }
+    .tier-letter {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: 34px;
+      font-weight: 900;
+      line-height: 1;
+      min-width: 44px;
+      text-align: center;
+      color: rgb(var(--tc));
+    }
+    [data-tier="S+"] > .tier-head::after {
+      content: "";
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      width: 40%;
+      background: linear-gradient(100deg, transparent, rgba(255, 240, 205, 0.26), transparent);
+      transform: translate3d(-110%, 0, 0);
+      pointer-events: none;
+    }
+    .tab-enter [data-tier="S+"] > .tier-head::after { animation: tierSheen 1.1s 0.25s ease-in-out both; }
+    @keyframes tierSheen { to { transform: translate3d(260%, 0, 0); } }
+    .tier-ring { border-color: rgba(var(--tc), 0.75) !important; }
+
+    /* ---------- One-shot entrances ---------- */
+    @keyframes riseIn {
+      from { opacity: 0; transform: translate3d(0, 14px, 0); }
+      to   { opacity: 1; transform: none; }
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.82); }
+      to   { opacity: 1; transform: none; }
+    }
+    .tab-enter .champ-card,
+    .tab-enter .tier-block,
+    .tab-enter #items-grid > button { animation: riseIn 0.42s var(--ease-out) both; }
+    .tab-enter .tier-cells > * { animation: popIn 0.34s var(--ease-out) both; }
+    .tab-enter .champ-card:nth-child(2), .tab-enter .tier-block:nth-child(2), .tab-enter #items-grid > :nth-child(2) { animation-delay: 60ms; }
+    .tab-enter .champ-card:nth-child(3), .tab-enter .tier-block:nth-child(3), .tab-enter #items-grid > :nth-child(3) { animation-delay: 120ms; }
+    .tab-enter .champ-card:nth-child(4), .tab-enter #items-grid > :nth-child(4) { animation-delay: 180ms; }
+    .tab-enter .tier-cells > :nth-child(4n+2) { animation-delay: 40ms; }
+    .tab-enter .tier-cells > :nth-child(4n+3) { animation-delay: 80ms; }
+    .tab-enter .tier-cells > :nth-child(4n)   { animation-delay: 120ms; }
+
+    /* ---------- Draft result ---------- */
+    .pick-hero { position: relative; overflow: hidden; border-radius: 14px; padding: 14px; border: 1px solid rgba(10, 200, 185, 0.4); background: #0A1424; }
+    .pick-hero > * { position: relative; }
+    .pick-hero > .pick-art { position: absolute; inset: 0; pointer-events: none; }
+    .pick-art img { position: absolute; top: 0; right: 0; width: 62%; height: 100%; object-fit: cover; object-position: 50% 20%; opacity: 0.55; }
+    .pick-art img[data-is-splash] { width: 100%; opacity: 0.8; }
+    .pick-art::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, #0A1424 34%, rgba(10, 20, 36, 0.62) 68%, rgba(10, 20, 36, 0.28) 100%),
+        linear-gradient(0deg, rgba(10, 20, 36, 0.94) 0%, transparent 70%);
+    }
+    .pick-name { font-family: 'Cinzel', Georgia, serif; font-size: 1.5rem; line-height: 1.1; font-weight: 900; color: #F0E6D2; }
+    .pick-hero h3 + span, .pick-hero p { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+    body.overlay-compact .pick-hero { padding: 10px; }
+    body.overlay-compact .pick-name { font-size: 1.2rem; }
+
+    .reveal-seq > * { animation: riseIn 0.46s var(--ease-out) both; }
+    .reveal-seq > :nth-child(2) { animation-delay: 90ms; }
+    .reveal-seq > :nth-child(3) { animation-delay: 160ms; }
+    .reveal-seq > :nth-child(4) { animation-delay: 220ms; }
+    .reveal-seq > :nth-child(n+5) { animation-delay: 270ms; }
+    .reveal-seq .pick-portrait { animation: popIn 0.5s 0.12s var(--ease-out) both; }
+    .reveal-seq .pick-art img { animation: artIn 0.9s var(--ease-out) both; }
+    @keyframes artIn { from { transform: translate3d(26px, 0, 0) scale(1.08); } to { transform: none; } }
+    /* Live refresh: only the slots that changed may move */
+    .live-refresh .slot-pop-in { animation: none; }
+    .live-refresh .slot-changed-flash { animation: fedSlotFlash 1.15s var(--ease-out) 1; }
+
+    .rune-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; align-items: start; }
+    .rune-row > * { min-width: 0; max-width: 100%; }
+    .enemy-face { transition: transform 0.2s var(--ease-out); }
+    .dmg-split > div { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+
+    /* ---------- Champion guide sheet ---------- */
+    .champ-hero-stage { min-height: 250px; }
+    .champ-hero-splash { opacity: 0.85 !important; }
+    .hero-icon-art { position: absolute; top: 0; right: 0; width: 74%; height: 190px; opacity: 0.5; pointer-events: none; }
+    .hero-icon-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+    .hero-icon-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0C1629 0%, transparent 60%); }
+    .hero-shade {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(0deg, #0E1726 14%, rgba(14, 23, 38, 0.72) 52%, rgba(6, 11, 20, 0.12) 100%),
+        linear-gradient(90deg, rgba(14, 23, 38, 0.9) 0%, rgba(14, 23, 38, 0.25) 70%, transparent 100%);
+    }
+    .ring-draw { animation: ringDraw 0.9s 0.2s var(--ease-out) backwards; }
+    @keyframes ringDraw { from { stroke-dashoffset: 213.63; } }
+    .modal-quiet .ring-draw { animation: none; }
+    @media (max-width: 639.98px) {
+      body:not(.overlay-compact) #guide-modal,
+      body:not(.overlay-compact) #item-modal { align-items: flex-end; padding: 0; }
+      body:not(.overlay-compact) #guide-modal > div { max-height: 95vh; }
+      body:not(.overlay-compact) #guide-modal > div,
+      body:not(.overlay-compact) #item-modal > div { border-width: 1px 0 0; border-radius: 22px 22px 0 0; }
+      body:not(.overlay-compact) #guide-modal.modal-backdrop-open > div,
+      body:not(.overlay-compact) #item-modal.modal-backdrop-open > div { animation: sheetUp 0.34s var(--ease-out) both; }
+      body:not(.overlay-compact) #guide-modal.modal-backdrop-closing > div,
+      body:not(.overlay-compact) #item-modal.modal-backdrop-closing > div { animation: sheetDown 0.13s ease-in forwards !important; }
+    }
+    @keyframes sheetUp   { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+    @keyframes sheetDown { from { transform: none; } to { transform: translate3d(0, 100%, 0); } }
+
+    /* Over a running game, looping effects only cost frames and battery */
+    body.overlay-compact .btn-hex-shimmer::after,
+    body.overlay-compact .champ-hero-splash,
+    body.overlay-compact .picker-lane-pulse { animation: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
 <body class="font-sans antialiased selection:bg-hexCyan/30 selection:text-champagne pb-24">
@@ -680,9 +980,9 @@
 
   <!-- ==================== TOP HEXTECH NAVIGATION BAR ==================== -->
   <header id="app-header" class="sticky top-0 z-40 bg-obsidian/[0.97] border-b border-hexGold/25">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2 lg:py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
           <button type="button" data-action="replay-splash" title="WRF Hextech Companion" class="brand-logo-btn w-11 h-11 rounded-xl bg-gradient-to-br from-obsidian via-card to-hexGold/15 border border-hexGold/50 hover:border-hexCyan flex items-center justify-center shadow-cyanGlow shrink-0">
             <svg class="w-8 h-8" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <defs>
@@ -711,59 +1011,58 @@
             </svg>
           </button>
           <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div class="flex items-center gap-1.5">
               <h1 class="font-hex-display text-sm sm:text-base font-black tracking-wide text-champagne truncate">
-                WRF <span class="text-hexCyan">COMPANION</span>
+                WRF <span class="text-hexCyan hidden min-[440px]:inline">COMPANION</span>
               </h1>
-              <span id="patch-badge" class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-hexGold/15 text-hexGold border border-hexGold/45">
-                v4.7.2 • Patch 7.3h
-              </span>
               <span id="live-sync-dot" title="Live WildRiftFire Sync Status" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             </div>
-            <p id="header-subtitle" class="text-[11px] text-slate-400 truncate">144 Champions • 128 Items • All 5 Lanes &amp; Live Draft HUD</p>
+            <p id="patch-badge" class="truncate text-[11px] font-bold text-hexGold">Patch 7.3h</p>
+            <p id="header-subtitle" class="hidden lg:block text-[11px] text-slate-400 truncate">144 Champions • 128 Items • All 5 Lanes &amp; Live Draft HUD</p>
           </div>
         </div>
         <div class="lg:hidden flex items-center gap-1.5 shrink-0">
-          <button type="button" id="btn-header-sync-mobile" data-action="sync-wrf-live" title="Live Sync All 144 WildRiftFire Base Builds, Tiers &amp; Stats" class="px-2.5 py-2 rounded-xl bg-card border border-hexGold/50 hover:border-hexCyan text-xs font-extrabold text-champagne hover:text-hexCyan transition flex items-center gap-1 shrink-0 whitespace-nowrap">
-            <span id="header-sync-icon-mobile" class="inline-block">🔄</span><span id="header-sync-label-mobile" class="hidden sm:inline">Sync</span>
+          <button type="button" id="btn-header-sync-mobile" data-action="sync-wrf-live" title="Live Sync All 144 WildRiftFire Base Builds, Tiers &amp; Stats" aria-label="Sync now" class="hdr-btn bg-card border border-hexGold/40 text-hexGold hover:border-hexCyan hover:text-hexCyan transition">
+            <span id="header-sync-icon-mobile" class="inline-block"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14.3 4L20 15m0 5v-5h-5"/></svg></span><span id="header-sync-label-mobile" class="hidden sm:inline">Sync</span>
           </button>
-          <button type="button" id="btn-launch-wr-mobile" data-action="launch-wr-hud" class="hidden px-2.5 py-2 rounded-xl bg-gradient-to-r from-hexGold to-amber-500 text-obsidian text-xs font-black hover:brightness-110 transition shadow-goldGlow whitespace-nowrap">
-            🎮 Play WR
+          <button type="button" id="btn-launch-wr-mobile" data-action="launch-wr-hud" title="Play Wild Rift with the floating HUD" class="hidden hdr-btn bg-gradient-to-r from-hexGold to-amber-500 text-obsidian hover:brightness-110 transition">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5v14l12-7z" fill="currentColor"/></svg><span>Play</span>
           </button>
-          <button type="button" data-action="toggle-hud" class="px-3 py-2 rounded-xl bg-card border border-hexCyan/55 text-xs font-extrabold text-hexCyan hover:bg-hexCyan/15 transition shrink-0 shadow-cyanGlow">
-            ⚡ Draft HUD
+          <button type="button" data-action="toggle-hud" title="Floating draft HUD" class="hdr-btn bg-hexCyan/10 border border-hexCyan/55 text-hexCyan hover:bg-hexCyan/20 transition">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><span>HUD</span>
           </button>
         </div>
       </div>
 
       <!-- 7 Complete WildRiftFire Navigation Tabs -->
-      <nav class="flex items-center gap-1 bg-card/90 p-1 rounded-xl border border-hexGold/25 overflow-x-auto">
-        <button type="button" id="tab-guides" data-action="switch-tab" data-tab="guides" class="px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap bg-gradient-to-r from-hexGold/25 to-hexGold/10 text-champagne border border-hexGold/55 shrink-0">
-          ⚔️ Guides
+      <nav class="app-nav" aria-label="Sections">
+        <span class="nav-glider" aria-hidden="true"></span>
+        <button type="button" id="tab-guides" data-action="switch-tab" data-tab="guides" class="app-tab is-active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg><span>Guides</span>
         </button>
-        <button type="button" id="tab-analyzer" data-action="switch-tab" data-tab="analyzer" class="px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-slate-400 hover:text-champagne shrink-0">
-          🎯 Draft
+        <button type="button" id="tab-analyzer" data-action="switch-tab" data-tab="analyzer" class="app-tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Draft</span>
         </button>
-        <button type="button" id="tab-tierlist" data-action="switch-tab" data-tab="tierlist" class="px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-slate-400 hover:text-champagne shrink-0">
-          👑 Tier List
+        <button type="button" id="tab-tierlist" data-action="switch-tab" data-tab="tierlist" class="app-tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 10H5zM5 21h14"/></svg><span>Tiers</span>
         </button>
-        <button type="button" id="tab-items" data-action="switch-tab" data-tab="items" class="px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-slate-400 hover:text-champagne shrink-0">
-          🛡 Items
+        <button type="button" id="tab-items" data-action="switch-tab" data-tab="items" class="app-tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM12 7v10M8 11h8"/></svg><span>Items</span>
         </button>
-        <button type="button" id="tab-runes" data-action="switch-tab" data-tab="runes" class="px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-slate-400 hover:text-champagne shrink-0">
-          💎 Runes
+        <button type="button" id="tab-runes" data-action="switch-tab" data-tab="runes" class="app-tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l4 6-9 11L3 10zM3 10h18M9 10l3 11 3-11-3-6z"/></svg><span>Runes</span>
         </button>
-        <button type="button" id="tab-stats" data-action="switch-tab" data-tab="stats" class="px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-slate-400 hover:text-champagne shrink-0">
-          📊 Stats
+        <button type="button" id="tab-stats" data-action="switch-tab" data-tab="stats" class="app-tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6 20v-7M11 20V5M16 20v-10"/></svg><span>Stats</span>
         </button>
-        <button type="button" id="tab-meta" data-action="switch-tab" data-tab="meta" class="px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-slate-400 hover:text-champagne shrink-0">
-          📜 Patch &amp; Sync
+        <button type="button" id="tab-meta" data-action="switch-tab" data-tab="meta" class="app-tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5"/></svg><span>Patch</span>
         </button>
       </nav>
 
       <div class="hidden lg:flex items-center gap-2">
         <button type="button" id="btn-header-sync-desktop" data-action="sync-wrf-live" title="Live Sync All 144 WildRiftFire Base Builds, Tiers &amp; Stats" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-card border border-hexGold/50 hover:border-hexCyan text-xs font-extrabold text-champagne hover:text-hexCyan transition whitespace-nowrap">
-          <span id="header-sync-icon-desktop" class="inline-block">🔄</span><span id="header-sync-label-desktop">Live Sync</span>
+          <span id="header-sync-icon-desktop" class="inline-block w-4 h-4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14.3 4L20 15m0 5v-5h-5"/></svg></span><span id="header-sync-label-desktop">Live Sync</span>
         </button>
         <button type="button" id="btn-launch-wr-desktop" data-action="launch-wr-hud" class="hidden items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-hexGold to-amber-500 text-obsidian text-xs font-black hover:brightness-110 transition shadow-goldGlow">
           <span>🎮 Play WR + HUD</span>
@@ -813,7 +1112,7 @@
           <span class="w-2 h-2 rounded-full bg-sustainGreen"></span>
           <span>Showing <strong id="guide-count" class="text-champagne">144</strong> champions across all 5 lanes • <strong id="verified-count" class="text-hexGold">95</strong> Verified Patch 7.3h Guides.</span>
         </div>
-        <span class="text-[11px] text-hexCyan font-semibold">Tap any item icon to inspect stats • Tap card for 8 Counter Swaps</span>
+        <span class="hidden sm:inline text-[11px] text-hexCyan font-semibold">Tap any item icon to inspect stats • Tap card for 8 Counter Swaps</span>
       </div>
 
       <div id="champion-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5"></div>
@@ -828,7 +1127,7 @@
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                 <h2 id="draft-setup-title" class="text-xs font-extrabold uppercase tracking-wider text-hexCyan flex items-center gap-2 shrink-0">
-                  <span class="w-2 h-2 rounded-full bg-hexCyan"></span> Your Lane &amp; Champion
+                  <span class="w-2 h-2 rounded-full bg-hexCyan"></span> Your Pick
                 </h2>
                 <div id="draft-setup-collapsed-summary" class="hidden flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden"></div>
               </div>
@@ -934,7 +1233,7 @@
       <div class="hex-card rounded-2xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-base sm:text-lg font-black text-hexGold">👑 Wild Rift Champion Tier List <span id="tierlist-patch-tag" class="text-xs text-hexCyan font-extrabold ml-1">Patch 7.3h</span></h2>
+            <h2 class="page-title">Champion Tier List <span id="tierlist-patch-tag" class="font-sans text-xs text-hexCyan font-extrabold ml-1">Patch 7.3h</span></h2>
             <p class="text-xs text-slate-400">All 5 roles ranked S+ to C (by iTzSTU4RT / WildRiftFire). Tap any champion to open full guide.</p>
           </div>
           <button type="button" data-action="open-external" data-url="https://www.wildriftfire.com/tier-list" class="px-3 py-1.5 rounded-xl bg-obsidian border border-hexGold/45 hover:border-hexCyan text-xs font-extrabold text-hexGold hover:text-hexCyan transition">🔥 WildRiftFire ↗</button>
@@ -952,7 +1251,7 @@
       <div class="hex-card rounded-2xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-base sm:text-lg font-black text-hexGold">🛡 Wild Rift Item Tier List &amp; Encyclopedia</h2>
+            <h2 class="page-title">Items</h2>
             <p class="text-xs text-slate-400">Switch between Official S–D Item Tiers and Full 128-Item Stats Grid. Tap any item to inspect.</p>
           </div>
           <div class="flex items-center gap-1.5">
@@ -985,7 +1284,7 @@
       <div class="hex-card rounded-2xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-base sm:text-lg font-black text-hexGold">💎 Wild Rift Rune Tier List <span class="text-xs text-hexCyan font-extrabold ml-1">52 Active Runes</span></h2>
+            <h2 class="page-title">Rune Tier List <span class="font-sans text-xs text-hexCyan font-extrabold ml-1">52 Active Runes</span></h2>
             <p class="text-xs text-slate-400">Official S–D rankings across Keystones &amp; Domination, Precision, Resolve, Sorcery trees. Tap any rune for stats.</p>
           </div>
           <button type="button" data-action="open-external" data-url="https://www.wildriftfire.com/rune-tier-list" class="px-3 py-1.5 rounded-xl bg-obsidian border border-hexGold/45 hover:border-hexCyan text-xs font-extrabold text-hexGold hover:text-hexCyan transition">🔥 WildRiftFire ↗</button>
@@ -1003,7 +1302,7 @@
       <div class="hex-card rounded-2xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-base sm:text-lg font-black text-hexGold">📊 Wild Rift Live Stats &amp; Compare Champions</h2>
+            <h2 class="page-title">Live Stats</h2>
             <p id="wrf-stats-subtitle" class="text-xs text-slate-400">Official Wild Rift CN Ranked Statistics • Win Rate, Pick Rate &amp; Ban Rate by Rank Bracket.</p>
           </div>
           <div class="flex items-center gap-1.5">
@@ -1078,7 +1377,7 @@
       <div class="hex-card rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h2 id="meta-patch-title" class="text-base sm:text-lg font-black text-hexGold">📜 Wild Rift Patch Notes – Patch 7.3h</h2>
+            <h2 id="meta-patch-title" class="page-title">Patch Notes – Patch 7.3h</h2>
             <p class="text-xs text-slate-400">Complete Champion buffs/nerfs, Item changes, Teleport cooldown, Bounty System, AAA ARAM &amp; VFX updates.</p>
           </div>
           <div class="flex items-center gap-1.5">
@@ -1626,7 +1925,7 @@
             <div class="relative w-[78px] h-[78px] sm:w-[86px] sm:h-[86px] flex items-center justify-center">
               <svg viewBox="0 0 84 84" class="w-full h-full -rotate-90">
                 <circle cx="42" cy="42" r="${r}" fill="none" stroke="rgba(200,170,110,0.16)" stroke-width="5.5" />
-                <circle cx="42" cy="42" r="${r}" fill="none" stroke="#C8AA6E" stroke-width="5.5" stroke-linecap="round"
+                <circle cx="42" cy="42" r="${r}" fill="none" stroke="#C8AA6E" stroke-width="5.5" stroke-linecap="round" class="ring-draw"
                   stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${dashOffset}" />
               </svg>
               <span class="absolute inset-0 flex items-center justify-center text-sm sm:text-base font-black text-champagne tracking-tight pb-1">${val}/3</span>
@@ -2573,7 +2872,7 @@
             }
             return 0;
           };
-          const CURRENT_OTA_ENGINE_VER = '4.7.2';
+          const CURRENT_OTA_ENGINE_VER = '4.8.0';
           const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
           let htmlNewer = false;
           try {
@@ -5365,9 +5664,25 @@
       // =======================================================================
       // 3. TAB SWITCHING
       // =======================================================================
+      const TAB_IDS = ['guides', 'analyzer', 'tierlist', 'items', 'runes', 'stats', 'meta'];
+      const tabScroll = {};
+
+      // Plays the one-shot entrance of a tab. Not called by live refreshes or typing.
+      function playTabEnter(tab) {
+        const view = document.getElementById(`view-${tab}`);
+        if (!view) return;
+        clearTimeout(view._enterTimer);
+        view.classList.remove('tab-enter');
+        void view.offsetWidth;
+        view.classList.add('tab-enter');
+        view._enterTimer = setTimeout(() => view.classList.remove('tab-enter'), 1500);
+      }
+
       function switchTab(tab) {
+        const prevTab = state.activeTab;
+        if (prevTab !== tab) tabScroll[prevTab] = window.scrollY;
         state.activeTab = tab;
-        ['guides', 'analyzer', 'tierlist', 'items', 'runes', 'stats', 'meta'].forEach(id => {
+        TAB_IDS.forEach(id => {
           const btn = document.getElementById(`tab-${id}`);
           const view = document.getElementById(`view-${id}`);
           const active = id === tab;
@@ -5379,16 +5694,20 @@
             }
           }
           if (btn) {
-            btn.className = active
-              ? 'px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap bg-gradient-to-r from-hexGold/25 to-hexGold/10 text-champagne border border-hexGold/55 shrink-0'
-              : 'px-2.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap text-slate-400 hover:text-champagne shrink-0';
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-current', active ? 'page' : 'false');
           }
         });
+        if (prevTab !== tab) {
+          document.querySelector('.app-nav')?.style.setProperty('--nav-i', TAB_IDS.indexOf(tab));
+          window.scrollTo(0, tabScroll[tab] || 0);
+        }
         if (tab === 'tierlist') renderChampionTierListTab();
         else if (tab === 'items') renderItemsSection();
         else if (tab === 'runes') renderRuneTierListTab();
         else if (tab === 'stats') renderStatsTab();
         else if (tab === 'meta') renderMetaTab();
+        playTabEnter(tab);
         updateDraftQuickNavVisibility();
       }
 
@@ -5473,17 +5792,18 @@
           `;
 
           return `
-            <div data-action="open-guide" data-champ="${escapeHtml(c.name)}" class="cursor-pointer group hex-card hover:border-hexCyan/65 rounded-2xl p-3.5 transition flex flex-col justify-between gap-2.5 shadow-lg hover:shadow-cyanGlow">
+            <div data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-tier="${escapeHtml(displayTier)}" class="champ-card cursor-pointer group hex-card hover:border-hexCyan/65 rounded-2xl p-3.5 transition flex flex-col justify-between gap-2.5">
+              <div class="card-art" aria-hidden="true">${renderChampImg(c)}</div>
               <div class="flex items-center gap-3">
-                <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${b.verified ? 'border-hexGold/65' : 'border-slate-600'} group-hover:border-hexCyan transition bg-obsidian shrink-0">
+                <div class="tier-ring w-14 h-14 rounded-xl overflow-hidden border-2 bg-obsidian shrink-0">
                   ${renderChampImg(c)}
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-1">
-                    <h3 class="text-sm font-black text-champagne group-hover:text-hexCyan transition truncate flex items-center gap-1.5"><span>${escapeHtml(c.name)}</span>${isCustomCard ? `<span class="px-1.5 py-0.2 rounded bg-hexCyan/20 border border-hexCyan/60 text-hexCyan text-[8px] font-black uppercase shrink-0">★ C${escapeHtml(b.activeSlot || '1')}</span>` : ''}</h3>
+                    <h3 class="text-base font-black text-champagne group-hover:text-hexCyan transition truncate flex items-center gap-1.5"><span>${escapeHtml(c.name)}</span>${isCustomCard ? `<span class="px-1.5 py-0.2 rounded bg-hexCyan/20 border border-hexCyan/60 text-hexCyan text-[8px] font-black uppercase shrink-0">★ C${escapeHtml(b.activeSlot || '1')}</span>` : ''}</h3>
                     <div class="flex items-center gap-1 shrink-0">
                       <button type="button" data-action="toggle-favorite" data-champ="${escapeHtml(c.name)}" title="${state.favorites.has(c.name) ? 'Remove from ★ Favorites' : 'Add to ★ Favorites'}" class="w-6 h-6 rounded-lg flex items-center justify-center text-xs leading-none border transition ${state.favorites.has(c.name) ? 'bg-hexGold/20 border-hexGold/65 text-hexGold' : 'bg-obsidian/85 border-slate-700/75 text-slate-500 hover:text-hexGold hover:border-hexGold'}">${state.favorites.has(c.name) ? '★' : '☆'}</button>
-                      <span class="px-1.5 py-0.5 rounded text-[9px] font-black ${tierBadgeClass(displayTier)}">${displayTier}</span>
+                      <span class="tier-chip">${displayTier}</span>
                     </div>
                   </div>
                   <div class="flex items-center gap-1 mt-1 flex-wrap">
@@ -5527,8 +5847,13 @@
           : 'primary';
         state.activeModalSwap = 'base';
         state.activeModalAbility = 'Q';
+        const guideModalEl = document.getElementById('guide-modal');
+        guideModalEl.classList.remove('modal-quiet');
         renderGuideModal();
-        animateModalOpen(document.getElementById('guide-modal'));
+        // Re-renders while the sheet is open must not replay the rating ring animation
+        clearTimeout(guideModalEl._quietTimer);
+        guideModalEl._quietTimer = setTimeout(() => guideModalEl.classList.add('modal-quiet'), 1300);
+        animateModalOpen(guideModalEl);
         document.body.style.overflow = 'hidden';
         // Instant background refresh of official WildRiftFire Base Build (rate-limited 5m/champ; never touches Custom 1/2/3!)
         if (!IS_OVERLAY_MODE && state.autoSync && c.slug) {
@@ -5588,9 +5913,9 @@
 
           <div id="guide-modal-scroll" class="flex-1 overflow-y-auto overscroll-contain">
             <div class="champ-hero-stage relative shrink-0 p-5 sm:p-6 border-b border-hexGold/35 overflow-hidden flex flex-col justify-end gap-4">
-              ${splashUrl ? `<img src="${splashUrl}" alt="" data-is-splash="1" referrerpolicy="no-referrer" class="champ-hero-splash absolute inset-0 w-full h-full object-cover object-top opacity-50 pointer-events-none" />` : ''}
-              <div class="absolute inset-0 bg-gradient-to-t from-card via-card/75 to-obsidian/25 pointer-events-none"></div>
-              <div class="absolute inset-0 bg-gradient-to-r from-card/94 via-card/55 to-transparent pointer-events-none"></div>
+              <div class="hero-icon-art" aria-hidden="true">${renderChampImg(c)}</div>
+              ${splashUrl ? `<img src="${splashUrl}" alt="" data-is-splash="1" referrerpolicy="no-referrer" class="champ-hero-splash absolute inset-0 w-full h-full object-cover object-top pointer-events-none" />` : ''}
+              <div class="hero-shade"></div>
               <span class="hero-corner hero-corner-tl"></span>
               <span class="hero-corner hero-corner-tr"></span>
               <span class="hero-corner hero-corner-bl"></span>
@@ -6695,7 +7020,7 @@
                     ? '<span class="absolute top-1 left-1 px-1 py-0.5 rounded bg-hexCyan text-obsidian text-[7px] font-black leading-none">⇄ HERE</span>'
                     : (isDirectMirror ? '<span class="absolute top-1 left-1 px-1 py-0.5 rounded bg-hexCyan text-obsidian text-[7px] font-black leading-none">VS</span>' : ''))}
               ${isFed && !isSwapSource ? '<span class="absolute top-1 right-1 px-1 py-0.5 rounded bg-amber-500 text-obsidian text-[7px] font-black leading-none">FED</span>' : ''}
-              <div class="w-11 h-11 rounded-xl overflow-hidden bg-cardLight flex items-center justify-center ${isSwapTarget ? 'text-hexCyan' : (isDirectMirror && !e ? 'text-hexCyan/75' : 'text-slate-500')} text-lg font-bold">
+              <div class="enemy-face w-12 h-12 rounded-xl overflow-hidden bg-cardLight flex items-center justify-center ${isSwapTarget ? 'text-hexCyan' : (isDirectMirror && !e ? 'text-hexCyan/75' : 'text-slate-500')} text-lg font-bold">
                 ${e ? renderChampImg(e) : (isSwapTarget ? '⇄' : '+')}
               </div>
               <span class="text-[10px] font-bold truncate w-full text-center ${isSwapSource ? 'text-hexGold' : (isFed ? 'text-amber-300' : (e ? 'text-rose-200' : (isSwapTarget || isDirectMirror ? 'text-hexCyan/85' : 'text-slate-500')))}">${e ? escapeHtml(e.name) : (isSwapTarget ? 'Move Here' : 'Pick')}</span>
@@ -6728,7 +7053,7 @@
                   <span class="text-slate-400 uppercase tracking-wider">${escapeHtml(sp.label)} (${sp.count}/5)</span>
                   <span class="text-hexCyan">${sp.apPct}% AP ✨</span>
                 </div>
-                <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                <div class="dmg-split w-full h-2.5 rounded-full bg-slate-800 overflow-hidden flex">
                   <div style="width:${sp.adPct}%" class="h-full bg-gradient-to-r from-amber-500 to-hexGold"></div>
                   <div style="width:${sp.apPct}%" class="h-full bg-gradient-to-r from-sky-400 to-hexCyan"></div>
                 </div>
@@ -7922,6 +8247,8 @@
         const highlightBoot = Boolean(opts.highlightBoot);
         const c = res.champ;
         const enemyCount = (res.enemyNames || []).length;
+        // Over a game the small panel uses the bundled portrait instead of downloading splash art.
+        const pickSplashUrl = (IS_OVERLAY_MODE || DD_UNAVAILABLE_CHAMPS.has(c.name) || !c.ddragonId) ? '' : `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${c.ddragonId}_0.jpg`;
         const isLockedChamp = Boolean(state.myChamp && state.myChamp.name === c.name);
         const activeTier = (res.activeCounterMeta && res.activeCounterMeta.tier) || (c.tierByLane && c.tierByLane[state.myRole]) || c.tier;
         const activeRank = res.activeCounterMeta ? res.activeCounterMeta.rank : null;
@@ -7975,7 +8302,7 @@
                     ${res.runeSwaps.map(sw => `<span>⚡ <span class="text-slate-400 line-through">${escapeHtml(sw.oldRune)}</span> → <strong class="text-white">${escapeHtml(sw.newRune)}</strong></span>`).join('')}
                   </div>
                 ` : ''}
-                <div class="flex flex-wrap items-start justify-around sm:justify-between gap-2.5">
+                <div class="rune-row">
                   ${renderRuneCircleTile(res.keystone, { isKeystone: true })}
                   ${res.primaryRunesObj.map(ro => renderRuneCircleTile(ro.name, { swapped: ro.swapped, oldRune: ro.orig, reason: ro.reason })).join('')}
                   ${renderRuneCircleTile(res.secondaryRuneObj.name, { swapped: res.secondaryRuneObj.swapped, oldRune: res.secondaryRuneObj.orig, reason: res.secondaryRuneObj.reason })}
@@ -8186,16 +8513,17 @@
               : (countersSectionHtml + runesSpellsHtml + itemsBuildHtml + appliedLogicHtml));
 
         out.innerHTML = `
-          <div class="hex-card-cyan rounded-2xl ${inGameFocus ? 'p-2.5 sm:p-3.5 space-y-2.5' : 'p-3 sm:p-4 space-y-3.5'} shadow-cyanGlow">
-            ${inGameFocus ? '' : `<div id="draft-hero-banner" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-700/80">
+          <div class="hex-card-cyan rounded-2xl ${inGameFocus ? 'p-2.5 sm:p-3.5 space-y-2.5' : 'p-3 sm:p-4 space-y-3.5'} ${shouldScroll ? 'reveal-seq' : 'live-refresh'}">
+            ${inGameFocus ? '' : `<div id="draft-hero-banner" class="pick-hero flex flex-col gap-3">
+              <div class="pick-art" aria-hidden="true">${renderChampImg(c)}${pickSplashUrl ? `<img src="${pickSplashUrl}" alt="" data-is-splash="1" referrerpolicy="no-referrer" />` : ''}</div>
               <div class="flex items-start gap-3.5 min-w-0">
-                <div class="relative w-14 h-14 rounded-2xl overflow-hidden border-2 border-hexCyan bg-obsidian shrink-0">
+                <div class="pick-portrait relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-hexCyan bg-obsidian shrink-0">
                   ${renderChampImg(c)}
                   ${activeRank ? `<span class="absolute top-0.5 left-0.5 px-1 py-0.5 rounded bg-hexCyan text-obsidian text-[8px] font-black leading-none">#${activeRank}</span>` : ''}
                 </div>
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <h3 class="text-lg sm:text-xl font-black text-champagne">${escapeHtml(c.name)} Counter-Build</h3>
+                    <h3 class="pick-name">${escapeHtml(c.name)}</h3>
                     <span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${tierBadgeClass(activeTier)}">${escapeHtml(activeTier)}</span>
                     ${activeRank ? `<span class="px-2 py-0.5 rounded-full bg-hexCyan/20 border border-hexCyan/60 text-hexCyan text-[10px] font-black uppercase">#${activeRank} Counter</span>` : ''}
                     <span class="px-2.5 py-0.5 rounded-full bg-hexCyan/15 border border-hexCyan/50 text-hexCyan text-[10px] font-extrabold uppercase">${escapeHtml(res.activeTag)}</span>
@@ -8210,7 +8538,7 @@
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
                 <button type="button" data-action="send-analysis-hud" class="btn-hex-shimmer min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-hexGold to-amber-500 text-obsidian font-black text-xs hover:brightness-110 transition shadow-goldGlow">
-                  📌 Pin to Floating HUD
+                  📌 Pin to HUD
                 </button>
                 <button type="button" data-action="open-build-editor" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-slot="${res.activeBuildObj?.isCustom ? escapeHtml(res.activeBuildObj.activeSlot) : '1'}" class="min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold transition ${res.activeBuildObj?.isCustom ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-obsidian border-hexCyan/55 text-hexCyan hover:border-hexGold hover:text-hexGold'}">
                   ${res.activeBuildObj?.isCustom ? '✎ Edit Custom' : '✎ Edit Build'}
@@ -8301,19 +8629,19 @@
 
           if (!list.length) return '';
           return `
-            <div class="hex-card rounded-2xl overflow-hidden">
-              <div class="px-4 py-2.5 border-b border-slate-800 bg-obsidian/70 flex items-center gap-3">
-                <span class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${tierBadgeClass(tKey)}">${tKey}</span>
+            <div data-tier="${tKey}" class="tier-block hex-card rounded-2xl overflow-hidden">
+              <div class="tier-head">
+                <span class="tier-letter">${tKey}</span>
                 <div class="min-w-0">
                   <div class="text-xs sm:text-sm font-black text-champagne">${tKey} Tier <span class="text-slate-400 font-bold">(${list.length})</span></div>
-                  ${infoMap[tKey] ? `<div class="text-[11px] text-slate-400 leading-snug">${escapeHtml(infoMap[tKey])}</div>` : ''}
+                  ${infoMap[tKey] ? `<div class="text-[11px] text-slate-400 leading-snug line-clamp-2">${escapeHtml(infoMap[tKey])}</div>` : ''}
                 </div>
               </div>
-              <div class="p-3 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
+              <div class="tier-cells p-3 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
                 ${list.map(c => {
                   const ks = c.build?.runes?.keystone || '';
                   return `<button type="button" data-action="open-guide" data-champ="${escapeHtml(c.name)}" class="p-1.5 rounded-xl bg-obsidian/85 border border-slate-800 hover:border-hexGold flex flex-col items-center gap-1 transition relative">
-                    <div class="relative w-12 h-12 rounded-full overflow-hidden border-2 border-hexGold/55 bg-cardLight">
+                    <div class="tier-ring relative w-14 h-14 rounded-full overflow-hidden border-2 bg-cardLight">
                       ${renderChampImg(c)}
                     </div>
                     ${ks ? `<span class="absolute top-1 left-1 w-5 h-5 rounded-full overflow-hidden border border-hexGold bg-obsidian shadow">${renderRuneImg(ks)}</span>` : ''}
@@ -8381,15 +8709,15 @@
             const list = filtered.filter(it => it.tier === tKey).sort((a, b) => a.name.localeCompare(b.name));
             if (!list.length) return '';
             return `
-              <div class="hex-card rounded-2xl overflow-hidden">
-                <div class="px-4 py-2.5 border-b border-slate-800 bg-obsidian/70 flex items-center gap-3">
-                  <span class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${tierBadgeClass(tKey)}">${tKey}</span>
+              <div data-tier="${tKey}" class="tier-block hex-card rounded-2xl overflow-hidden">
+                <div class="tier-head">
+                  <span class="tier-letter">${tKey}</span>
                   <div class="min-w-0">
                     <div class="text-xs sm:text-sm font-black text-champagne">${tKey} Tier Items <span class="text-slate-400 font-bold">(${list.length})</span></div>
-                    ${infoMap[tKey] ? `<div class="text-[11px] text-slate-400 leading-snug">${escapeHtml(infoMap[tKey])}</div>` : ''}
+                    ${infoMap[tKey] ? `<div class="text-[11px] text-slate-400 leading-snug line-clamp-2">${escapeHtml(infoMap[tKey])}</div>` : ''}
                   </div>
                 </div>
-                <div class="p-3 grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 gap-2">
+                <div class="tier-cells p-3 grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 gap-2">
                   ${list.map(it => `
                     <button type="button" data-action="inspect-item" data-item="${escapeHtml(it.name)}" class="p-2 rounded-xl bg-obsidian/85 border border-slate-800 hover:border-hexCyan flex flex-col items-center gap-1.5 transition">
                       <div class="w-11 h-11 rounded-full overflow-hidden border-2 ${it.active ? 'border-threatRed/70' : 'border-hexGold/60'} bg-cardLight shrink-0">
@@ -8486,15 +8814,15 @@
           const list = all.filter(r => r.tier === tKey);
           if (!list.length) return '';
           return `
-            <div class="hex-card rounded-2xl overflow-hidden">
-              <div class="px-4 py-2.5 border-b border-slate-800 bg-obsidian/70 flex items-center gap-3">
-                <span class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${tierBadgeClass(tKey)}">${tKey}</span>
+            <div data-tier="${tKey}" class="tier-block hex-card rounded-2xl overflow-hidden">
+              <div class="tier-head">
+                <span class="tier-letter">${tKey}</span>
                 <div class="min-w-0">
                   <div class="text-xs sm:text-sm font-black text-champagne">${tKey} Tier Runes <span class="text-slate-400 font-bold">(${list.length})</span></div>
-                  ${infoMap[tKey] ? `<div class="text-[11px] text-slate-400 leading-snug">${escapeHtml(infoMap[tKey])}</div>` : ''}
+                  ${infoMap[tKey] ? `<div class="text-[11px] text-slate-400 leading-snug line-clamp-2">${escapeHtml(infoMap[tKey])}</div>` : ''}
                 </div>
               </div>
-              <div class="p-3 grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-2.5">
+              <div class="tier-cells p-3 grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-2.5">
                 ${list.map(r => `
                   <button type="button" data-action="inspect-rune" data-rune="${escapeHtml(r.name)}" class="p-2 rounded-xl bg-obsidian/85 border border-slate-800 hover:border-hexGold flex flex-col items-center gap-1.5 transition">
                     <div class="w-11 h-11 rounded-full overflow-hidden border-2 ${r.type === 'Keystone' ? 'border-hexGold' : 'border-hexCyan/60'} bg-cardLight shrink-0">
@@ -8621,7 +8949,9 @@
         const rawMin = Math.min(...vals), rawMax = Math.max(...vals);
         const pad = Math.max((rawMax - rawMin) * 0.22, 1.2);
         const minV = Math.max(0, rawMin - pad), maxV = rawMax + pad, spanV = (maxV - minV) || 1;
-        const W = 680, H = 210, ML = 46, MR = 22, MT = 16, MB = 28;
+        // Phones get a narrower drawing so the labels stay readable instead of shrinking with it
+        const narrow = window.innerWidth < 640;
+        const W = narrow ? 370 : 680, H = 210, ML = narrow ? 40 : 46, MR = 24, MT = 16, MB = 28;
         const plotW = W - ML - MR, plotH = H - MT - MB;
         const nPts = Math.max(2, xLabels.length);
         const xAt = i => ML + (i / (nPts - 1)) * plotW;
@@ -8648,7 +8978,7 @@
           return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />${dots}${endLbl}`;
         }).join('');
 
-        wrapEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[340px] h-auto select-none">${gridHtml}${xTickHtml}${linesHtml}</svg>`;
+        wrapEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">${gridHtml}${xTickHtml}${linesHtml}</svg>`;
       }
 
       function renderStatsTab() {
@@ -9107,7 +9437,7 @@
         }
         if (stats.touched) {
           const badge = document.getElementById('patch-badge');
-          if (badge) badge.textContent = `v4.7.2 • Patch ${DB.patch} • Live`;
+          if (badge) badge.textContent = `Patch ${DB.patch} • Live`;
         }
         return stats;
       }
@@ -10125,8 +10455,8 @@
         } catch (_) {}
 
         document.getElementById('db-loading').classList.add('hidden');
-        document.getElementById('patch-badge').textContent = `v4.7.2 • Patch ${DB.patch} • DB ${DB.schemaVersion}`;
-        document.title = `Wild Rift Fire Companion v4.7.2 • Patch ${DB.patch}`;
+        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.8.0</span>`;
+        document.title = `Wild Rift Fire Companion v4.8.0 • Patch ${DB.patch}`;
         document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
         const splashSub = document.getElementById('splash-sub');
         if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;
@@ -10825,11 +11155,13 @@
               setTimeout(closeAgain, 1450);
             }
           } else if (action === 'switch-tab') {
-            switchTab(el.dataset.tab);
+            if (el.dataset.tab === state.activeTab) window.scrollTo({ top: 0, behavior: 'smooth' });
+            else switchTab(el.dataset.tab);
           } else if (action === 'set-lane-filter') {
             state.laneFilter = el.dataset.lane;
             renderLaneFilters();
             renderChampionGrid();
+            playTabEnter('guides');
           } else if (action === 'toggle-verified-only') {
             state.verifiedOnly = !state.verifiedOnly;
             const btn = document.getElementById('btn-verified-only');
