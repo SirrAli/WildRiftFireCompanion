@@ -1,0 +1,42 @@
+/**
+ * The champion's build adapted to the enemy threats and, with draftCtx, to the exact draft.
+ * Every stage reads and changes the same ctx. The order matters: a slot changed by one stage is
+ * locked for the next ones, so what comes first wins.
+ */
+function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx = null) {
+  const ctx = startCounterBuild(champObj, threatSet, roleKey, draftCtx);
+  addSwapTools(ctx);
+  counterHealing(ctx);
+  lockPenVsTanks(ctx);
+  counterShields(ctx);
+  counterCrit(ctx);
+  readEnemyDamage(ctx);
+  counterCcAndBurst(ctx);
+  chooseBoots(ctx);
+  counterTanks(ctx);
+  counterShieldsAsMarksman(ctx);
+  addSustain(ctx);
+  adaptToDraft(ctx);
+  keepAttackSpeed(ctx);
+  describeSustain(ctx);
+  removeDuplicateUniques(ctx);
+  suggestSpares(ctx);
+
+  const {
+    runeSwaps, b, notes, items, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+    runeSwapped, spellsObj, spellSwapped, effArchetype, group, spareItems
+  } = ctx;
+  const runeSwapLabel = runeSwaps.length ? `${runeSwaps.length} RUNE SWAP${runeSwaps.length > 1 ? 'S' : ''}` : '';
+  if (b.measuredNotes) notes.push(...b.measuredNotes);
+  const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
+  return {
+    items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
+    keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+    runeSwapped, runeSwaps, runeSwapLabel,
+    spellsObj, spellSwapped,
+    duoSynergyInfo: ctx.duoSynergyInfo,
+    effectiveArchetype: effArchetype, effectiveGroup: group,
+    spareItems,
+    sustainText: ctx.sustainText, notes, summary
+  };
+}
