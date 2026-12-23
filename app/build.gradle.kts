@@ -57,6 +57,13 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Maven Central itself sometimes refuses GitHub's servers, so the tests fetch Android from its mirror.
+        unitTests.all {
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            )
+        }
     }
 
     packaging {
