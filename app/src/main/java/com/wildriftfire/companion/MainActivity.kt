@@ -752,6 +752,66 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun laneFromLabel(label: String): String = when (label.trim().lowercase().substringBefore(' ')) {
+        "solo", "baron" -> "Baron"
+        "jungle" -> "Jungle"
+        "mid" -> "Mid"
+        "duo", "dragon", "adc" -> "Dragon"
+        "support" -> "Support"
+        else -> ""
+    }
+
+    // A guide page holds one guide per lane. Every block of a guide carries the same data-guide-id, and the
+    // guide selector names each id's lane. Pages for one lane only have an empty selector and a recommended role.
+    private fun extractLaneSections(cleaned: String): JSONObject {
+        val laneById = LinkedHashMap<String, String>()
+        Regex("""<span\b[^>]*data-guide-id=["'](\d+)["'][^>]*>(.*?)<span\b""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .findAll(cleaned).forEach { m ->
+                val lane = laneFromLabel(m.groupValues[2].replace(Regex("""<[^>]+>"""), " ").trim())
+                if (lane.isNotEmpty()) laneById[m.groupValues[1]] = lane
+            }
+        val blocks = Regex("""<div\b[^>]*\bdata-block\b[^>]*data-guide-id=["'](\d+)["'][^>]*>""", RegexOption.IGNORE_CASE)
+            .findAll(cleaned).toList()
+        if (laneById.isEmpty() && blocks.isNotEmpty()) {
+            val role = Regex("""Recommended Role</span>\s*<span\b[^>]*>(.*?)</span>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                .find(cleaned)?.groupValues?.getOrNull(1).orEmpty()
+            val lane = laneFromLabel(role.replace(Regex("""<[^>]+>"""), " ").trim())
+            if (lane.isNotEmpty()) laneById[blocks.first().groupValues[1]] = lane
+        }
+
+        val htmlById = HashMap<String, StringBuilder>()
+        blocks.forEachIndexed { i, m ->
+            val end = if (i + 1 < blocks.size) blocks[i + 1].range.first else cleaned.length
+            htmlById.getOrPut(m.groupValues[1]) { StringBuilder() }.append(cleaned, m.range.first, end)
+        }
+        val out = JSONObject()
+        for ((id, lane) in laneById) {
+            val html = htmlById[id]?.toString() ?: continue
+            if (out.has(lane)) continue
+            fun section(name: String): JSONArray {
+                val start = Regex("""class=["']section $name\b""", RegexOption.IGNORE_CASE).find(html)?.range?.first ?: return JSONArray()
+                val rest = html.indexOf("class=\"section ", start + 10, ignoreCase = true)
+                val nextBlock = html.indexOf("data-guide-id=", start, ignoreCase = true)
+                val end = listOf(rest, nextBlock).filter { it > start }.minOrNull() ?: html.length
+                return extractOrderedTokens(html.substring(start, end), 60)
+            }
+            val counterStart = html.indexOf("counters-mod counters", ignoreCase = true)
+            val counterEnd = html.indexOf("counters-mod synergies", ignoreCase = true)
+            val counterHtml = if (counterStart in 0 until counterEnd) html.substring(counterStart, counterEnd) else ""
+            out.put(lane, JSONObject().apply {
+                put("finalTokens", section("final"))
+                put("itemTokens", section("boots"))
+                put("runeTokens", section("runes"))
+                put("spellTokens", section("spells"))
+                put("counterTokens", JSONArray(
+                    Regex("""href=["'][^"']*/guide/([a-z0-9-]+)""", RegexOption.IGNORE_CASE)
+                        .findAll(counterHtml).map { it.groupValues[1].lowercase() }.distinct().toList()
+                ))
+            })
+        }
+        return out
+    }
+
     private fun buildGuidePayloadFromHtml(
         cleanSlug: String,
         champName: String,
@@ -829,6 +889,7 @@ class MainActivity : AppCompatActivity() {
             if (detectedLane.isNotEmpty()) put("detectedLane", detectedLane)
             if (ogImg.startsWith("http", ignoreCase = true)) put("iconUrl", ogImg)
             if (skillOrder.isNotEmpty()) put("skillOrder", skillOrder)
+            put("laneSections", extractLaneSections(cleaned))
             put("finalTokens", finalTokens)
             put("itemTokens", itemTokens)
             put("runeTokens", runeTokens)

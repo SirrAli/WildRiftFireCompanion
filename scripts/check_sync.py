@@ -28,8 +28,7 @@ def rune_names(db):
     return keystones, minors
 
 
-def champion_problems(c, items, keystones, minors):
-    b = c.get("build") or {}
+def build_problems(b, items, keystones, minors):
     core = b.get("core") or []
     out = []
     if len(core) != 5 or len(set(core)) != 5:
@@ -43,6 +42,19 @@ def champion_problems(c, items, keystones, minors):
     bad = [x for x in [*(r.get("primary") or []), r.get("secondary")] if x not in minors]
     if bad:
         out.append(f"unknown runes: {bad}")
+    return out
+
+
+def champion_problems(c, items, keystones, minors, names):
+    out = build_problems(c.get("build") or {}, items, keystones, minors)
+    for lane, b in (c.get("altBuilds") or {}).items():
+        if lane not in LANES:
+            out.append(f"build for unknown lane: {lane}")
+        out += [f"{lane} build: {p}" for p in build_problems(b, items, keystones, minors)]
+    for label, listed in (("counters", c.get("counteredBy") or []), *(c.get("counteredByLane") or {}).items()):
+        bad = [n for n in listed if n not in names or n == c["name"]]
+        if bad:
+            out.append(f"bad {label} counters: {bad}")
     if not c.get("lanes") or not set(c["lanes"]) <= LANES:
         out.append(f"bad lanes: {c.get('lanes')}")
     if c.get("tier") not in TIERS or not set((c.get("tierByLane") or {}).values()) <= TIERS:
@@ -69,7 +81,8 @@ def check(old, new):
     def problems(db):
         items = {i["name"] for i in db.get("items", [])}
         ks, mn = rune_names(db)
-        return {(c["name"], p) for c in db.get("champions", []) for p in champion_problems(c, items, ks, mn)}
+        names = {c["name"] for c in db.get("champions", [])}
+        return {(c["name"], p) for c in db.get("champions", []) for p in champion_problems(c, items, ks, mn, names)}
 
     # Problems that were already published do not block a sync; new ones do.
     errors += [f"{name}: {p}" for name, p in sorted(problems(new) - problems(old))]
@@ -86,7 +99,7 @@ def report(old, new):
         names = {x["name"] for x in old.get(key, [])}
         added = [x["name"] for x in new.get(key, []) if x["name"] not in names]
         lines.append(f"- {key.capitalize()}: {len(new.get(key, []))}" + (f", new: {', '.join(added)}" if added else ""))
-    changes = {"tier": [], "build": [], "rankStats": []}
+    changes = {"tier": [], "build": [], "rankStats": [], "altBuilds": [], "counteredBy": []}
     for c in new.get("champions", []):
         o = before.get(c["name"])
         if not o:
@@ -97,9 +110,11 @@ def report(old, new):
         if ob != nb:
             diff = "; ".join(f"{k} {ob.get(k)} -> {nb.get(k)}" for k in nb if ob.get(k) != nb.get(k))
             changes["build"].append(f"{c['name']}: {diff}")
-        if o.get("rankStats") != c.get("rankStats"):
-            changes["rankStats"].append(c["name"])
-    for key, label in (("tier", "Tiers"), ("build", "Builds"), ("rankStats", "Win rates")):
+        for key in ("rankStats", "altBuilds", "counteredBy"):
+            if o.get(key) != c.get(key):
+                changes[key].append(c["name"])
+    for key, label in (("tier", "Tiers"), ("build", "Builds"), ("rankStats", "Win rates"),
+                       ("altBuilds", "Other-lane builds"), ("counteredBy", "Countered-by lists")):
         lines.append(f"- {label} changed: {len(changes[key])}")
     for key in ("tier", "build"):
         if changes[key]:

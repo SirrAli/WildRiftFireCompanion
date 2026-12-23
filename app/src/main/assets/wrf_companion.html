@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.7.1 -->
+<!-- OTA_ENGINE_VER: 4.7.2 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
@@ -716,7 +716,7 @@
                 WRF <span class="text-hexCyan">COMPANION</span>
               </h1>
               <span id="patch-badge" class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-hexGold/15 text-hexGold border border-hexGold/45">
-                v4.7.1 • Patch 7.3h
+                v4.7.2 • Patch 7.3h
               </span>
               <span id="live-sync-dot" title="Live WildRiftFire Sync Status" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             </div>
@@ -1695,7 +1695,7 @@
       function getChampMatchups(champObj, activeLane = '') {
         if (!champObj || !DB) return { strong: [], weak: [] };
         const lane = activeLane || (champObj.lanes && champObj.lanes[0]) || '';
-        const weak = (champObj.counteredBy || [])
+        const weak = getCounteredBy(champObj, lane)
           .map(nm => CHAMPS_BY_NAME[nm])
           .filter(Boolean);
         const weakSet = new Set(weak.map(x => x.name));
@@ -1705,8 +1705,7 @@
           .filter(other =>
             other.name !== champObj.name
             && !weakSet.has(other.name)
-            && Array.isArray(other.counteredBy)
-            && other.counteredBy.includes(champObj.name)
+            && getCounteredBy(other, lane).includes(champObj.name)
           )
           .sort((a, b) => {
             const aSame = lane && a.lanes.includes(lane) ? 0 : 1;
@@ -2390,7 +2389,7 @@
         const buffedSet = new Set(
           (DB.patchChanges || []).filter(p => String(p.type || '').toUpperCase() === 'BUFF').map(p => p.target)
         );
-        const counterSet = new Set(myChamp && Array.isArray(myChamp.counteredBy) ? myChamp.counteredBy : []);
+        const counterSet = new Set(getCounteredBy(myChamp, role));
         const scored = [];
         DB.champions.forEach(c => {
           if (pickedNames.has(c.name)) return;
@@ -2445,8 +2444,8 @@
           const oppLabel = opp && botOpp
             ? `${opp.name} + ${botOpp.name}`
             : (opp ? opp.name : botOpp.name);
-          const iCounterOpp = opp && (opp.counteredBy || []).includes(champObj.name);
-          const oppCountersMe = opp && (champObj.counteredBy || []).includes(opp.name);
+          const iCounterOpp = opp && getCounteredBy(opp, laneCtx.myRole).includes(champObj.name);
+          const oppCountersMe = opp && getCounteredBy(champObj, laneCtx.myRole).includes(opp.name);
           if (iCounterOpp) {
             bullets.push(`🎯 ${laneCtx.myRole} Matchup (vs ${oppLabel}): You hold direct lane advantage vs ${opp.name} — pressure early waves & punish cooldowns.`);
           } else if (oppCountersMe) {
@@ -2574,7 +2573,7 @@
             }
             return 0;
           };
-          const CURRENT_OTA_ENGINE_VER = '4.7.1';
+          const CURRENT_OTA_ENGINE_VER = '4.7.2';
           const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
           let htmlNewer = false;
           try {
@@ -3161,12 +3160,12 @@
           let counterHit = '';
           slottedEnemies.forEach(({ champ: e, slotLane }) => {
             const isBotOpp = slotLane === 'Dragon' || slotLane === 'Support';
-            if ((e.counteredBy || []).includes(c.name)) {
+            if (getCounteredBy(e, slotLane).includes(c.name)) {
               score += isBotOpp ? 15 : 8;
               if (!counterHit) counterHit = e.name;
               reasons.push(`Counters ${e.name}`);
             }
-            if ((c.counteredBy || []).includes(e.name)) {
+            if (getCounteredBy(c, partnerRole).includes(e.name)) {
               score -= isBotOpp ? 10 : 5;
             }
           });
@@ -3431,13 +3430,56 @@
         return champObj.archetype === 'On-Hit' || HIGH_AS_ONHIT_NAMES.has(champObj.name);
       }
 
+      // A synced lane build is only used when every part of it is known to this app version.
+      // Anything incomplete falls through to the champion's primary build.
+      function isUsableLaneBuild(b) {
+        return Boolean(b
+          && Array.isArray(b.core) && b.core.length === 5 && new Set(b.core).size === 5
+          && b.core.every(n => ITEMS_BY_NAME[n])
+          && ITEMS_BY_NAME[b.bootT2] && ITEMS_BY_NAME[b.bootT3]
+          && b.runes && b.runes.keystone && b.runes.secondary
+          && Array.isArray(b.runes.primary) && b.runes.primary.length === 3
+          && Array.isArray(b.spells) && b.spells.length === 2);
+      }
+
+      // Merge lane builds and countered-by names from a live guide. Lanes or lists the guide
+      // does not cover keep the data the app already has.
+      function mergeLiveGuideExtras(champObj, extras, sourceLabel) {
+        const lanes = (extras && typeof extras.laneBuilds === 'object' && extras.laneBuilds) || {};
+        Object.entries(lanes).forEach(([lane, lb]) => {
+          if (!ALL_ROLES.includes(lane) || lane === champObj.lanes?.[0]) return;
+          const merged = { verified: true, bootNote: '', ...lb, source: sourceLabel };
+          if (!isUsableLaneBuild(merged)) return;
+          merged.sustain = computeCustomSustainSummary(merged);
+          champObj.altBuilds = { ...(champObj.altBuilds || {}), [lane]: merged };
+        });
+        const byLane = {};
+        Object.entries((extras && extras.counteredByLane) || {}).forEach(([lane, names]) => {
+          if (!ALL_ROLES.includes(lane) || !Array.isArray(names)) return;
+          const known = Array.from(new Set(names)).filter(n => CHAMPS_BY_NAME[n] && n !== champObj.name);
+          if (known.length >= 3) byLane[lane] = known;
+        });
+        if (Object.keys(byLane).length) {
+          champObj.counteredByLane = { ...(champObj.counteredByLane || {}), ...byLane };
+          const mainLane = champObj.lanes?.[0];
+          const laneOrder = Object.keys(champObj.counteredByLane).sort((a, b) => (b === mainLane) - (a === mainLane));
+          champObj.counteredBy = Array.from(new Set(laneOrder.flatMap(ln => champObj.counteredByLane[ln])));
+        }
+      }
+
+      // Who counters this champion in the given lane. Without a list for that lane, any lane's counters count.
+      function getCounteredBy(champObj, lane = '') {
+        const own = lane && champObj?.counteredByLane?.[lane];
+        return (Array.isArray(own) && own.length) ? own : (champObj?.counteredBy || []);
+      }
+
       function getBaseDefaultBuild(champObj, roleKey, targetLane = '') {
         if (!champObj) return null;
         const lane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : '');
-        if (roleKey && roleKey !== 'primary' && champObj.altBuilds && champObj.altBuilds[roleKey]) {
+        if (roleKey && roleKey !== 'primary' && isUsableLaneBuild(champObj.altBuilds?.[roleKey])) {
           return champObj.altBuilds[roleKey];
         }
-        if (lane && champObj.altBuilds && champObj.altBuilds[lane]) {
+        if (lane && isUsableLaneBuild(champObj.altBuilds?.[lane])) {
           return champObj.altBuilds[lane];
         }
         // When playing a non-Support lane (e.g., Morgana Jungle) and primary build is a Support starter build,
@@ -5797,9 +5839,9 @@
                       <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" class="w-9 h-9 rounded-lg overflow-hidden border border-hexGold bg-cardLight shrink-0" title="${escapeHtml(res.bootT3)}">${renderItemImg(res.bootT3)}</button>
                     </div>
                   </div>
-                  ${c.counteredBy && c.counteredBy.length ? `
+                  ${getCounteredBy(c, modalLane).length ? `
                     <div class="pt-2 border-t border-slate-800/90 text-[11px] text-rose-300">
-                      Hard Counters (${escapeHtml(DB.patch)}): <strong>${escapeHtml(c.counteredBy.join(', '))}</strong>
+                      Hard Counters (${escapeHtml(DB.patch)}): <strong>${escapeHtml(getCounteredBy(c, modalLane).join(', '))}</strong>
                     </div>` : ''}
                 </div>
               </div>
@@ -7362,7 +7404,7 @@
             const isBotPartnerOpp = slotLane
               ? ((role === 'Dragon' && slotLane === 'Support') || (role === 'Support' && slotLane === 'Dragon'))
               : (!isDirectMirror && (e.lanes || []).some(r => sameLaneRoles.has(r)));
-            if ((e.counteredBy || []).includes(c.name)) {
+            if (getCounteredBy(e, slotLane).includes(c.name)) {
               if (isDirectMirror || isBotPartnerOpp) countersLaneOpp = true;
               if (isDirectMirror) {
                 score += 38;
@@ -7375,7 +7417,7 @@
                 reasons.push(`Team counter vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`);
               }
             }
-            if ((c.counteredBy || []).includes(e.name)) {
+            if (getCounteredBy(c, role).includes(e.name)) {
               if (isDirectMirror) score -= 26;
               else if (isBotPartnerOpp) score -= 20;
               else score -= 14;
@@ -9034,6 +9076,7 @@
                 skillOrder: bData.skillOrder || c.build.skillOrder
               };
               c.build.sustain = computeCustomSustainSummary(c.build);
+              mergeLiveGuideExtras(c, bData, `WRF ${DB.patch} (Live)`);
               if (bData.detectedLane && ALL_ROLES.includes(bData.detectedLane) && c._isAutoDiscovered) {
                 c.lanes = [bData.detectedLane];
                 c.tierByLane = { [bData.detectedLane]: c.tier || 'A' };
@@ -9064,7 +9107,7 @@
         }
         if (stats.touched) {
           const badge = document.getElementById('patch-badge');
-          if (badge) badge.textContent = `v4.7.1 • Patch ${DB.patch} • Live`;
+          if (badge) badge.textContent = `v4.7.2 • Patch ${DB.patch} • Live`;
         }
         return stats;
       }
@@ -9203,6 +9246,29 @@
         };
       }
 
+      // The part of a live guide payload that is for the champion's main lane.
+      function mainLanePayload(payload, champObj) {
+        const own = payload && payload.laneSections && payload.laneSections[champObj.lanes?.[0]];
+        return own ? { ...payload, fullTokens: [], ...own } : payload;
+      }
+
+      // Other lanes' builds and the countered-by lists of a live guide payload, in the shape saved on the phone.
+      function parseLiveGuideExtras(payload, champObj) {
+        const laneBuilds = {};
+        const counteredByLane = {};
+        const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const byNorm = {};
+        (DB.champions || []).forEach(c => { byNorm[normName(c.name)] = c.name; byNorm[normName(c.slug)] = c.name; });
+        Object.entries((payload && payload.laneSections) || {}).forEach(([lane, sec]) => {
+          if (!ALL_ROLES.includes(lane) || !sec) return;
+          counteredByLane[lane] = (sec.counterTokens || []).map(t => byNorm[normName(t)]).filter(Boolean);
+          if (lane === champObj.lanes?.[0]) return;
+          const lb = parseWrfGuideTokensToBuild(sec, getBaseDefaultBuild(champObj, lane, lane), '');
+          if (lb) laneBuilds[lane] = lb;
+        });
+        return { laneBuilds, counteredByLane };
+      }
+
       function triggerChampionGuideLiveSync(champObj, silent = false) {
         if (!champObj || !champObj.slug) return;
         if (window.AndroidBridge && typeof window.AndroidBridge.syncChampionGuideLive === 'function') {
@@ -9223,7 +9289,7 @@
           const champ = DB.champions.find(c => String(c.slug || '').toLowerCase() === String(slug || '').toLowerCase());
           if (!champ) return;
           if (parsed.patch) DB.patch = parsed.patch;
-          const liveBuild = parseWrfGuideTokensToBuild(parsed, champ.build, parsed.skillOrder || '');
+          const liveBuild = parseWrfGuideTokensToBuild(mainLanePayload(parsed, champ), champ.build, parsed.skillOrder || '');
           if (!liveBuild) {
             if (!silent) showToast(`Could not parse ${champ.name} build from WildRiftFire (${parsed.debug || 'layout mismatch'}).`, 3800);
             return;
@@ -9243,6 +9309,8 @@
             ...liveBuild
           };
           champ.build.sustain = computeCustomSustainSummary(champ.build);
+          Object.assign(liveBuild, parseLiveGuideExtras(parsed, champ));
+          mergeLiveGuideExtras(champ, liveBuild, `WRF ${DB.patch} (Live)`);
           if (parsed.detectedLane && ALL_ROLES.includes(parsed.detectedLane)) {
             liveBuild.detectedLane = parsed.detectedLane;
             if (champ._isAutoDiscovered) {
@@ -9369,7 +9437,7 @@
               const champ = DB.champions.find(c => String(c.slug || '').toLowerCase() === String(item.slug || '').toLowerCase());
               if (!champ) return;
               if (item.patch) DB.patch = item.patch;
-              const liveBuild = parseWrfGuideTokensToBuild(item, champ.build, item.skillOrder || '');
+              const liveBuild = parseWrfGuideTokensToBuild(mainLanePayload(item, champ), champ.build, item.skillOrder || '');
               if (!liveBuild) return;
 
               _batchSyncMatchedCount++;
@@ -9386,6 +9454,8 @@
                 ...liveBuild
               };
               champ.build.sustain = computeCustomSustainSummary(champ.build);
+              Object.assign(liveBuild, parseLiveGuideExtras(item, champ));
+              mergeLiveGuideExtras(champ, liveBuild, `WRF ${DB.patch} (Live)`);
               if (item.detectedLane && ALL_ROLES.includes(item.detectedLane)) {
                 liveBuild.detectedLane = item.detectedLane;
                 if (champ._isAutoDiscovered) {
@@ -10055,8 +10125,8 @@
         } catch (_) {}
 
         document.getElementById('db-loading').classList.add('hidden');
-        document.getElementById('patch-badge').textContent = `v4.7.1 • Patch ${DB.patch} • DB ${DB.schemaVersion}`;
-        document.title = `Wild Rift Fire Companion v4.7.1 • Patch ${DB.patch}`;
+        document.getElementById('patch-badge').textContent = `v4.7.2 • Patch ${DB.patch} • DB ${DB.schemaVersion}`;
+        document.title = `Wild Rift Fire Companion v4.7.2 • Patch ${DB.patch}`;
         document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
         const splashSub = document.getElementById('splash-sub');
         if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;
