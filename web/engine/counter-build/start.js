@@ -4,7 +4,7 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
   const activeLane = (draftCtx && draftCtx.myRole)
     ? draftCtx.myRole
     : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
-  const b = getEffectiveBuild(champObj, roleKey, activeLane);
+  const b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode);
   const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
   const effArchetype = buildProfile.archetype;
   const group = buildProfile.group;

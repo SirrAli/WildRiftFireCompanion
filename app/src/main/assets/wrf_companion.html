@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.11.0 -->
+<!-- OTA_ENGINE_VER: 4.12.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.11.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.12.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -3052,7 +3052,7 @@
             }
             return 0;
           };
-          const CURRENT_OTA_ENGINE_VER = '4.11.0';
+          const CURRENT_OTA_ENGINE_VER = '4.12.0';
           const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
           let htmlNewer = false;
           try {
@@ -4167,13 +4167,14 @@
         return withMeasuredChoices(getBaseDefaultBuild(champObj, roleKey, targetLane), champObj, lane);
       }
 
-      function getEffectiveBuild(champObj, roleKey, targetLane = '') {
+      /** The build in use: the player's active one, or with loadoutMode 'base' the app's own whatever is active. */
+      function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '') {
         if (!champObj) return null;
         const base = getRecommendedBuild(champObj, roleKey, targetLane);
         const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
         const slots = getCustomSlotsFor(champObj.name, resolvedLane);
         const hasCustom = Object.keys(slots).length > 0;
-        const activeMode = getActiveLoadoutMode(champObj.name, resolvedLane);
+        const activeMode = loadoutMode || getActiveLoadoutMode(champObj.name, resolvedLane);
         const custom = activeMode !== 'base' ? slots[activeMode] : null;
         if (!custom) {
           return {
@@ -4366,7 +4367,7 @@
         const activeLane = (draftCtx && draftCtx.myRole)
           ? draftCtx.myRole
           : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
-        const b = getEffectiveBuild(champObj, roleKey, activeLane);
+        const b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode);
         const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
         const effArchetype = buildProfile.archetype;
         const group = buildProfile.group;
@@ -8146,7 +8147,7 @@
           const prefLane = (state.pickerRoleFilter !== 'All' && state.pickerRoleFilter !== 'Favorites') ? state.pickerRoleFilter : '';
           if (found) recordChampPick('my', found.name);
           closePicker(true);
-          if (found) pinBaseBuildToOverlay(found, prefLane);
+          if (found) pinBaseBuildToOverlay(found, prefLane, 'base');
           return;
         }
         if (targetType === 'myChamp') {
@@ -8860,7 +8861,7 @@
           highlightBoot: bootChanged
         });
         renderDraftBoard();
-        if (IS_OVERLAY_MODE) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
+        if (IS_OVERLAY_MODE && !barKeepsBase()) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
 
         const hasChanges = changedSlots.length > 0 || bootChanged;
         if (opts && opts.fromFed) {
@@ -10895,20 +10896,22 @@
         };
       }
 
-      function pinBaseBuildToOverlay(champObj, preferredLane = '') {
+      /** Pins a champion's build with no enemies. loadoutMode 'base' ignores the player's own saved builds. */
+      function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
         if (!champObj) return;
         const lanes = Array.isArray(champObj.lanes) && champObj.lanes.length ? champObj.lanes : ['Mid'];
         const activeLane = (preferredLane && lanes.includes(preferredLane)) ? preferredLane : lanes[0];
         const roleKey = (champObj.altBuilds && champObj.altBuilds[activeLane])
           ? activeLane
           : (activeLane !== lanes[0] ? activeLane : 'primary');
-        const bObj = getEffectiveBuild(champObj, roleKey, activeLane);
+        const bObj = getEffectiveBuild(champObj, roleKey, activeLane, loadoutMode);
         const baseRes = applyThreatsToBuild(champObj, new Set(), roleKey, {
           myRole: activeLane,
           enemies: [],
           allyPartner: null,
           manualThreats: new Set(),
-          fedEnemies: new Set()
+          fedEnemies: new Set(),
+          loadoutMode
         });
         const tag = bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
         const p = buildOverlayPayloadFromAnalysis({
@@ -10921,6 +10924,7 @@
           preferFullLoadout: true
         });
         const nativeSent = syncToAndroidSystemHud(p);
+        draftUnderBase = draftPicks();
         updateHud(p, nativeSent);
         if (!nativeSent) showToast(`${champObj.name} (${activeLane}) Base Build pinned!`);
       }
@@ -10928,10 +10932,21 @@
       window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
         if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
         const found = CHAMPS_BY_NAME[champName];
-        if (found) pinBaseBuildToOverlay(found, laneName || '');
+        if (found) pinBaseBuildToOverlay(found, laneName || '', 'base');
       };
 
+      // While a base build is pinned, the bar keeps it until the player changes the draft or asks for its build.
+      // Without this, a refresh in the background put the draft's counter build back.
+      let draftUnderBase = null;
+      function draftPicks() {
+        const name = c => c?.name || '';
+        return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell,
+          state.enemies.map(name), [...state.fedEnemies], [...state.manualThreats], [...state.excludedCounters]]);
+      }
+      const barKeepsBase = () => draftUnderBase === draftPicks();
+
       function syncToAndroidSystemHud(payload) {
+        draftUnderBase = null;
         if (window.AndroidBridge && typeof window.AndroidBridge.pinToOverlay === 'function') {
           const data = buildAndroidOverlayPayload(payload);
           if (data) window.AndroidBridge.pinToOverlay(JSON.stringify(data));
@@ -10941,6 +10956,7 @@
       }
 
       function syncOverlayPayloadSilent(payload) {
+        draftUnderBase = null;
         try {
           if (window.AndroidBridge && typeof window.AndroidBridge.updateOverlayPayload === 'function') {
             const data = buildAndroidOverlayPayload(payload);
@@ -11091,8 +11107,8 @@
         } catch (_) {}
 
         document.getElementById('db-loading').classList.add('hidden');
-        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.11.0</span>`;
-        document.title = `Wild Rift Fire Companion v4.11.0 • Patch ${DB.patch}`;
+        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.12.0</span>`;
+        document.title = `Wild Rift Fire Companion v4.12.0 • Patch ${DB.patch}`;
         document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
         const splashSub = document.getElementById('splash-sub');
         if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;

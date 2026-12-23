@@ -313,7 +313,7 @@ function refreshLiveAnalysisIfOpen(opts = {}) {
     highlightBoot: bootChanged
   });
   renderDraftBoard();
-  if (IS_OVERLAY_MODE) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
+  if (IS_OVERLAY_MODE && !barKeepsBase()) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
 
   const hasChanges = changedSlots.length > 0 || bootChanged;
   if (opts && opts.fromFed) {

@@ -82,13 +82,14 @@ function getRecommendedBuild(champObj, roleKey, targetLane = '') {
   return withMeasuredChoices(getBaseDefaultBuild(champObj, roleKey, targetLane), champObj, lane);
 }
 
-function getEffectiveBuild(champObj, roleKey, targetLane = '') {
+/** The build in use: the player's active one, or with loadoutMode 'base' the app's own whatever is active. */
+function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '') {
   if (!champObj) return null;
   const base = getRecommendedBuild(champObj, roleKey, targetLane);
   const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
   const slots = getCustomSlotsFor(champObj.name, resolvedLane);
   const hasCustom = Object.keys(slots).length > 0;
-  const activeMode = getActiveLoadoutMode(champObj.name, resolvedLane);
+  const activeMode = loadoutMode || getActiveLoadoutMode(champObj.name, resolvedLane);
   const custom = activeMode !== 'base' ? slots[activeMode] : null;
   if (!custom) {
     return {

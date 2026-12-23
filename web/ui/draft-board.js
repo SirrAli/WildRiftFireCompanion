@@ -735,7 +735,7 @@ function applyPickerSelection(name, opts = {}) {
     const prefLane = (state.pickerRoleFilter !== 'All' && state.pickerRoleFilter !== 'Favorites') ? state.pickerRoleFilter : '';
     if (found) recordChampPick('my', found.name);
     closePicker(true);
-    if (found) pinBaseBuildToOverlay(found, prefLane);
+    if (found) pinBaseBuildToOverlay(found, prefLane, 'base');
     return;
   }
   if (targetType === 'myChamp') {

@@ -168,3 +168,15 @@ test('items say what they rest on, and a losing core does not count as proof', (
   assert.notEqual(losing.buildConfidence.confidence, 'high');
   assert.deepEqual(new Set(sources(build({}))), new Set(['guide']));
 });
+
+test('the Base button gives the app\'s build even while the player\'s own build is active', () => {
+  const engine = engineWith(() => {});
+  const vayne = engine.CHAMPS().Vayne, app = engine.getRecommendedBuild(vayne, 'primary', 'Dragon');
+  const own = { ...app, name: 'Mine', core: [...app.core].reverse() };
+  Object.assign(engine.state, { customBuilds: { 'Vayne|Dragon': { slots: { 1: own } } }, loadoutModes: { 'Vayne|Dragon': '1' } });
+  const pinned = (loadoutMode) => engine.applyThreatsToBuild(vayne, new Set(), 'primary', {
+    myRole: 'Dragon', enemies: [], allyPartner: null, manualThreats: new Set(), fedEnemies: new Set(), loadoutMode,
+  }).items.map(x => x.item);
+  assert.deepEqual(pinned('base'), app.core);
+  assert.deepEqual(pinned(''), own.core);
+});

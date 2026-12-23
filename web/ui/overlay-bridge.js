@@ -135,20 +135,22 @@ function buildOverlayPayloadFromAnalysis(res) {
   };
 }
 
-function pinBaseBuildToOverlay(champObj, preferredLane = '') {
+/** Pins a champion's build with no enemies. loadoutMode 'base' ignores the player's own saved builds. */
+function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
   if (!champObj) return;
   const lanes = Array.isArray(champObj.lanes) && champObj.lanes.length ? champObj.lanes : ['Mid'];
   const activeLane = (preferredLane && lanes.includes(preferredLane)) ? preferredLane : lanes[0];
   const roleKey = (champObj.altBuilds && champObj.altBuilds[activeLane])
     ? activeLane
     : (activeLane !== lanes[0] ? activeLane : 'primary');
-  const bObj = getEffectiveBuild(champObj, roleKey, activeLane);
+  const bObj = getEffectiveBuild(champObj, roleKey, activeLane, loadoutMode);
   const baseRes = applyThreatsToBuild(champObj, new Set(), roleKey, {
     myRole: activeLane,
     enemies: [],
     allyPartner: null,
     manualThreats: new Set(),
-    fedEnemies: new Set()
+    fedEnemies: new Set(),
+    loadoutMode
   });
   const tag = bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
   const p = buildOverlayPayloadFromAnalysis({
@@ -161,6 +163,7 @@ function pinBaseBuildToOverlay(champObj, preferredLane = '') {
     preferFullLoadout: true
   });
   const nativeSent = syncToAndroidSystemHud(p);
+  draftUnderBase = draftPicks();
   updateHud(p, nativeSent);
   if (!nativeSent) showToast(`${champObj.name} (${activeLane}) Base Build pinned!`);
 }
@@ -168,10 +171,21 @@ function pinBaseBuildToOverlay(champObj, preferredLane = '') {
 window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
   if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
   const found = CHAMPS_BY_NAME[champName];
-  if (found) pinBaseBuildToOverlay(found, laneName || '');
+  if (found) pinBaseBuildToOverlay(found, laneName || '', 'base');
 };
 
+// While a base build is pinned, the bar keeps it until the player changes the draft or asks for its build.
+// Without this, a refresh in the background put the draft's counter build back.
+let draftUnderBase = null;
+function draftPicks() {
+  const name = c => c?.name || '';
+  return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell,
+    state.enemies.map(name), [...state.fedEnemies], [...state.manualThreats], [...state.excludedCounters]]);
+}
+const barKeepsBase = () => draftUnderBase === draftPicks();
+
 function syncToAndroidSystemHud(payload) {
+  draftUnderBase = null;
   if (window.AndroidBridge && typeof window.AndroidBridge.pinToOverlay === 'function') {
     const data = buildAndroidOverlayPayload(payload);
     if (data) window.AndroidBridge.pinToOverlay(JSON.stringify(data));
@@ -181,6 +195,7 @@ function syncToAndroidSystemHud(payload) {
 }
 
 function syncOverlayPayloadSilent(payload) {
+  draftUnderBase = null;
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.updateOverlayPayload === 'function') {
       const data = buildAndroidOverlayPayload(payload);
