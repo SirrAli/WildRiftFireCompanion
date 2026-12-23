@@ -1,61 +1,55 @@
-name: Sync All 144 Builds from WildRiftFire
+name: Sync WildRiftFire Full Data & Live Stats
 
+# Runs every day and publishes to main, where installed apps download the database from.
+# On any other branch it is a dry run: it syncs and reports, but publishes nothing.
 on:
+  schedule:
+    - cron: '0 6 * * *'
   workflow_dispatch:
-    inputs:
-      champions:
-        description: 'Optional comma-separated champions (leave empty for ALL 144)'
-        required: false
-        default: ''
-      concurrency:
-        description: 'Parallel browser tabs (3-5 recommended)'
-        required: false
-        default: '4'
 
 permissions:
   contents: write
 
-jobs:
-  sync-wildriftfire:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+concurrency:
+  group: sync-wrf-${{ github.ref }}
 
+env:
+  DB: app/src/main/assets/master_wr_7.3g.json
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Install Playwright & Chromium
-        run: |
-          pip install playwright
-          playwright install chromium
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
 
-      - name: Verify & Run WildRiftFire Sync Script
-        env:
-          INPUT_CHAMPS: ${{ github.event.inputs.champions }}
-          INPUT_CONCURRENCY: ${{ github.event.inputs.concurrency }}
-        run: |
-          grep -q "__main__" scripts/sync_wrf.py || { echo "ERROR: scripts/sync_wrf.py was truncated during paste!"; exit 1; }
-          python -u scripts/sync_wrf.py \
-            --input master_wr_live.json \
-            --output master_wr_live.json \
-            --also-update-asset app/src/main/assets/master_wr_7.3g.json \
-            --champs "$INPUT_CHAMPS" \
-            --concurrency "${INPUT_CONCURRENCY:-4}"
+      - name: Run WildRiftFire Full Auto-Sync
+        run: python -u scripts/sync_wrf.py
 
-      - name: Commit & Push Updated master_wr_live.json
+      - name: Check the new data before publishing
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -n "$(git status --porcelain master_wr_live.json app/src/main/assets/master_wr_7.3g.json 2>/dev/null)" ]; then
-            git add master_wr_live.json
-            [ -f app/src/main/assets/master_wr_7.3g.json ] && git add app/src/main/assets/master_wr_7.3g.json
-            git commit -m "Auto-sync WildRiftFire builds into master_wr_live.json [skip ci]"
-            git push
-          else
-            echo "No build changes detected."
+          git show "HEAD:$DB" > "$RUNNER_TEMP/before.json"
+          python scripts/check_sync.py "$RUNNER_TEMP/before.json" "$DB"
+
+      - name: Commit & Push Updated Database & Icons
+        if: github.ref_name == github.event.repository.default_branch
+        run: |
+          git config user.name "wrf-sync-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add "$DB" app/src/main/assets/icons/
+          if git diff --cached --quiet; then
+            echo "No WildRiftFire data changes detected."
+            exit 0
           fi
+          git commit -m "chore(sync): auto-update WildRiftFire database & stats ($(date -u +'%Y-%m-%d'))"
+          git pull --rebase
+          git push
