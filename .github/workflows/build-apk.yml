@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # temporary
 
 jobs:
   build:
@@ -38,6 +39,24 @@ jobs:
           name: overlay-pictures
           path: app/build/overlay-pictures
           retention-days: 30
+
+      - name: Compare with the window before sharing (temporary)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51418389625 -n overlay-pictures -D /tmp/before
+          pip install --quiet Pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageChops
+          import pathlib
+          a, b = pathlib.Path('/tmp/before'), pathlib.Path('app/build/overlay-pictures')
+          out = [f'files before {len(list(a.glob("*.png")))}, after {len(list(b.glob("*.png")))}']
+          for f in sorted(a.glob('*.png')):
+              x, y = Image.open(f).convert('RGB'), Image.open(b / f.name).convert('RGB')
+              box = ImageChops.difference(x, y).getbbox() if x.size == y.size else f'size {y.size}'
+              out.append(f'{f.name} {x.size} {len(x.getcolors(1 << 24))} colors: ' + (f'DIFFERENT {box}' if box else 'identical'))
+          print('::notice::' + '%0A'.join(out))
+          PY
 
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
