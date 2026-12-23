@@ -35,8 +35,11 @@ function mergeLiveGuideExtras(champObj, extras, sourceLabel) {
   }
 }
 
-// Who counters this champion in the given lane. Without a list for that lane, any lane's counters count.
+// Who counters this champion in the given lane: measured results where there are enough, then the
+// site's list for the lane, then its list for any lane.
 function getCounteredBy(champObj, lane = '') {
+  const measured = lane ? getMeasuredCounters(champObj, lane) : null;
+  if (measured) return measured;
   const own = lane && champObj?.counteredByLane?.[lane];
   return (Array.isArray(own) && own.length) ? own : (champObj?.counteredBy || []);
 }
@@ -70,9 +73,15 @@ function getBaseDefaultBuild(champObj, roleKey, targetLane = '') {
   return champObj.build;
 }
 
+/** The build shown when the player has no custom one: the guide's, with better measured choices in it. */
+function getRecommendedBuild(champObj, roleKey, targetLane = '') {
+  const lane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj?.lanes?.[0] || ''));
+  return withMeasuredChoices(getBaseDefaultBuild(champObj, roleKey, targetLane), champObj, lane);
+}
+
 function getEffectiveBuild(champObj, roleKey, targetLane = '') {
   if (!champObj) return null;
-  const base = getBaseDefaultBuild(champObj, roleKey, targetLane);
+  const base = getRecommendedBuild(champObj, roleKey, targetLane);
   const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
   const slots = getCustomSlotsFor(champObj.name, resolvedLane);
   const hasCustom = Object.keys(slots).length > 0;
@@ -100,6 +109,7 @@ function getEffectiveBuild(champObj, roleKey, targetLane = '') {
     activeSlotLabel: slotLabel,
     customSlots: slots,
     source: `★ ${slotLabel}`,
+    measuredNotes: null,
     core: custom.core.slice(0, 5),
     bootT2: custom.bootT2 || base.bootT2,
     bootT3: custom.bootT3 || base.bootT3,

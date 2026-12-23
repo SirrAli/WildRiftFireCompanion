@@ -34,12 +34,22 @@ jobs:
 
       - name: Run WildRiftFire Full Auto-Sync
         id: sync
+        env:
+          MEASURED_DAY: ${{ runner.temp }}/measured_day.json
         run: python -u scripts/sync_wrf.py
 
       - name: Check the new data before publishing
         run: |
           git show "HEAD:$DB" > "$RUNNER_TEMP/before.json"
           python scripts/check_sync.py "$RUNNER_TEMP/before.json" "$DB"
+
+      # Yesterday's results against what the app knew before it saw them. Only a report.
+      - name: Score the picks and builds on the new day
+        continue-on-error: true
+        run: |
+          if [ -f "$RUNNER_TEMP/measured_day.json" ]; then
+            node eval/measure.mjs "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/measured_day.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Commit & Push Updated Database & Icons
         if: github.ref_name == github.event.repository.default_branch

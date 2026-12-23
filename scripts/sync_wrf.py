@@ -8,6 +8,7 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 
+import cn_measured
 import wrf_guides
 
 DB_PATH = Path("app/src/main/assets/master_wr_7.3g.json")
@@ -593,28 +594,32 @@ def main():
 
     failed = []
 
-    print("[1/7] Syncing Official Wild Rift CN Ranked Stats...")
+    print("[1/8] Syncing Official Wild Rift CN Ranked Stats...")
     if not sync_cn_rank_stats(session, db):
         failed.append("win rates")
 
-    print("[2/7] Syncing WildRiftFire Champion Tier List...")
+    print("[2/8] Syncing WildRiftFire Champion Tier List...")
     if parse_wrf_tier_list(fetch_html(session, f"{WRF_BASE}/tier-list"), db, session) < 50:
         failed.append("champion tiers")
 
     # These two pages were removed from the site (404), so the stored tiers are kept until they return.
-    print("[3/7] Syncing WildRiftFire Item Tier List & Auto-Discovering New Items...")
+    print("[3/8] Syncing WildRiftFire Item Tier List & Auto-Discovering New Items...")
     parse_wrf_item_tiers(fetch_html(session, f"{WRF_BASE}/item-tier-list"), db, session)
 
-    print("[4/7] Syncing WildRiftFire Rune Tier List & Auto-Discovering New Runes...")
+    print("[4/8] Syncing WildRiftFire Rune Tier List & Auto-Discovering New Runes...")
     parse_wrf_rune_tiers(fetch_html(session, f"{WRF_BASE}/rune-tier-list"), db, session)
 
-    print("[5/7] Syncing WildRiftFire Patch Notes...")
+    print("[5/8] Syncing WildRiftFire Patch Notes...")
     if not parse_wrf_patch_notes(fetch_html(session, f"{WRF_BASE}/patch-notes"), db):
         failed.append("patch notes")
 
-    print("[6/7] Syncing WildRiftFire Official Champion Base Builds...")
+    print("[6/8] Syncing WildRiftFire Official Champion Base Builds...")
     if sync_wrf_champion_guides(session, db) < len(db.get("champions", [])) * 0.8:
         failed.append("champion builds")
+
+    print("[7/8] Syncing measured matchups, rune pages and item cores...")
+    if cn_measured.sync(session, UA, db, os.environ.get("MEASURED_DAY")) < 0.8:
+        failed.append("measured results")
 
     if failed:
         print(f"Sources that did not update: {', '.join(failed)}")
@@ -622,7 +627,7 @@ def main():
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"failed={', '.join(failed)}\n")
 
-    print("[7/7] Refreshing Data Dragon version & saving master JSON...")
+    print("[8/8] Refreshing Data Dragon version & saving master JSON...")
     before_cmp = {k: v for k, v in json.loads(DB_PATH.read_text(encoding="utf-8")).items() if k != "syncedAt"}
     sync_latest_ddragon_ver(session, db)
     after_cmp = {k: v for k, v in db.items() if k != "syncedAt"}

@@ -45,6 +45,24 @@ def build_problems(b, items, keystones, minors):
     return out
 
 
+def measured_problems(c, items, keystones, minors, names):
+    out = []
+    for lane, kinds in (c.get("measured") or {}).items():
+        if lane == "days":
+            continue
+        if lane not in LANES:
+            out.append(f"measured results for unknown lane: {lane}")
+        rows = [([n], names, w) for n, w in (kinds.get("vs") or {}).items()]
+        rows += [(core, items, w) for core, *w in kinds.get("cores") or []]
+        rows += [(page, keystones | minors, w) for page, *w in kinds.get("runes") or []]
+        bad = {n for listed, known, _ in rows for n in listed if n not in known}
+        if bad:
+            out.append(f"{lane} measured results name unknown things: {sorted(bad)}")
+        if any(not 0 <= win <= 100 or weight <= 0 for _, _, (win, weight) in rows):
+            out.append(f"{lane} measured results have an impossible number")
+    return out
+
+
 def champion_problems(c, items, keystones, minors, names):
     out = build_problems(c.get("build") or {}, items, keystones, minors)
     for lane, b in (c.get("altBuilds") or {}).items():
@@ -59,6 +77,7 @@ def champion_problems(c, items, keystones, minors, names):
         out.append(f"bad lanes: {c.get('lanes')}")
     if c.get("tier") not in TIERS or not set((c.get("tierByLane") or {}).values()) <= TIERS:
         out.append("bad tier")
+    out += measured_problems(c, items, keystones, minors, names)
     for by_lane in (c.get("rankStats") or {}).values():
         if any(not 0 <= v <= 100 for arr in by_lane.values() for v in arr):
             out.append("rate outside 0-100")
@@ -77,6 +96,10 @@ def check(old, new):
         errors.append(f"patch went from {old.get('patch')} to {new.get('patch')}")
     if (new.get("statsDate") or "") < (old.get("statsDate") or ""):
         errors.append(f"stats date went back to {new.get('statsDate')}")
+
+    n_old, n_new = (sum("measured" in c for c in db.get("champions", [])) for db in (old, new))
+    if n_new < n_old * 0.9:
+        errors.append(f"champions with measured results dropped from {n_old} to {n_new}")
 
     def problems(db):
         items = {i["name"] for i in db.get("items", [])}
@@ -99,7 +122,7 @@ def report(old, new):
         names = {x["name"] for x in old.get(key, [])}
         added = [x["name"] for x in new.get(key, []) if x["name"] not in names]
         lines.append(f"- {key.capitalize()}: {len(new.get(key, []))}" + (f", new: {', '.join(added)}" if added else ""))
-    changes = {"tier": [], "build": [], "rankStats": [], "altBuilds": [], "counteredBy": []}
+    changes = {"tier": [], "build": [], "rankStats": [], "altBuilds": [], "counteredBy": [], "measured": []}
     for c in new.get("champions", []):
         o = before.get(c["name"])
         if not o:
@@ -110,11 +133,12 @@ def report(old, new):
         if ob != nb:
             diff = "; ".join(f"{k} {ob.get(k)} -> {nb.get(k)}" for k in nb if ob.get(k) != nb.get(k))
             changes["build"].append(f"{c['name']}: {diff}")
-        for key in ("rankStats", "altBuilds", "counteredBy"):
+        for key in ("rankStats", "altBuilds", "counteredBy", "measured"):
             if o.get(key) != c.get(key):
                 changes[key].append(c["name"])
     for key, label in (("tier", "Tiers"), ("build", "Builds"), ("rankStats", "Win rates"),
-                       ("altBuilds", "Other-lane builds"), ("counteredBy", "Countered-by lists")):
+                       ("altBuilds", "Other-lane builds"), ("counteredBy", "Countered-by lists"),
+                       ("measured", "Measured results")):
         lines.append(f"- {label} changed: {len(changes[key])}")
     for key in ("tier", "build"):
         if changes[key]:
