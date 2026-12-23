@@ -1,4 +1,4 @@
-package com.wildriftfire.companion.overlay
+package com.companion.overlay
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,6 +20,7 @@ data class HudPayload(
     val champUrl: String,
     val champFallbackUrl: String,
     val champInitials: String,
+    /** Riot Data Dragon id, sent by the Wild Rift page only. Blank means no skill lookup. */
     val champDdragonId: String = "",
     val ddVer: String = "16.23.1",
     val ddLegacyVer: String = "13.24.1",
@@ -42,10 +43,7 @@ data class HudPayload(
             champion = "",
             champUrl = "",
             champFallbackUrl = "",
-            champInitials = "WR",
-            champDdragonId = "",
-            ddVer = "16.23.1",
-            ddLegacyVer = "13.24.1",
+            champInitials = "",
             tag = "READY",
             sustainShort = "",
             opacity = opacity.coerceIn(40, 100),
@@ -61,7 +59,7 @@ data class HudPayload(
             isEmpty = true
         )
 
-        private fun parseSlotList(arr: JSONArray?): List<HudSlot> {
+        private fun parseSlotList(arr: JSONArray?, shortName: String): List<HudSlot> {
             val list = mutableListOf<HudSlot>()
             if (arr == null) return list
             for (i in 0 until arr.length()) {
@@ -73,7 +71,7 @@ data class HudPayload(
                         name = nm,
                         url = s.optString("url", ""),
                         fallbackUrl = s.optString("fallbackUrl", ""),
-                        initials = s.optString("initials", "WR"),
+                        initials = s.optString("initials", shortName),
                         tier = s.optString("tier", ""),
                         isWr = s.optBoolean("isWr", false),
                         isBoot = s.optBoolean("isBoot", false),
@@ -93,12 +91,13 @@ data class HudPayload(
             return file.substringBefore(".png").substringBefore("?").trim()
         }
 
-        fun fromJson(raw: String): HudPayload? {
+        /** [shortName] of the app stands in for a missing tag or missing initials. */
+        fun fromJson(raw: String, shortName: String): HudPayload? {
             if (raw.isBlank()) return null
             return try {
                 val obj = JSONObject(raw)
                 val champion = obj.optString("champion", "").trim()
-                val list = parseSlotList(obj.optJSONArray("slots"))
+                val list = parseSlotList(obj.optJSONArray("slots"), shortName)
                 if (champion.isEmpty() || list.isEmpty()) return null
                 val lanesArr = obj.optJSONArray("availableLanes")
                 val lanesList = mutableListOf<String>()
@@ -115,18 +114,18 @@ data class HudPayload(
                     champion = champion,
                     champUrl = cUrl,
                     champFallbackUrl = obj.optString("champFallbackUrl", ""),
-                    champInitials = obj.optString("champInitials", "WR"),
+                    champInitials = obj.optString("champInitials", shortName),
                     champDdragonId = resolvedDdId,
                     ddVer = obj.optString("ddVer", "16.23.1").ifBlank { "16.23.1" },
                     ddLegacyVer = obj.optString("ddLegacyVer", "13.24.1").ifBlank { "13.24.1" },
-                    tag = obj.optString("tag", "7.3h"),
+                    tag = obj.optString("tag", shortName),
                     sustainShort = obj.optString("sustainShort", ""),
                     opacity = obj.optInt("opacity", 92).coerceIn(40, 100),
                     slots = list,
-                    spareSlots = parseSlotList(obj.optJSONArray("spareSlots")),
-                    runes = parseSlotList(obj.optJSONArray("runes")),
-                    spells = parseSlotList(obj.optJSONArray("spells")),
-                    skills = parseSlotList(obj.optJSONArray("skills")),
+                    spareSlots = parseSlotList(obj.optJSONArray("spareSlots"), shortName),
+                    runes = parseSlotList(obj.optJSONArray("runes"), shortName),
+                    spells = parseSlotList(obj.optJSONArray("spells"), shortName),
+                    skills = parseSlotList(obj.optJSONArray("skills"), shortName),
                     skillOrder = obj.optString("skillOrder", ""),
                     activeLane = obj.optString("activeLane", "").trim(),
                     availableLanes = lanesList,

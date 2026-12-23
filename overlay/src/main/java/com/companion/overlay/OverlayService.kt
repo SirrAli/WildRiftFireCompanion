@@ -1,4 +1,4 @@
-package com.wildriftfire.companion.overlay
+package com.companion.overlay
 
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
@@ -47,9 +47,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.webkit.WebViewAssetLoader
-import com.wildriftfire.companion.MainActivity
-import com.wildriftfire.companion.OtaDbHelper
-import com.wildriftfire.companion.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,7 +55,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
 
-class WrfOverlayService : Service() {
+/**
+ * The floating window: a small pill, the build bar and the draft drawer, drawn over the game.
+ * Everything that differs between the two apps comes from [OverlayApp].
+ */
+abstract class OverlayService(private val app: OverlayApp) : Service() {
 
     enum class OverlayMode { ORB, BAR, DRAFT }
     enum class BarDisplayMode { ITEMS, FULL, RUNES }
@@ -88,16 +89,15 @@ class WrfOverlayService : Service() {
     }
 
     companion object {
-        const val ACTION_SHOW_OR_UPDATE = "com.wildriftfire.companion.ACTION_SHOW_OR_UPDATE"
-        const val ACTION_OPEN_DRAFT = "com.wildriftfire.companion.ACTION_OPEN_DRAFT"
-        const val ACTION_SET_OPACITY = "com.wildriftfire.companion.ACTION_SET_OPACITY"
-        const val ACTION_CLEAR_HUD = "com.wildriftfire.companion.ACTION_CLEAR_HUD"
-        const val ACTION_REFRESH_LIVE_OVERLAY = "com.wildriftfire.companion.ACTION_REFRESH_LIVE_OVERLAY"
-        const val ACTION_STOP = "com.wildriftfire.companion.ACTION_STOP"
+        const val ACTION_SHOW_OR_UPDATE = "com.companion.overlay.ACTION_SHOW_OR_UPDATE"
+        const val ACTION_OPEN_DRAFT = "com.companion.overlay.ACTION_OPEN_DRAFT"
+        const val ACTION_SET_OPACITY = "com.companion.overlay.ACTION_SET_OPACITY"
+        const val ACTION_CLEAR_HUD = "com.companion.overlay.ACTION_CLEAR_HUD"
+        const val ACTION_REFRESH_LIVE_OVERLAY = "com.companion.overlay.ACTION_REFRESH_LIVE_OVERLAY"
+        const val ACTION_STOP = "com.companion.overlay.ACTION_STOP"
         const val EXTRA_FULL_RELOAD = "extra_full_reload"
         const val EXTRA_PAYLOAD_JSON = "extra_payload_json"
         const val EXTRA_OPACITY = "extra_opacity"
-        private const val CHANNEL_ID = "wrf_floating_hud_channel"
         private const val NOTIF_ID = 7301
         private const val PREF_LAND_X = "hud_land_x_v2"
         private const val PREF_LAND_Y = "hud_land_y_v2"
@@ -147,13 +147,13 @@ class WrfOverlayService : Service() {
     private var pendingEnterInGameFocus: Boolean = false
     private var pendingSwitchLane: Pair<String, String>? = null
 
-    // Hextech palette matching wrf_companion.html
-    private val colObsidian = Color.parseColor("#F0060B14")
-    private val colCard = Color.parseColor("#F50E1726")
-    private val colCardLight = Color.parseColor("#FF152238")
-    private val colGold = Color.parseColor("#FFC8AA6E")
+    // Same colors as the app's page
+    private val colObsidian = app.colors.background.withAlpha(0xF0)
+    private val colCard = app.colors.card.withAlpha(0xF5)
+    private val colCardLight = app.colors.cardLight
+    private val colGold = app.colors.gold
     private val colChampagne = Color.parseColor("#FFF0E6D2")
-    private val colCyan = Color.parseColor("#FF0AC8B9")
+    private val colAccent = app.colors.accent
     private val colGreen = Color.parseColor("#FF22C55E")
     private val colRed = Color.parseColor("#FFFF4B5C")
     private val colMuted = Color.parseColor("#FF94A3B8")
@@ -166,7 +166,7 @@ class WrfOverlayService : Service() {
         val (initX, initY) = loadCompactPosForOrientation()
         savedCompactX = initX
         savedCompactY = initY
-        val prefs = getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
         if (prefs.getInt("hud_schema_ver", 0) < 2) {
             prefs.edit().remove("last_payload").putInt("hud_schema_ver", 2).apply()
         }
@@ -180,7 +180,7 @@ class WrfOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+                getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
                     .edit()
                     .remove("last_payload")
                     .remove(PREF_LAND_X)
@@ -223,7 +223,7 @@ class WrfOverlayService : Service() {
             }
             ACTION_OPEN_DRAFT -> {
                 val json = intent.getStringExtra(EXTRA_PAYLOAD_JSON).orEmpty()
-                val parsed = HudPayload.fromJson(json)
+                val parsed = HudPayload.fromJson(json, app.shortName)
                 if (parsed != null) {
                     currentPayload = parsed
                     currentOpacity = parsed.opacity
@@ -240,7 +240,7 @@ class WrfOverlayService : Service() {
             }
             else -> {
                 val json = intent?.getStringExtra(EXTRA_PAYLOAD_JSON).orEmpty()
-                val parsed = HudPayload.fromJson(json)
+                val parsed = HudPayload.fromJson(json, app.shortName)
                 if (parsed != null) {
                     currentPayload = parsed
                     currentOpacity = parsed.opacity
@@ -250,8 +250,8 @@ class WrfOverlayService : Service() {
                         BarDisplayMode.ITEMS
                     }
                 } else {
-                    // Explicit empty launch (Play WR, Draft HUD, Quick Tile) -> ALWAYS start clean & at pinned default position!
-                    getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+                    // Explicit empty launch (Play button, Draft HUD, Quick Tile) -> ALWAYS start clean & at pinned default position!
+                    getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
                         .edit()
                         .remove("last_payload")
                         .remove(PREF_LAND_X)
@@ -366,7 +366,7 @@ class WrfOverlayService : Service() {
     }
 
     private fun clearHudAndDraft(alsoResetWebView: Boolean = true) {
-        getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
             .edit()
             .remove("last_payload")
             .apply()
@@ -397,7 +397,7 @@ class WrfOverlayService : Service() {
         try {
             TileService.requestListeningState(
                 this,
-                ComponentName(this, WrfQuickTileService::class.java)
+                ComponentName(this, app.tile)
             )
         } catch (_: Exception) {
         }
@@ -407,11 +407,11 @@ class WrfOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val ch = NotificationChannel(
-                CHANNEL_ID,
-                "Wild Rift Fire Floating HUD",
+                app.channelId,
+                app.channelName,
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps your in-game Draft Overlay & Patch 7.3g build pinned over Wild Rift"
+                description = app.channelDescription
                 setShowBadge(false)
             }
             nm.createNotificationChannel(ch)
@@ -419,30 +419,30 @@ class WrfOverlayService : Service() {
     }
 
     private fun startForegroundSafe(champName: String) {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
+        val openIntent = Intent(this, app.mainActivity).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val openPi = PendingIntent.getActivity(
             this, 1, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val draftIntent = Intent(this, WrfOverlayService::class.java).apply {
+        val draftIntent = Intent(this, app.service).apply {
             action = ACTION_OPEN_DRAFT
         }
         val draftPi = PendingIntent.getService(
             this, 3, draftIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(this, WrfOverlayService::class.java).apply {
+        val stopIntent = Intent(this, app.service).apply {
             action = ACTION_STOP
         }
         val stopPi = PendingIntent.getService(
             this, 2, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notif_hud)
-            .setContentTitle("WRF Draft HUD • $champName")
+        val notif: Notification = NotificationCompat.Builder(this, app.channelId)
+            .setSmallIcon(app.notificationIcon)
+            .setContentTitle("${app.draftHudName} • $champName")
             .setContentText("Tap ⚡ Draft on overlay during Champ Select to counter-pick live.")
             .setOngoing(true)
             .setContentIntent(openPi)
@@ -547,7 +547,7 @@ class WrfOverlayService : Service() {
         // === 1. EXPANDED 6-ITEM / FULL LOADOUT / RUNES HEXTECH BUILD BAR ===
         val expanded = DraggableLinearLayout(this, respectLock = true, snapOnRelease = false).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBox(colObsidian, colCyan, dp(14), dp(1.5f))
+            background = roundedBox(colObsidian, colAccent, dp(14), dp(1.5f))
             setPadding(dp(10), dp(8), dp(10), dp(8))
             visibility = if (currentMode == OverlayMode.BAR) View.VISIBLE else View.GONE
         }
@@ -579,7 +579,7 @@ class WrfOverlayService : Service() {
                 initials = if (isEmptyState) "⚡" else payload.champInitials,
                 tier = "",
                 isWr = isEmptyState || payload.champUrl.isBlank(),
-                borderColor = if (isEmptyState) colCyan else colGold,
+                borderColor = if (isEmptyState) colAccent else colGold,
                 sizeDp = 30,
                 cornerBadge = null
             )
@@ -608,12 +608,12 @@ class WrfOverlayService : Service() {
         }
         val tagPill = TextView(this).apply {
             text = pillLabel
-            setTextColor(if (isEmptyState) colGold else colCyan)
+            setTextColor(if (isEmptyState) colGold else colAccent)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
             typeface = Typeface.DEFAULT_BOLD
             background = roundedBox(
-                if (isEmptyState) Color.parseColor("#26C8AA6E") else Color.parseColor("#330AC8B9"),
-                if (isEmptyState) colGold else colCyan,
+                if (isEmptyState) colGold.withAlpha(0x26) else colAccent.withAlpha(0x33),
+                if (isEmptyState) colGold else colAccent,
                 dp(5),
                 dp(1f)
             )
@@ -681,8 +681,8 @@ class WrfOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // ⚡ DRAFT button -> opens Interactive Draft Overlay directly over Wild Rift!
-        val draftBtn = makeMiniBtn("⚡ Draft", Color.parseColor("#FF060B14"), colCyan, colCyan) {
+        // ⚡ DRAFT button -> opens Interactive Draft Overlay directly over the game!
+        val draftBtn = makeMiniBtn("⚡ Draft", app.colors.background, colAccent, colAccent) {
             switchMode(OverlayMode.DRAFT)
         }.apply {
             if (!isLandscapeBar) {
@@ -691,8 +691,8 @@ class WrfOverlayService : Service() {
         }
         actionRow.addView(draftBtn)
 
-        // 📖 BASE button -> 1-Tap Champion Base Build (6 Items + Runes + Spells) for updating Wild Rift Loadouts!
-        val baseBtn = makeMiniBtn("📖 Base", colGold, Color.parseColor("#26C8AA6E"), Color.parseColor("#AA C8AA6E".replace(" ", ""))) {
+        // 📖 BASE button -> 1-Tap Champion Base Build (6 Items + Runes + Spells) for updating in-game loadouts!
+        val baseBtn = makeMiniBtn("📖 Base", colGold, colGold.withAlpha(0x26), colGold.withAlpha(0xAA)) {
             try { rootView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } catch (_: Exception) {}
             openBaseBuildPicker()
         }
@@ -701,19 +701,19 @@ class WrfOverlayService : Service() {
         // 3-Mode Display Cycle: ITEMS -> FULL (Items + Runes together!) -> RUNES
         if (hasRunesData) {
             val modeLabel = when (barDisplayMode) {
-                BarDisplayMode.ITEMS -> "+Runes"
-                BarDisplayMode.FULL -> "-Runes"
+                BarDisplayMode.ITEMS -> "+${app.words.runes}"
+                BarDisplayMode.FULL -> "-${app.words.runes}"
                 BarDisplayMode.RUNES -> "Items"
             }
             val modeTextCol = when (barDisplayMode) {
-                BarDisplayMode.ITEMS -> colCyan
+                BarDisplayMode.ITEMS -> colAccent
                 BarDisplayMode.FULL -> colGreen
                 BarDisplayMode.RUNES -> colGold
             }
             val modeStroke = when (barDisplayMode) {
-                BarDisplayMode.ITEMS -> Color.parseColor("#660AC8B9")
+                BarDisplayMode.ITEMS -> colAccent.withAlpha(0x66)
                 BarDisplayMode.FULL -> Color.parseColor("#8822C55E")
-                BarDisplayMode.RUNES -> Color.parseColor("#66C8AA6E")
+                BarDisplayMode.RUNES -> colGold.withAlpha(0x66)
             }
             val flipBtn = makeMiniBtn(modeLabel, modeTextCol, colCardLight, modeStroke) {
                 try { rootView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } catch (_: Exception) {}
@@ -730,7 +730,7 @@ class WrfOverlayService : Service() {
 
         // ↻ CLEAR / NEW MATCH button -> wipes HUD + Draft Coach clean between matches!
         if (!isEmptyState) {
-            val resetBtn = makeMiniBtn("↻", colGold, colCardLight, Color.parseColor("#66C8AA6E")) {
+            val resetBtn = makeMiniBtn("↻", colGold, colCardLight, colGold.withAlpha(0x66)) {
                 try { rootView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } catch (_: Exception) {}
                 clearHudAndDraft(alsoResetWebView = true)
             }.apply { minWidth = dp(26) }
@@ -742,11 +742,11 @@ class WrfOverlayService : Service() {
             if (isPositionLocked) "🔒" else "🔓",
             if (isPositionLocked) colGold else colMuted,
             colCardLight,
-            if (isPositionLocked) Color.parseColor("#88C8AA6E") else Color.parseColor("#4494A3B8")
+            if (isPositionLocked) colGold.withAlpha(0x88) else Color.parseColor("#4494A3B8")
         ) {
             try { rootView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } catch (_: Exception) {}
             isPositionLocked = !isPositionLocked
-            getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+            getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean("hud_pos_locked", isPositionLocked)
                 .apply()
@@ -754,7 +754,7 @@ class WrfOverlayService : Service() {
         }.apply { minWidth = dp(26) }
         actionRow.addView(lockBtn)
 
-        val opBtn = makeMiniBtn("${currentOpacity}%", colChampagne, colCardLight, Color.parseColor("#44C8AA6E")) {
+        val opBtn = makeMiniBtn("${currentOpacity}%", colChampagne, colCardLight, colGold.withAlpha(0x44)) {
             currentOpacity = when {
                 currentOpacity >= 95 -> 75
                 currentOpacity >= 70 -> 55
@@ -765,13 +765,13 @@ class WrfOverlayService : Service() {
         opacityBtnView = opBtn
         actionRow.addView(opBtn)
 
-        val minBtn = makeMiniBtn("─", colGold, colCardLight, Color.parseColor("#66C8AA6E")) {
+        val minBtn = makeMiniBtn("─", colGold, colCardLight, colGold.withAlpha(0x66)) {
             switchMode(OverlayMode.ORB)
         }.apply { minWidth = dp(28) }
         headerRow.addView(minBtn)
 
         val closeBtn = makeMiniBtn("✕", colRed, Color.parseColor("#33FF4B5C"), Color.parseColor("#88FF4B5C")) {
-            getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE).edit().remove("last_payload").apply()
+            getSharedPreferences(app.prefsName, Context.MODE_PRIVATE).edit().remove("last_payload").apply()
             stopSelf()
         }.apply { minWidth = dp(28) }
         headerRow.addView(closeBtn)
@@ -805,7 +805,7 @@ class WrfOverlayService : Service() {
                 .uppercase()
                 .split(">")
                 .map { it.trim() }
-                .filter { it == "Q" || it == "W" || it == "E" }
+                .filter { it in app.skillKeys }
                 .take(3)
                 .map { k ->
                     HudSlot(
@@ -834,7 +834,7 @@ class WrfOverlayService : Service() {
                 setPadding(0, if (showRightSkillCard) 0 else dp(7), 0, 0)
             }
             if (isEmptyState) {
-                val emptyLabels = listOf("#1", "#2", "#3", "#4", "#5", "T3")
+                val emptyLabels = listOf("#1", "#2", "#3", "#4", "#5", app.words.lastEmptySlot)
                 emptyLabels.forEachIndexed { idx, lbl ->
                     val emptyBox = FrameLayout(this).apply {
                         layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
@@ -842,7 +842,7 @@ class WrfOverlayService : Service() {
                         }
                         background = roundedBox(
                             Color.parseColor("#CC0A1322"),
-                            if (idx == 5) Color.parseColor("#550AC8B9") else Color.parseColor("#44C8AA6E"),
+                            if (idx == 5) colAccent.withAlpha(0x55) else colGold.withAlpha(0x44),
                             dp(8),
                             dp(1.2f)
                         )
@@ -861,7 +861,7 @@ class WrfOverlayService : Service() {
                     })
                     emptyBox.addView(TextView(this).apply {
                         text = lbl
-                        setTextColor(if (idx == 5) colCyan else colMuted)
+                        setTextColor(if (idx == 5) colAccent else colMuted)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f)
                         typeface = Typeface.DEFAULT_BOLD
                         setPadding(dp(3), dp(1), dp(3), dp(1))
@@ -879,14 +879,14 @@ class WrfOverlayService : Service() {
                     val isBought = purchasedSlots.contains(idx)
                     val badgeText = when {
                         isBought -> "✓"
-                        slot.isBoot && slot.isSwapped -> "T3⚡"
-                        slot.isBoot -> "T3"
+                        slot.isBoot && slot.isSwapped -> app.words.swappedBootsBadge
+                        slot.isBoot -> app.words.bootsBadge
                         slot.isSwapped -> "SWAP"
                         else -> "${idx + 1}"
                     }
                     val borderCol = when {
                         isBought -> colGreen
-                        slot.isSwapped -> colCyan
+                        slot.isSwapped -> colAccent
                         else -> colGold
                     }
                     val slotView = buildIconBox(
@@ -904,13 +904,13 @@ class WrfOverlayService : Service() {
                         }
                         if (isBought) {
                             alpha = 0.48f
-                            val checkOverlay = TextView(this@WrfOverlayService).apply {
+                            val checkOverlay = TextView(this@OverlayService).apply {
                                 text = "✓"
                                 setTextColor(colGreen)
                                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                                 typeface = Typeface.DEFAULT_BOLD
                                 gravity = Gravity.CENTER
-                                setBackgroundColor(Color.parseColor("#66060B14"))
+                                setBackgroundColor(app.colors.background.withAlpha(0x66))
                                 layoutParams = FrameLayout.LayoutParams(
                                     FrameLayout.LayoutParams.MATCH_PARENT,
                                     FrameLayout.LayoutParams.MATCH_PARENT
@@ -921,7 +921,7 @@ class WrfOverlayService : Service() {
                         setOnClickListener {
                             selectedTipSlotIdx = idx
                             val swapPrefix = if (slot.isSwapped) "SWAP • " else ""
-                            val baseLabel = if (slot.isBoot) "${swapPrefix}T3 Boot • ${slot.name}" else "${swapPrefix}#${idx + 1} • ${slot.name}"
+                            val baseLabel = if (slot.isBoot) "${swapPrefix}${app.words.boots} • ${slot.name}" else "${swapPrefix}#${idx + 1} • ${slot.name}"
                             val rushSuffix = if (slot.rushTip.isNotBlank() && !isBought) "  •  ⚡ ${slot.rushTip}" else ""
                             val boughtTag = if (isBought) "  [✓ Bought • tap to undo]" else "  [tap to mark ✓]"
                             itemTipView?.apply {
@@ -989,7 +989,7 @@ class WrfOverlayService : Service() {
         if (showRunesRow) {
             if (showItemsRow) {
                 val rowDivider = View(this).apply {
-                    setBackgroundColor(Color.parseColor("#33C8AA6E"))
+                    setBackgroundColor(colGold.withAlpha(0x33))
                     layoutParams = LinearLayout.LayoutParams(
                         dp(246),
                         dp(1)
@@ -1003,21 +1003,19 @@ class WrfOverlayService : Service() {
                 setPadding(0, dp(6), 0, 0)
             }
             val isFull = barDisplayMode == BarDisplayMode.FULL
-            val ksSz = if (isFull) 31 else 36
-            val rSz = if (isFull) 28 else 32
+            val spellSz = if (isFull) app.spellSizeWithItems else app.spellSizeAlone
             payload.runes.forEachIndexed { idx, rune ->
-                val isKeystone = idx == 0
-                val sz = if (isKeystone) ksSz else rSz
-                val borderCol = if (rune.isSwapped) colCyan else (if (isKeystone) colGold else Color.parseColor("#8894A3B8"))
+                val look = app.runeLook(idx, rune)
+                val sz = if (isFull) look.sizeWithItems else look.sizeAlone
                 val rBox = buildIconBox(
                     url = rune.url,
                     fallbackUrl = rune.fallbackUrl,
                     initials = rune.initials,
                     tier = "",
                     isWr = rune.isWr,
-                    borderColor = borderCol,
+                    borderColor = if (rune.isSwapped) colAccent else look.borderColor,
                     sizeDp = sz,
-                    cornerBadge = if (rune.isSwapped) "SW" else null
+                    cornerBadge = if (rune.isSwapped) "SW" else look.badge
                 ).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(sz), dp(sz)).apply {
                         if (idx > 0) leftMargin = dp(5)
@@ -1025,13 +1023,8 @@ class WrfOverlayService : Service() {
                     setOnClickListener {
                         selectedTipSlotIdx = null
                         val sw = if (rune.isSwapped) "SWAP • " else ""
-                        val roleTag = when (idx) {
-                            0 -> "Keystone"
-                            4 -> "Secondary"
-                            else -> "Rune"
-                        }
                         itemTipView?.apply {
-                            text = "$sw$roleTag • ${rune.name}"
+                            text = "$sw${look.title} • ${rune.name}"
                             visibility = View.VISIBLE
                         }
                     }
@@ -1040,7 +1033,7 @@ class WrfOverlayService : Service() {
             }
             if (payload.spells.isNotEmpty()) {
                 val sep = View(this).apply {
-                    setBackgroundColor(Color.parseColor("#55C8AA6E"))
+                    setBackgroundColor(colGold.withAlpha(0x55))
                     layoutParams = LinearLayout.LayoutParams(dp(1), dp(22)).apply {
                         leftMargin = dp(7)
                         rightMargin = dp(7)
@@ -1048,7 +1041,7 @@ class WrfOverlayService : Service() {
                 }
                 runesRow.addView(sep)
                 payload.spells.forEachIndexed { idx, sp ->
-                    val borderCol = if (sp.isSwapped) colCyan else colGold
+                    val borderCol = if (sp.isSwapped) colAccent else colGold
                     val sBox = buildIconBox(
                         url = sp.url,
                         fallbackUrl = sp.fallbackUrl,
@@ -1056,17 +1049,17 @@ class WrfOverlayService : Service() {
                         tier = "",
                         isWr = sp.isWr,
                         borderColor = borderCol,
-                        sizeDp = rSz,
+                        sizeDp = spellSz,
                         cornerBadge = if (sp.isSwapped) "SW" else null
                     ).apply {
-                        layoutParams = LinearLayout.LayoutParams(dp(rSz), dp(rSz)).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(spellSz), dp(spellSz)).apply {
                             if (idx > 0) leftMargin = dp(5)
                         }
                         setOnClickListener {
                             selectedTipSlotIdx = null
                             val sw = if (sp.isSwapped) "SWAP • " else ""
                             itemTipView?.apply {
-                                text = "${sw}Spell • ${sp.name}"
+                                text = "${sw}${app.words.spell} • ${sp.name}"
                                 visibility = View.VISIBLE
                             }
                         }
@@ -1085,7 +1078,7 @@ class WrfOverlayService : Service() {
                 }
                 runesRow.addView(skSep)
                 resolvedSkillSlots.forEachIndexed { idx, sk ->
-                    val skKey = sk.initials.take(1).uppercase()
+                    val skKey = sk.initials.take(app.skillKeyLength).uppercase()
                     runesRow.addView(
                         buildCircularSkillColumn(
                             rank = idx + 1,
@@ -1166,12 +1159,12 @@ class WrfOverlayService : Service() {
                 )
             }
             val maxStr = payload.skillOrder.ifBlank {
-                resolvedSkillSlots.joinToString(" > ") { it.initials.take(1).uppercase() }
+                resolvedSkillSlots.joinToString(" > ") { it.initials.take(app.skillKeyLength).uppercase() }
             }
             skHeaderRow.addView(
                 TextView(this).apply {
                     text = "Max: $maxStr"
-                    setTextColor(colCyan)
+                    setTextColor(colAccent)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
                     typeface = Typeface.DEFAULT_BOLD
                     maxLines = 1
@@ -1194,7 +1187,7 @@ class WrfOverlayService : Service() {
             val skCircleDp = if (isWideScreen) 36 else 28
             val skArrowDp = if (isWideScreen) 16 else 13
             resolvedSkillSlots.forEachIndexed { idx, sk ->
-                val skKey = sk.initials.take(1).uppercase()
+                val skKey = sk.initials.take(app.skillKeyLength).uppercase()
                 skIconsRow.addView(
                     buildCircularSkillColumn(
                         rank = idx + 1,
@@ -1290,7 +1283,7 @@ class WrfOverlayService : Service() {
         val orb = DraggableLinearLayout(this, respectLock = true, snapOnRelease = true).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedBox(colObsidian, colCyan, dp(22), dp(1.8f))
+            background = roundedBox(colObsidian, colAccent, dp(22), dp(1.8f))
             setPadding(dp(6), dp(5), dp(6), dp(5))
             visibility = if (currentMode == OverlayMode.ORB) View.VISIBLE else View.GONE
         }
@@ -1306,7 +1299,7 @@ class WrfOverlayService : Service() {
             initials = if (isEmptyState) "⚡" else payload.champInitials,
             tier = "",
             isWr = isEmptyState || payload.champUrl.isBlank(),
-            borderColor = if (isEmptyState) colCyan else colGold,
+            borderColor = if (isEmptyState) colAccent else colGold,
             sizeDp = 26,
             cornerBadge = null
         ).apply {
@@ -1321,7 +1314,7 @@ class WrfOverlayService : Service() {
         }
         orbLeft.addView(orbIconBox)
         orbLeft.addView(TextView(this).apply {
-            text = if (isEmptyState) "WRF HUD" else payload.champion
+            text = if (isEmptyState) app.hudName else payload.champion
             setTextColor(colChampagne)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -1340,10 +1333,10 @@ class WrfOverlayService : Service() {
 
         val orbDraftBtn = TextView(this).apply {
             text = "⚡ Draft"
-            setTextColor(Color.parseColor("#FF060B14"))
+            setTextColor(app.colors.background)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = Typeface.DEFAULT_BOLD
-            background = roundedBox(colCyan, colCyan, dp(14), 0)
+            background = roundedBox(colAccent, colAccent, dp(14), 0)
             setPadding(dp(9), dp(4), dp(9), dp(4))
             setOnClickListener { switchMode(OverlayMode.DRAFT) }
         }
@@ -1359,7 +1352,7 @@ class WrfOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { leftMargin = dp(5) }
             setOnClickListener {
                 try { rootView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } catch (_: Exception) {}
-                getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE).edit().remove("last_payload").apply()
+                getSharedPreferences(app.prefsName, Context.MODE_PRIVATE).edit().remove("last_payload").apply()
                 stopSelf()
             }
         }
@@ -1411,7 +1404,7 @@ class WrfOverlayService : Service() {
         if (draftBox != null) return true
         val container = rootView ?: return false
         return try {
-            val themedCtx = ContextThemeWrapper(this, R.style.Theme_WRFCompanion)
+            val themedCtx = ContextThemeWrapper(this, app.theme)
             val assetLoader = WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
                 .build()
@@ -1426,7 +1419,7 @@ class WrfOverlayService : Service() {
                 }
             }.apply {
                 orientation = LinearLayout.VERTICAL
-                background = roundedBox(Color.parseColor("#FA060B14"), colCyan, dp(16), dp(2f))
+                background = roundedBox(app.colors.background.withAlpha(0xFA), colAccent, dp(16), dp(2f))
                 clipToOutline = true
                 visibility = View.GONE
             }
@@ -1435,13 +1428,13 @@ class WrfOverlayService : Service() {
             val topBar = DraggableLinearLayout(this, respectLock = false, snapOnRelease = false).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(Color.parseColor("#FF0E1726"))
+                setBackgroundColor(app.colors.card)
                 setPadding(dp(10), dp(7), dp(8), dp(7))
             }
 
             val dragTitle = TextView(this).apply {
                 text = "⋮⋮ ⚡ DRAFT COACH"
-                setTextColor(colCyan)
+                setTextColor(colAccent)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
@@ -1451,7 +1444,7 @@ class WrfOverlayService : Service() {
             topBar.addView(dragTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
             // Centered Quick Actions (Always Sticky While Scrolling): [▴ In-Game / ▾ Show All] + [📌 Pin]
-            val inGameBtn = makeMiniBtn("▴ In-Game", colCyan, colCardLight, Color.parseColor("#880AC8B9")) {
+            val inGameBtn = makeMiniBtn("▴ In-Game", colAccent, colCardLight, colAccent.withAlpha(0x88)) {
                 try {
                     rootView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 } catch (_: Exception) {
@@ -1468,7 +1461,7 @@ class WrfOverlayService : Service() {
             updateDraftInGameBtnUi(isDraftInGameFocus)
             topBar.addView(inGameBtn)
 
-            val pinBtn = makeMiniBtn("📌 Pin", Color.parseColor("#FF060B14"), colGold, colGold) {
+            val pinBtn = makeMiniBtn("📌 Pin", app.colors.background, colGold, colGold) {
                 try {
                     rootView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 } catch (_: Exception) {
@@ -1501,7 +1494,7 @@ class WrfOverlayService : Service() {
             updateDraftPeekBtnUi(isDraftPeekMode)
             topBar.addView(peekBtn)
 
-            val sizeBtn = makeMiniBtn(draftSizePreset.label, colGold, colCardLight, Color.parseColor("#66C8AA6E")) {
+            val sizeBtn = makeMiniBtn(draftSizePreset.label, colGold, colCardLight, colGold.withAlpha(0x66)) {
                 cycleDraftSizePreset()
             }.apply {
                 setOnLongClickListener {
@@ -1511,10 +1504,10 @@ class WrfOverlayService : Service() {
             }
             draftSizeBtnView = sizeBtn
             topBar.addView(sizeBtn)
-            topBar.addView(makeMiniBtn("⌨✕", colCyan, colCardLight, Color.parseColor("#660AC8B9")) {
+            topBar.addView(makeMiniBtn("⌨✕", colAccent, colCardLight, colAccent.withAlpha(0x66)) {
                 hideSoftKeyboard(forceDetach = true)
             })
-            topBar.addView(makeMiniBtn("↻", colGold, colCardLight, Color.parseColor("#66C8AA6E")) {
+            topBar.addView(makeMiniBtn("↻", colGold, colCardLight, colGold.withAlpha(0x66)) {
                 try {
                     rootView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 } catch (_: Exception) {
@@ -1522,21 +1515,21 @@ class WrfOverlayService : Service() {
                 hideSoftKeyboard()
                 clearHudAndDraft(alsoResetWebView = true)
             })
-            topBar.addView(makeMiniBtn("📖 Base", colGold, Color.parseColor("#26C8AA6E"), Color.parseColor("#AAC8AA6E")) {
+            topBar.addView(makeMiniBtn("📖 Base", colGold, colGold.withAlpha(0x26), colGold.withAlpha(0xAA)) {
                 openBaseBuildPicker()
             })
-            topBar.addView(makeMiniBtn("─", colChampagne, colCardLight, Color.parseColor("#660AC8B9")) {
+            topBar.addView(makeMiniBtn("─", colChampagne, colCardLight, colAccent.withAlpha(0x66)) {
                 switchMode(OverlayMode.ORB)
             })
             val maxBtn = FrameLayout(this).apply {
-                background = roundedBox(colCardLight, Color.parseColor("#880AC8B9"), dp(7), dp(1f))
+                background = roundedBox(colCardLight, colAccent.withAlpha(0x88), dp(7), dp(1f))
                 contentDescription = "Open Full App"
                 layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { leftMargin = dp(4) }
-                val squareIcon = View(this@WrfOverlayService).apply {
+                val squareIcon = View(this@OverlayService).apply {
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         setColor(Color.TRANSPARENT)
-                        setStroke(dp(1.6f), colCyan)
+                        setStroke(dp(1.6f), colAccent)
                         cornerRadius = dp(2f).toFloat()
                     }
                 }
@@ -1552,7 +1545,7 @@ class WrfOverlayService : Service() {
                     hideSoftKeyboard(forceDetach = true)
                     switchMode(OverlayMode.ORB)
                     try {
-                        val openAppIntent = Intent(this@WrfOverlayService, MainActivity::class.java).apply {
+                        val openAppIntent = Intent(this@OverlayService, app.mainActivity).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                                 Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
@@ -1565,14 +1558,14 @@ class WrfOverlayService : Service() {
             topBar.addView(maxBtn)
             topBar.addView(makeMiniBtn("✕", colRed, Color.parseColor("#33FF4B5C"), Color.parseColor("#88FF4B5C")) {
                 hideSoftKeyboard(forceDetach = true)
-                getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE).edit().remove("last_payload").apply()
+                getSharedPreferences(app.prefsName, Context.MODE_PRIVATE).edit().remove("last_payload").apply()
                 stopSelf()
             })
 
             panel.addView(topBar)
 
             val wv = WebView(themedCtx).apply {
-                setBackgroundColor(Color.parseColor("#060B14"))
+                setBackgroundColor(app.colors.background)
                 isFocusable = true
                 isFocusableInTouchMode = true
                 settings.apply {
@@ -1582,6 +1575,8 @@ class WrfOverlayService : Service() {
                     loadsImagesAutomatically = true
                     cacheMode = WebSettings.LOAD_DEFAULT
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    allowFileAccess = false
+                    allowContentAccess = false
                     useWideViewPort = true
                     loadWithOverviewMode = true
                     setSupportZoom(false)
@@ -1595,15 +1590,7 @@ class WrfOverlayService : Service() {
                         request: WebResourceRequest
                     ): WebResourceResponse? {
                         val path = request.url?.path.orEmpty()
-                        if (path.endsWith("/wrf_companion.html")) {
-                            OtaDbHelper.openPreferredLiveHtml(this@WrfOverlayService)?.let { return it }
-                        }
-                        if (path.endsWith("/master_wr_7.3g.json")) {
-                            OtaDbHelper.openPreferredLiveDatabase(this@WrfOverlayService)?.let { return it }
-                        }
-                        if (path.endsWith("/wrf_live_overlay.json")) {
-                            return OtaDbHelper.openLiveOverlayJson(this@WrfOverlayService)
-                        }
+                        app.openLiveFile(this@OverlayService, path)?.let { return it }
                         return assetLoader.shouldInterceptRequest(request.url)
                     }
 
@@ -1617,7 +1604,7 @@ class WrfOverlayService : Service() {
                         return true
                     }
                 }
-                loadUrl("https://appassets.androidplatform.net/assets/wrf_companion.html?mode=overlay")
+                loadUrl("https://appassets.androidplatform.net/assets/${app.page}?mode=overlay")
             }
 
             panel.addView(
@@ -1641,7 +1628,7 @@ class WrfOverlayService : Service() {
             true
         } catch (_: Exception) {
             // Safe fallback if OEM restricts Service WebView: open MainActivity Analyzer directly
-            val i = Intent(this, MainActivity::class.java).apply {
+            val i = Intent(this, app.mainActivity).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             startActivity(i)
@@ -1697,6 +1684,7 @@ class WrfOverlayService : Service() {
 
         if (next == OverlayMode.DRAFT) {
             applyDraftWindowBounds()
+            // Only once a build is pinned: before that the player still has to pick heroes.
             val shouldAutoInGame = autoInGame && currentPayload != null && !currentPayload!!.isEmpty
             if (isDraftWebReady) {
                 draftWebView?.evaluateJavascript(
@@ -1735,11 +1723,11 @@ class WrfOverlayService : Service() {
             if (active) {
                 text = "▾ Show All"
                 setTextColor(colGold)
-                background = roundedBox(Color.parseColor("#33C8AA6E"), colGold, dp(7), dp(1.2f))
+                background = roundedBox(colGold.withAlpha(0x33), colGold, dp(7), dp(1.2f))
             } else {
                 text = "▴ In-Game"
-                setTextColor(colCyan)
-                background = roundedBox(colCardLight, Color.parseColor("#880AC8B9"), dp(7), dp(1f))
+                setTextColor(colAccent)
+                background = roundedBox(colCardLight, colAccent.withAlpha(0x88), dp(7), dp(1f))
             }
         }
     }
@@ -1747,8 +1735,8 @@ class WrfOverlayService : Service() {
     private fun updateDraftPeekBtnUi(active: Boolean) {
         draftPeekBtnView?.apply {
             if (active) {
-                setTextColor(colCyan)
-                background = roundedBox(Color.parseColor("#330AC8B9"), colCyan, dp(7), dp(1.2f))
+                setTextColor(colAccent)
+                background = roundedBox(colAccent.withAlpha(0x33), colAccent, dp(7), dp(1.2f))
             } else {
                 setTextColor(colMuted)
                 background = roundedBox(colCardLight, Color.parseColor("#5594A3B8"), dp(7), dp(1f))
@@ -1759,7 +1747,7 @@ class WrfOverlayService : Service() {
     private fun cycleDraftSizePreset() {
         draftSizePreset = draftSizePreset.next()
         draftSizeBtnView?.text = draftSizePreset.label
-        getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
             .edit()
             .putString("draft_size_preset", draftSizePreset.key)
             .apply()
@@ -1777,7 +1765,7 @@ class WrfOverlayService : Service() {
         val keyX = if (isLand) PREF_DRAFT_LAND_X else PREF_DRAFT_PORT_X
         val keyY = if (isLand) PREF_DRAFT_LAND_Y else PREF_DRAFT_PORT_Y
         draftSizePreset = DraftSizePreset.MID
-        getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
             .edit()
             .remove(keyX)
             .remove(keyY)
@@ -1794,13 +1782,13 @@ class WrfOverlayService : Service() {
         }
         draftSizeBtnView?.let { btn ->
             btn.text = "↺ Reset"
-            btn.setTextColor(colCyan)
-            btn.background = roundedBox(Color.parseColor("#260AC8B9"), colCyan, dp(7), dp(1.2f))
+            btn.setTextColor(colAccent)
+            btn.background = roundedBox(colAccent.withAlpha(0x26), colAccent, dp(7), dp(1.2f))
             btn.postDelayed({
                 if (draftSizeBtnView === btn) {
                     btn.text = draftSizePreset.label
                     btn.setTextColor(colGold)
-                    btn.background = roundedBox(colCardLight, Color.parseColor("#66C8AA6E"), dp(7), dp(1f))
+                    btn.background = roundedBox(colCardLight, colGold.withAlpha(0x66), dp(7), dp(1f))
                 }
             }, 900L)
         }
@@ -1829,7 +1817,7 @@ class WrfOverlayService : Service() {
         targetW: Int,
         targetH: Int
     ): Pair<Int, Int> {
-        val prefs = getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
         val keyX = if (isLandscape) PREF_DRAFT_LAND_X else PREF_DRAFT_PORT_X
         val keyY = if (isLandscape) PREF_DRAFT_LAND_Y else PREF_DRAFT_PORT_Y
         val def = getDefaultDraftPos(isLandscape, screenW, screenH, targetW, targetH)
@@ -1844,7 +1832,7 @@ class WrfOverlayService : Service() {
         val isLand = resolveIsLandscape()
         val keyX = if (isLand) PREF_DRAFT_LAND_X else PREF_DRAFT_PORT_X
         val keyY = if (isLand) PREF_DRAFT_LAND_Y else PREF_DRAFT_PORT_Y
-        getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
             .edit()
             .putInt(keyX, x)
             .putInt(keyY, y)
@@ -2002,14 +1990,14 @@ class WrfOverlayService : Service() {
         fun pinToOverlay(payloadJson: String) {
             scope.launch {
                 hideSoftKeyboard()
-                val parsed = HudPayload.fromJson(payloadJson) ?: return@launch
+                val parsed = HudPayload.fromJson(payloadJson, app.shortName) ?: return@launch
                 currentPayload = parsed
                 barDisplayMode = if (parsed.preferFullLoadout && (parsed.runes.isNotEmpty() || parsed.spells.isNotEmpty())) {
                     BarDisplayMode.FULL
                 } else {
                     BarDisplayMode.ITEMS
                 }
-                getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+                getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
                     .edit()
                     .putString("last_payload", payloadJson)
                     .apply()
@@ -2022,9 +2010,9 @@ class WrfOverlayService : Service() {
         @JavascriptInterface
         fun updateOverlayPayload(payloadJson: String) {
             scope.launch {
-                val parsed = HudPayload.fromJson(payloadJson) ?: return@launch
+                val parsed = HudPayload.fromJson(payloadJson, app.shortName) ?: return@launch
                 currentPayload = parsed
-                getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+                getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
                     .edit()
                     .putString("last_payload", payloadJson)
                     .apply()
@@ -2121,7 +2109,7 @@ class WrfOverlayService : Service() {
             }
             box.addView(iv)
             scope.launch {
-                val bmp = IconCache.load(this@WrfOverlayService, url, fallbackUrl)
+                val bmp = IconCache.load(this@OverlayService, app.userAgent, url, fallbackUrl)
                 if (bmp != null) {
                     iv.setImageBitmap(bmp)
                     monoTv.visibility = View.GONE
@@ -2133,10 +2121,10 @@ class WrfOverlayService : Service() {
         if (!badgeText.isNullOrBlank()) {
             val badge = TextView(this).apply {
                 text = badgeText
-                setTextColor(colCyan)
+                setTextColor(colAccent)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f)
                 typeface = Typeface.DEFAULT_BOLD
-                background = roundedBox(Color.parseColor("#E6060B14"), Color.TRANSPARENT, dp(3), 0)
+                background = roundedBox(app.colors.background.withAlpha(0xE6), Color.TRANSPARENT, dp(3), 0)
                 setPadding(dp(3), 0, dp(3), 0)
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -2192,9 +2180,9 @@ class WrfOverlayService : Service() {
 
         val sizePx = dp(circleDp)
         val ringCol = when (rank) {
-            1 -> Color.parseColor("#FF0AC8B9")
+            1 -> colAccent
             2 -> Color.parseColor("#FF9B7CF8")
-            else -> Color.parseColor("#FFC8AA6E")
+            else -> colGold
         }
         val outerRing = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
@@ -2241,7 +2229,7 @@ class WrfOverlayService : Service() {
             setTextColor(colGold)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f)
             typeface = Typeface.DEFAULT_BOLD
-            background = roundedBox(Color.parseColor("#F0060B14"), Color.parseColor("#66C8AA6E"), dp(4), dp(0.7f))
+            background = roundedBox(app.colors.background.withAlpha(0xF0), colGold.withAlpha(0x66), dp(4), dp(0.7f))
             setPadding(dp(3), 0, dp(3), 0)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -2277,7 +2265,7 @@ class WrfOverlayService : Service() {
             scope.launch {
                 var targetUrl = initialUrl
                 if ((targetUrl.isBlank() || resolvedName.startsWith("Ability ")) && ddragonId.isNotBlank()) {
-                    val metaMap = IconCache.loadSkillMeta(ddragonId, ddVer, ddLegacyVer)
+                    val metaMap = IconCache.loadSkillMeta(app.userAgent, ddragonId, ddVer, ddLegacyVer)
                     val meta = metaMap?.get(skillKey)
                     if (meta != null) {
                         if (meta.name.isNotBlank()) {
@@ -2288,7 +2276,7 @@ class WrfOverlayService : Service() {
                     }
                 }
                 if (targetUrl.isNotBlank()) {
-                    val bmp = IconCache.load(this@WrfOverlayService, targetUrl, fallbackUrl)
+                    val bmp = IconCache.load(this@OverlayService, app.userAgent, targetUrl, fallbackUrl)
                     if (bmp != null) {
                         iv.setImageBitmap(bmp)
                         monoTv.visibility = View.GONE
@@ -2351,7 +2339,7 @@ class WrfOverlayService : Service() {
         private val slopPx by lazy { dp(8) }
 
         private fun moveOverlayTo(rawX: Float, rawY: Float) {
-            val lp = this@WrfOverlayService.layoutParams ?: return
+            val lp = this@OverlayService.layoutParams ?: return
             val v = rootView ?: return
             val dm = resources.displayMetrics
             val dx = (rawX - startRawX).toInt()
@@ -2371,7 +2359,7 @@ class WrfOverlayService : Service() {
         }
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-            val lp = this@WrfOverlayService.layoutParams ?: return false
+            val lp = this@OverlayService.layoutParams ?: return false
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     snapAnimator?.cancel()
@@ -2401,7 +2389,7 @@ class WrfOverlayService : Service() {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(ev: MotionEvent): Boolean {
-            val lp = this@WrfOverlayService.layoutParams ?: return false
+            val lp = this@OverlayService.layoutParams ?: return false
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     snapAnimator?.cancel()
@@ -2536,7 +2524,7 @@ class WrfOverlayService : Service() {
         orientationOverride: Int = Configuration.ORIENTATION_UNDEFINED
     ): Pair<Int, Int> {
         val isLand = resolveIsLandscape(orientationOverride)
-        val prefs = getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
         val keyX = if (isLand) PREF_LAND_X else PREF_PORT_X
         val keyY = if (isLand) PREF_LAND_Y else PREF_PORT_Y
         val def = getDefaultCompactPos(isLand)
@@ -2547,7 +2535,7 @@ class WrfOverlayService : Service() {
         val isLand = resolveIsLandscape()
         val keyX = if (isLand) PREF_LAND_X else PREF_PORT_X
         val keyY = if (isLand) PREF_LAND_Y else PREF_PORT_Y
-        getSharedPreferences("wrf_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences(app.prefsName, Context.MODE_PRIVATE)
             .edit()
             .putInt(keyX, x)
             .putInt(keyY, y)

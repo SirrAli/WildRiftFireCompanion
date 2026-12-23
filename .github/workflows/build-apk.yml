@@ -28,6 +28,17 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Test the floating window
+        run: gradle :app:testDebugUnitTest --stacktrace
+
+      - name: Upload pictures of the floating window
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-pictures
+          path: app/build/overlay-pictures
+          retention-days: 30
+
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
