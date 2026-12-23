@@ -42,6 +42,7 @@ jobs:
         run: |
           git show "HEAD:$DB" > "$RUNNER_TEMP/before.json"
           python scripts/check_sync.py "$RUNNER_TEMP/before.json" "$DB"
+          node --test tests/live_database.test.mjs
 
       # Yesterday's results against what the app knew before it saw them. Only a report.
       - name: Score the picks and builds on the new day

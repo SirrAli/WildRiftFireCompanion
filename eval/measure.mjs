@@ -1,6 +1,6 @@
 // Scores the engine on results it has not seen.
 //
-//   node eval/measure.mjs DATABASE.json RESULTS.json
+//   node eval/measure.mjs DATABASE.json RESULTS.json      (either may be gzipped, see eval/data/)
 //
 // DATABASE is what the app knew. RESULTS holds what was measured on later days, in the shape of the
 // database's own numbers (see scripts/cn_measured.py): { champion: { lane: { vs, runes, cores } } }.
@@ -13,12 +13,11 @@
 // the champion's average, for the guide's build and for the engine's.
 //
 // The server leaves rare choices out, so not everything can be scored. "Measured" says how much was.
-import { readFileSync } from 'node:fs';
-import { loadEngine } from '../scripts/load_engine.mjs';
+import { loadEngine, readDatabase } from '../scripts/load_engine.mjs';
 
 const [databaseFile, resultsFile] = process.argv.slice(2);
-const engine = loadEngine(JSON.parse(readFileSync(databaseFile, 'utf8')));
-const results = JSON.parse(readFileSync(resultsFile, 'utf8'));
+const engine = loadEngine(readDatabase(databaseFile));
+const results = readDatabase(resultsFile);
 const champs = engine.CHAMPS();
 const LANES = engine.ENEMY_SLOT_LANES;
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
@@ -100,4 +99,4 @@ function printBuilds() {
 
 printPicks('Counter picks, win % of the pick, all opponents:', matchups);
 printPicks('Only opponents where every pick was measured:', matchups.filter(r => Object.values(r.wins).every(w => w !== null)));
-if (engine.getRecommendedBuild) printBuilds();
+printBuilds();

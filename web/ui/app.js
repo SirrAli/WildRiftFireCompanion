@@ -24,8 +24,8 @@ async function initApp() {
   } catch (_) {}
 
   document.getElementById('db-loading').classList.add('hidden');
-  document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.8.0</span>`;
-  document.title = `Wild Rift Fire Companion v4.8.0 • Patch ${DB.patch}`;
+  document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v{{ENGINE_VERSION}}</span>`;
+  document.title = `Wild Rift Fire Companion v{{ENGINE_VERSION}} • Patch ${DB.patch}`;
   document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
   const splashSub = document.getElementById('splash-sub');
   if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;

@@ -1,8 +1,11 @@
+// Points a counter rune may cost on average, since it is picked for the games it suits.
+const COUNTER_RUNE_MAX_LOSS = 0.5;
+
 /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
 function addSwapTools(ctx) {
   const {
     isJungleRole, spellsObj, items, group, effArchetype, primaryRunesObj, secondaryRuneObj, isSupportRole,
-    b, primaryTree, runeSwaps, notes
+    b, primaryTree, runeSwaps, notes, champObj, activeLane, keystone
   } = ctx;
 
   const hasSmite = isJungleRole || spellsObj.some(s => s.name === 'Smite');
@@ -60,6 +63,11 @@ function addSwapTools(ctx) {
       }
       effectiveIndices = [exclConflictIdx];
       if (isPenConflict) allowLockedPenSwap = true;
+    }
+    // Cores that counters broke up won about 3 points less than the ones they replaced (see
+    // eval/README.md), so counters take slots 4 and 5, then 3, and leave the first two items alone.
+    if (exclConflictIdx === -1 && champObj.measured?.[activeLane]?.cores?.length) {
+      effectiveIndices = [...effectiveIndices.filter(i => i > 2), ...effectiveIndices.filter(i => i === 2)];
     }
     let blockedByCritFloor = false;
     const tryPick = (respectProtect, preferNonCritSlot) => {
@@ -126,6 +134,7 @@ function addSwapTools(ctx) {
   // - If targetRune is already present in primary or secondary -> keeps & locks it (zero duplicates!)
   // - If targetRune belongs to primaryTree -> swaps exact slot (0, 1, or 2) in Primary Tree if unlocked
   // - Otherwise -> swaps Secondary Rune if unlocked
+  // - A page that measurably wins less than the current one is never made
   const applyCounterRune = (targetRune, reason) => {
     const pIdx = primaryRunesObj.findIndex(r => r.name === targetRune);
     if (pIdx !== -1) {
@@ -138,6 +147,10 @@ function addSwapTools(ctx) {
     }
     const meta = RUNE_ICON_MAP[targetRune];
     if (!meta) return { status: 'skip', oldRune: null, newRune: targetRune };
+    const page = [keystone, ...primaryRunesObj.map(r => r.name), secondaryRuneObj.name];
+    const slotIdx = meta.tree === primaryTree && meta.slot >= 0 && meta.slot < primaryRunesObj.length ? meta.slot + 1 : 4;
+    const loss = measuredLoss(champObj.measured?.[activeLane]?.runes, page, page.map((name, i) => (i === slotIdx ? targetRune : name)));
+    if (loss > COUNTER_RUNE_MAX_LOSS) return { status: 'skip', oldRune: null, newRune: targetRune };
     if (meta.tree === primaryTree && meta.slot >= 0 && meta.slot < primaryRunesObj.length) {
       const slotObj = primaryRunesObj[meta.slot];
       if (slotObj.locked) return { status: 'locked', oldRune: null, newRune: targetRune };

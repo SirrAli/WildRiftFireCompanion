@@ -1,0 +1,99 @@
+import copy
+import json
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_sync
+import cn_measured
+
+CHAMPIONS = {"1": "Teemo", "2": "Darius"}
+
+
+def answer(day, lanes, rank="1"):
+    return {"data": [{"rank_level": rank, "dtstatdate": day, "counter_point": lanes}]}
+
+
+def row(hero, win, share):
+    return {"hero_id": hero, "win_rate": str(win), "appear_rate": str(share)}
+
+
+class Parse(unittest.TestCase):
+    def test_lane_numbers_are_not_those_of_the_win_rate_list(self):
+        _, lanes = cn_measured.parse("vs", answer("20261222", {"4": [row("2", 0.5, 0.1)], "5": [row("2", 0.5, 0.1)]}), CHAMPIONS)
+        self.assertEqual(set(lanes), {"Jungle", "Support"})
+
+    def test_only_diamond_and_known_champions(self):
+        self.assertEqual(cn_measured.parse("vs", answer("20261222", {"2": [row("2", 0.5, 0.1)]}, rank="3"), CHAMPIONS), ("", {}))
+        day, lanes = cn_measured.parse("vs", answer("20261222", {"2": [row("2", 0.55, 0.1), row("99", 0.5, 0.1)]}), CHAMPIONS)
+        self.assertEqual(day, "20261222")
+        self.assertEqual([[n, round(w, 6), round(s, 6)] for n, w, s in lanes["Baron"]], [["Darius", 55, 10]])
+
+    def test_a_page_with_an_unknown_rune_is_left_out(self):
+        self.assertIsNone(cn_measured._key("runes", "572112001,572211001,572212001,572223001,999999001", CHAMPIONS))
+        self.assertEqual(cn_measured._key("runes", "572112001,572211001,572212001,572223001,572312001", CHAMPIONS),
+                         ["Conqueror", "Brutal", "Cut Down", "Legend: Bloodline", "Bone Plating"])
+
+
+class Merge(unittest.TestCase):
+    def test_a_day_counts_once(self):
+        c = {}
+        self.assertTrue(cn_measured.merge(c, "vs", "20261221", {"Baron": [["Darius", 50, 10]]}))
+        before = copy.deepcopy(c)
+        self.assertFalse(cn_measured.merge(c, "vs", "20261221", {"Baron": [["Darius", 90, 10]]}))
+        self.assertFalse(cn_measured.merge(c, "vs", "20261220", {"Baron": [["Darius", 90, 10]]}))
+        self.assertEqual(c, before)
+
+    def test_a_week_halves_the_weight(self):
+        c = {}
+        cn_measured.merge(c, "vs", "20261215", {"Baron": [["Darius", 50, 10]]})
+        cn_measured.merge(c, "vs", "20261222", {"Baron": [["Darius", 56, 10]]})
+        self.assertEqual(c["measured"]["Baron"]["vs"], {"Darius": [54, 15]})
+
+    def test_old_numbers_are_forgotten(self):
+        c = {}
+        cn_measured.merge(c, "vs", "20261101", {"Baron": [["Darius", 50, 10]]})
+        cn_measured.drop_old(c, "20261120")
+        self.assertIn("measured", c)
+        cn_measured.drop_old(c, "20261222")
+        self.assertNotIn("measured", c)
+
+
+class CheckSync(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.db = json.loads((ROOT / "app/src/main/assets/master_wr_7.3g.json").read_text(encoding="utf-8"))
+
+    def errors_after(self, change):
+        new = copy.deepcopy(self.db)
+        change(new["champions"])
+        return check_sync.check(self.db, new)
+
+    def test_unchanged_data_passes(self):
+        self.assertEqual(self.errors_after(lambda c: None), [])
+
+    def test_every_id_leads_to_a_name_the_app_knows(self):
+        items = {i["name"] for i in self.db["items"]}
+        keystones, minors = check_sync.rune_names(self.db)
+        self.assertEqual(set(cn_measured.ITEMS.values()) - items, set())
+        self.assertEqual(set(cn_measured.RUNES.values()) - keystones - minors, set())
+
+    def test_bad_measured_results_are_blocked(self):
+        def unknown(champions):
+            champions[0]["measured"] = {"days": {}, "Mid": {"vs": {"Nobody": [50, 1]}}}
+
+        def impossible(champions):
+            champions[0]["measured"] = {"days": {}, "Mid": {"vs": {champions[1]["name"]: [150, 1]}}}
+
+        def gone(champions):
+            for c in champions:
+                c.pop("measured", None)
+
+        for change in (unknown, impossible, gone):
+            self.assertEqual(len(self.errors_after(change)), 1, change.__name__)
+
+
+if __name__ == "__main__":
+    unittest.main()

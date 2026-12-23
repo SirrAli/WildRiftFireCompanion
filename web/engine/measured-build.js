@@ -53,14 +53,29 @@ function mergeCoreOrders(rows) {
   return [...merged.values()].map(c => [c.names, c.wins / c.weight, c.weight]);
 }
 
-/** The guide's five items led by the measured three; a new item takes the place of the guide's early one. */
+/**
+ * How many points less `to` won than `from`; null when `to` is too rare to be measured. A `from`
+ * that is not measured counts as the lane's average.
+ */
+function measuredLoss(rows, from, to) {
+  if (!rows?.length) return null;
+  const { average, choices } = trustedChoices(rows);
+  const find = (names) => choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
+  const after = find(to);
+  return after ? (find(from)?.trusted ?? average) - after.trusted : null;
+}
+
+/**
+ * The guide's five items led by the measured three. A new item takes the place of one of the guide's
+ * first three: the one it cannot be bought with, or else the last.
+ */
 function buildAroundCore(guideCore, names) {
   const rest = guideCore.filter(n => !names.includes(n));
-  const added = names.filter(n => !guideCore.includes(n)).length;
-  if (added) {
+  names.filter(n => !guideCore.includes(n)).forEach(added => {
     const early = rest.filter(n => guideCore.indexOf(n) < 3);
-    rest.splice(rest.indexOf(early[early.length - 1]), added);
-  }
+    const replaced = early.find(n => findWrfExclusiveConflict(added, [n])) || early[early.length - 1];
+    rest.splice(rest.indexOf(replaced), 1);
+  });
   return [...names, ...rest];
 }
 

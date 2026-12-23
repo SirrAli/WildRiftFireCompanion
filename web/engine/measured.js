@@ -48,17 +48,20 @@ function getLaneMatchup(champObj, opponent, lane) {
 const COUNTER_MAX_WIN = 49.5;
 const COUNTER_MIN_EDGE = 0.5;
 const COUNTER_LIST_SIZE = 6;
+// A strong champion may lose to nobody; its hardest matchups are still worth knowing.
+const COUNTER_LIST_MIN = 3;
 const COUNTER_MIN_OPPONENTS = 8;
 
-/** Opponents this champion measurably loses to in the lane, worst first; null without enough data. */
+/** The champion's worst measured matchups in the lane, worst first; null without enough data. */
 function getMeasuredCounters(champObj, lane) {
   const vs = champObj?.measured?.[lane]?.vs;
   if (!vs || Object.keys(vs).length < COUNTER_MIN_OPPONENTS) return null;
   return Object.keys(vs)
     .filter(name => CHAMPS_BY_NAME[name])
     .map(name => ({ name, ...getLaneMatchup(champObj, CHAMPS_BY_NAME[name], lane) }))
-    .filter(m => m.win <= COUNTER_MAX_WIN && m.edge <= -COUNTER_MIN_EDGE)
+    .filter(m => m.edge <= -COUNTER_MIN_EDGE)
     .sort((a, b) => a.win - b.win)
+    .filter((m, i) => i < COUNTER_LIST_MIN || m.win <= COUNTER_MAX_WIN)
     .slice(0, COUNTER_LIST_SIZE)
     .map(m => m.name);
 }

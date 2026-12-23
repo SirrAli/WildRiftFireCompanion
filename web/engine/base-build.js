@@ -35,13 +35,16 @@ function mergeLiveGuideExtras(champObj, extras, sourceLabel) {
   }
 }
 
-// Who counters this champion in the given lane: measured results where there are enough, then the
-// site's list for the lane, then its list for any lane.
+// Who counters this champion in the given lane: the site's list for the lane, or else for any lane.
+// Where matchups are measured, the measured counters come first and the site only adds champions
+// whose matchup is not known.
 function getCounteredBy(champObj, lane = '') {
-  const measured = lane ? getMeasuredCounters(champObj, lane) : null;
-  if (measured) return measured;
   const own = lane && champObj?.counteredByLane?.[lane];
-  return (Array.isArray(own) && own.length) ? own : (champObj?.counteredBy || []);
+  const listed = (Array.isArray(own) && own.length) ? own : (champObj?.counteredBy || []);
+  const measured = lane ? getMeasuredCounters(champObj, lane) : null;
+  if (!measured) return listed;
+  const known = champObj.measured[lane].vs;
+  return [...measured, ...listed.filter(n => !known[n])].slice(0, COUNTER_LIST_SIZE);
 }
 
 function getBaseDefaultBuild(champObj, roleKey, targetLane = '') {

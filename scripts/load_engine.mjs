@@ -1,6 +1,7 @@
 // Runs web/engine/ on its own, without a browser, for the tests and the accuracy measurement.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { includedFiles } from './build_page.mjs';
 
@@ -30,4 +31,8 @@ export function loadEngine(database) {
   return engine;
 }
 
-export const readDatabase = (file = DATABASE) => JSON.parse(readFileSync(file, 'utf8'));
+/** The app's database, or any other JSON file, gzipped or not. */
+export function readDatabase(file = DATABASE) {
+  const bytes = readFileSync(file);
+  return JSON.parse(file.endsWith('.gz') ? gunzipSync(bytes) : bytes);
+}
