@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,7 @@ UA = {
         "Chrome/131.0.0.0 Safari/537.36"
     )
 }
+TIER_BY_CLASS = {"splus": "S+", "s": "S", "a": "A", "b": "B", "c": "C", "d": "D"}
 TIER_RANK = {"S+": 0, "S": 1, "A": 2, "B": 3, "C": 4, "D": 5}
 POS_MAP = {"1": "Mid", "2": "Baron", "3": "Dragon", "4": "Support", "5": "Jungle"}
 
@@ -172,25 +174,18 @@ def parse_wrf_tier_list(html: str, db: dict, session: requests.Session | None = 
     slug_by_champ = {norm(c.get("slug", "")): c for c in db.get("champions", [])}
     updated = 0
 
-    for block in soup.select("[class*='tier'], section, .wf-tier-list__tier"):
-        hdr = block.find(["h2", "h3", "h4", "span", "div"], string=re.compile(r"^\s*(S\+|S|A|B|C|D)\s*(?:Tier)?\s*$", re.I))
-        if not hdr:
+    for block in soup.select(".wf-tier-list__tiers .tier"):
+        tier_val = next((TIER_BY_CLASS[k] for k in block.get("class", []) if k in TIER_BY_CLASS), None)
+        if not tier_val:
             continue
-        tm = re.search(r"(S\+|S|A|B|C|D)", hdr.get_text(strip=True), re.I)
-        if not tm:
-            continue
-        tier_val = tm.group(1).upper()
-        links = block.select("a[href*='/guide/']")
-        if not links:
-            continue
-        for a in links:
+        for a in block.select("a[href*='/guide/']"):
             href = a.get("href", "")
             sm = re.search(r"/guide/([^/?#]+)", href)
             nm = a.get_text(" ", strip=True)
             raw_slug = sm.group(1).strip().lower() if sm else ""
             lane_attr = (a.get("data-role") or a.get("data-lane") or "").strip().title()
-            if lane_attr in ("Duo", "Adc", "Bot"):
-                lane_attr = "Dragon"
+            # The site calls the Baron lane "Solo" and the Dragon lane "Duo".
+            lane_attr = {"Solo": "Baron", "Duo": "Dragon", "Adc": "Dragon", "Bot": "Dragon"}.get(lane_attr, lane_attr)
             c = (raw_slug and slug_by_champ.get(norm(raw_slug))) or champ_by_norm.get(norm(nm))
             if not c and raw_slug and len(raw_slug) >= 2:
                 img_el = a.find("img")
@@ -456,64 +451,85 @@ def parse_wrf_rune_tiers(html: str, db: dict, session: requests.Session | None =
     return 0
 
 
+def _patch_change_type(text: str) -> str:
+    """The page does not label changes, so read it from the note; mixed or unclear means ADJUST."""
+    low = text.lower()
+    nerf = re.search(r"\bnerf|toning|scaling (?:it|him|her|them) back|too much|too good|reducing", low)
+    buff = re.search(r"\bbuff|boost|improving|struggl|underperform|increasing|more \w*\s?power|some love|falling behind", low)
+    if bool(nerf) == bool(buff):
+        return "ADJUST"
+    return "NERF" if nerf else "BUFF"
+
+
 def parse_wrf_patch_notes(html: str, db: dict) -> bool:
-    if not html or len(html) < 800:
+    if not html:
         return False
-    soup = BeautifulSoup(html.split("LEAGUE OF LEGENDS: WILD RIFT CHAMPIONS")[0], "html.parser")
-    text = soup.get_text("\n", strip=True)
-    pm = re.search(r"Patch\s+(\d+\.\d+[a-z]?)", text, re.I)
-    patch_num = pm.group(1) if pm else db.get("patch", "7.3h")
-    if pm:
-        db["patch"] = patch_num
-    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines() if 3 <= len(ln.strip()) <= 260]
-    section = "system"
-    champions, items, system = [], [], []
-    cur_name, cur_type, cur_changes = "", "ADJUST", []
-
-    def flush():
-        nonlocal cur_name, cur_type, cur_changes
-        if cur_name and cur_changes:
-            entry = {"name": cur_name, "type": cur_type, "summary": "", "changes": cur_changes[:10]}
-            if section == "champions" and len(champions) < 30:
-                champions.append(entry)
-            elif section == "items" and len(items) < 30:
-                items.append(entry)
-            elif len(system) < 20:
-                system.append(entry)
-        cur_name, cur_type, cur_changes = "", "ADJUST", []
-
-    for ln in lines:
-        low = ln.lower()
-        if "champion changes" in low or "new champions" in low:
-            flush(); section = "champions"; continue
-        if "item changes" in low or "new items" in low or "rune changes" in low:
-            flush(); section = "items"; continue
-        if "gameplay changes" in low or "system changes" in low or "role quests" in low:
-            flush(); section = "system"; continue
-        is_change = any(k in ln for k in ("→", "->", ":")) or ln.startswith(("•", "-")) or len(ln) > 48
-        if not is_change and 3 <= len(ln) <= 34 and ln[0].isupper():
-            flush()
-            cur_name = ln
-            cur_type = "BUFF" if "buff" in low else ("NERF" if "nerf" in low else ("NEW" if "new" in low else "ADJUST"))
-        elif cur_name:
-            cl = ln.lstrip("•- ").strip()
-            if cl.upper() in ("BUFF", "NERF", "ADJUST", "NEW"):
-                cur_type = cl.upper()
-            elif len(cl) >= 4:
-                cur_changes.append(cl)
-    flush()
-    if champions or items or system:
-        db["patchNotesFull"] = {
-            "patch": patch_num,
-            "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            "title": f"Wild Rift Patch Notes – Patch {patch_num}",
-            "champions": champions,
-            "items": items,
-            "system": system,
-        }
-        print(f"  WildRiftFire Patch Notes synced: Patch {patch_num} ({len(champions)} champs, {len(items)} items, {len(system)} system)")
+    body = BeautifulSoup(html, "html.parser").select_one(".wf-patch-notes__body")
+    pm = re.search(r"<title>[^<]*Patch\s+(\d+\.\d+[a-z]?)", html, re.I)
+    if not body or not pm:
+        return False
+    patch_num = pm.group(1)
+    db["patch"] = patch_num
+    if (db.get("patchNotesFull") or {}).get("patch") == patch_num:
+        # Notes for a published patch do not change, and the bundled ones may be hand-edited.
+        print(f"  WildRiftFire Patch Notes already stored for Patch {patch_num}")
         return True
-    return False
+
+    def text(el):
+        return re.sub(r"\s+", " ", el.get_text(" ", strip=True)) if el else ""
+
+    champions = []
+    for card in body.select(".wf-patch-champion"):
+        notes = text(card.select_one(".wf-patch-champion__notes"))
+        changes = []
+        for ability in card.select(".wf-patch-ability"):
+            label = text(ability.select_one(".wf-patch-ability__name"))
+            changes += [f"{label} {text(li)}".strip() for li in ability.select("li")]
+        name = text(card.select_one(".wf-patch-champion__name"))
+        known = next((c["name"] for c in db.get("champions", []) if norm(c["name"]) == norm(name)), name.title())
+        champions.append({"name": known, "type": _patch_change_type(notes), "summary": notes, "changes": changes[:10]})
+
+    # Everything else is a flat run of headings, paragraphs and lists. Headings h2/h3 (and the
+    # section title) name the group; h4/h5 or a paragraph before a list names the entry.
+    items, system = [], []
+    for sec in body.select(".wf-patch-section"):
+        group, entry = "", None
+        for el in sec.find_all(["h1", "h2", "h3", "h4", "h5", "p", "ul"]):
+            if el.find_parent(class_="wf-patch-champion"):
+                continue
+            if el.name in ("h1", "h2", "h3"):
+                group, entry = text(el), None
+            elif el.name in ("h4", "h5"):
+                entry = {"name": text(el), "type": "ADJUST", "summary": "", "changes": []}
+                (items if "item" in group.lower() else system).append(entry)
+            elif el.name == "p":
+                if entry is None:
+                    # The page sometimes omits the heading; take the item named at the start.
+                    first = next((i["name"] for i in db.get("items", []) if text(el).startswith(i["name"])), group)
+                    entry = {"name": first, "type": "ADJUST", "summary": "", "changes": []}
+                    (items if "item" in group.lower() else system).append(entry)
+                if not entry["summary"]:
+                    entry["summary"] = text(el)
+                    entry["type"] = _patch_change_type(entry["summary"])
+            elif entry is not None:
+                entry["changes"] += [text(li) for li in el.find_all("li", recursive=False)]
+
+    def keep(entries, limit):
+        return [{**e, "changes": e["changes"][:10]} for e in entries if e["name"] and (e["changes"] or e["summary"])][:limit]
+
+    champions, items, system = keep(champions, 40), keep(items, 30), keep(system, 20)
+    if not (champions or items or system):
+        return False
+    db["patchNotesFull"] = {
+        "patch": patch_num,
+        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "title": f"Wild Rift Patch Notes – Patch {patch_num}",
+        "champions": champions,
+        "items": items,
+        "system": system,
+    }
+    print(f"  WildRiftFire Patch Notes synced: Patch {patch_num} ({len(champions)} champs, {len(items)} items, {len(system)} system)")
+    return True
 
 
 BOOT_T2_TO_T3 = {
@@ -661,7 +677,8 @@ def sync_wrf_champion_guides(session: requests.Session, db: dict) -> int:
             if found_ks and len(found_minors) >= 4:
                 by_tree = {}
                 for rn, tr, ridx in found_minors:
-                    by_tree.setdefault(tr, {})[ridx] = rn
+                    # Main runes come first on the page, situational and other-lane runes after them.
+                    by_tree.setdefault(tr, {}).setdefault(ridx, rn)
                 best_tree = max(by_tree.items(), key=lambda kv: len(kv[1]))[0]
                 if len(by_tree[best_tree]) == 3:
                     prim = [by_tree[best_tree][0], by_tree[best_tree][1], by_tree[best_tree][2]]
@@ -694,12 +711,17 @@ def main():
     db = json.loads(DB_PATH.read_text(encoding="utf-8"))
     session = requests.Session()
 
-    print("[1/5] Syncing Official Wild Rift CN Ranked Stats...")
-    sync_cn_rank_stats(session, db)
+    failed = []
 
-    print("[2/5] Syncing WildRiftFire Champion Tier List...")
-    parse_wrf_tier_list(fetch_html(session, f"{WRF_BASE}/tier-list"), db, session)
+    print("[1/7] Syncing Official Wild Rift CN Ranked Stats...")
+    if not sync_cn_rank_stats(session, db):
+        failed.append("win rates")
 
+    print("[2/7] Syncing WildRiftFire Champion Tier List...")
+    if parse_wrf_tier_list(fetch_html(session, f"{WRF_BASE}/tier-list"), db, session) < 50:
+        failed.append("champion tiers")
+
+    # These two pages were removed from the site (404), so the stored tiers are kept until they return.
     print("[3/7] Syncing WildRiftFire Item Tier List & Auto-Discovering New Items...")
     parse_wrf_item_tiers(fetch_html(session, f"{WRF_BASE}/item-tier-list"), db, session)
 
@@ -707,12 +729,20 @@ def main():
     parse_wrf_rune_tiers(fetch_html(session, f"{WRF_BASE}/rune-tier-list"), db, session)
 
     print("[5/7] Syncing WildRiftFire Patch Notes...")
-    parse_wrf_patch_notes(fetch_html(session, f"{WRF_BASE}/patch-notes"), db)
+    if not parse_wrf_patch_notes(fetch_html(session, f"{WRF_BASE}/patch-notes"), db):
+        failed.append("patch notes")
 
     print("[6/7] Syncing WildRiftFire Official Champion Base Builds...")
-    sync_wrf_champion_guides(session, db)
+    if sync_wrf_champion_guides(session, db) < len(db.get("champions", [])) * 0.8:
+        failed.append("champion builds")
 
-    print("[6/6] Refreshing Data Dragon version & saving master JSON...")
+    if failed:
+        print(f"Sources that did not update: {', '.join(failed)}")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"failed={', '.join(failed)}\n")
+
+    print("[7/7] Refreshing Data Dragon version & saving master JSON...")
     before_cmp = {k: v for k, v in json.loads(DB_PATH.read_text(encoding="utf-8")).items() if k != "syncedAt"}
     sync_latest_ddragon_ver(session, db)
     after_cmp = {k: v for k, v in db.items() if k != "syncedAt"}

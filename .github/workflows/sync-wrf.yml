@@ -33,6 +33,7 @@ jobs:
         run: pip install requests beautifulsoup4
 
       - name: Run WildRiftFire Full Auto-Sync
+        id: sync
         run: python -u scripts/sync_wrf.py
 
       - name: Check the new data before publishing
@@ -53,3 +54,12 @@ jobs:
           git commit -m "chore(sync): auto-update WildRiftFire database & stats ($(date -u +'%Y-%m-%d'))"
           git pull --rebase
           git push
+
+      # Whatever did sync is already published; failing here makes GitHub email the owner.
+      - name: Fail if a source did not update
+        if: steps.sync.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.sync.outputs.failed }}
+        run: |
+          echo "::error::These sources did not update: $FAILED"
+          exit 1
