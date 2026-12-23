@@ -1,0 +1,84 @@
+name: Publish release
+
+# Every push to main publishes the app's versionName as a GitHub release, unless
+# that version is already released. Setup and key steps: RELEASING.md.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Decide whether to release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.WRF_KEYSTORE_BASE64 != '' && secrets.WRF_KEYSTORE_PASSWORD != '' }}
+        run: |
+          version=$(sed -nE 's/^ *versionName *= *"([^"]+)".*/\1/p' app/build.gradle.kts)
+          if ! [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+            echo "::error::Could not read a usable versionName from app/build.gradle.kts."
+            exit 1
+          fi
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF -- "$tag" <<<"$tags"; then
+            echo "::notice::$tag is already released. Raise versionCode and versionName to publish a new version."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::$tag was not released: the signing secrets are not set. See RELEASING.md."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK 17
+        if: steps.plan.outputs.go == 'true'
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.7
+        if: steps.plan.outputs.go == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build and check the signed APK
+        if: steps.plan.outputs.go == 'true'
+        env:
+          WRF_KEYSTORE_BASE64: ${{ secrets.WRF_KEYSTORE_BASE64 }}
+          WRF_KEYSTORE_PASSWORD: ${{ secrets.WRF_KEYSTORE_PASSWORD }}
+          WRF_KEYSTORE_FILE: ${{ runner.temp }}/wrf-release.jks
+        run: |
+          trap 'rm -f "$WRF_KEYSTORE_FILE"' EXIT
+          base64 --decode <<<"$WRF_KEYSTORE_BASE64" > "$WRF_KEYSTORE_FILE"
+          gradle assembleRelease --stacktrace
+          scripts/check_signed_apk.sh app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish the GitHub release
+        if: steps.plan.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          apk="WildRiftFireCompanion-$TAG.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          gh release create "$TAG" "$apk" --target "$GITHUB_SHA" \
+            --title "Wild Rift Fire Companion $TAG" --generate-notes

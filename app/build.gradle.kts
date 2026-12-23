@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The release key never lives in this repository. The release workflow (or a local
+// build) points these variables at it; see RELEASING.md.
+val releaseKeystore: String? = System.getenv("WRF_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.wildriftfire.companion"
     compileSdk = 34
@@ -11,12 +15,26 @@ android {
         applicationId = "com.wildriftfire.companion"
         minSdk = 26
         targetSdk = 34
-        versionCode = 126
-        versionName = "4.7.0-7.3h-ALLY-SPELL-SYNC"
+        versionCode = 127
+        versionName = "4.8.0-7.3h"
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("WRF_KEYSTORE_PASSWORD")
+                keyAlias = "wrf_release"
+                // PKCS12 keystores use one password for the store and the key.
+                keyPassword = System.getenv("WRF_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            // Without a key, assembleRelease produces an unsigned APK.
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
