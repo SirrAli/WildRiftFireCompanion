@@ -66,7 +66,7 @@
  {
   "draft": "Senna Support against Gwen, Lee Sin, Veigar, Ezreal, -",
   "picks": "Braum, Brand, Sona, Hwei",
-  "items": "Black Mist Scythe, Stormrazor, Mortal Reminder, Hexoptics C44, Mercurial Scimitar",
+  "items": "Bulwark of the Mountain, Iceborn Gauntlet, Mortal Reminder, Stormrazor, Rapid Firecannon",
   "boots": "Armorcrusher Boots",
   "runes": "Fleet Footwork, Font of Life, Bone Plating, Perseverance, Brutal",
   "spells": "Flash, Ignite"
@@ -418,7 +418,7 @@
  {
   "draft": "Nocturne Jungle against Sion, Warwick, Aurelion Sol, Senna, Janna",
   "picks": "Amumu, Shen, Rammus, Skarner",
-  "items": "Duskblade of Draktharr, The Collector, Mortal Reminder, Fiendhunter Bolts, Serpent's Fang",
+  "items": "Duskblade of Draktharr, The Collector, Lord Dominik's Regard, Fiendhunter Bolts, Serpent's Fang",
   "boots": "Chainlaced Crushers",
   "runes": "Electrocute, Axiom Arcanist, Transcendence, Nimbus Cloak, Perseverance",
   "spells": "Flash, Smite"
@@ -426,7 +426,7 @@
  {
   "draft": "Renekton Baron against Heimerdinger, -, Talon, Kalista, Senna",
   "picks": "Shen, Teemo, K'Sante, Malphite",
-  "items": "Blade of the Ruined King, Hullbreaker, Mortal Reminder, Sterak's Gage, Guardian Angel",
+  "items": "Hullbreaker, Radiant Virtue, Amaranth's Twinguard, Sundered Sky, Guardian Angel",
   "boots": "Armored Advance",
   "runes": "Grasp of the Undying, Demolish, Second Wind, Overgrowth, Legend: Haste",
   "spells": "Flash, Ignite"
@@ -466,7 +466,7 @@
  {
   "draft": "Smolder Dragon with Thresh against Sion, Kayn, Nasus, Jinx, Soraka",
   "picks": "Smolder, Kog'Maw, Xayah, Jhin",
-  "items": "Muramana, Trinity Force, Mortal Reminder, Blade of the Ruined King, Mercurial Scimitar",
+  "items": "Muramana, Trinity Force, Serylda's Grudge, Blade of the Ruined King, Mercurial Scimitar",
   "boots": "Immortal Treads",
   "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Perseverance",
   "spells": "Flash, Cleanse"
@@ -490,7 +490,7 @@
  {
   "draft": "Ashe Dragon with Hwei against Pantheon, Skarner, Ryze, Lucian, Maokai",
   "picks": "Smolder, Sivir, Xayah, Kog'Maw",
-  "items": "Stormrazor, Yun Tal Wildarrows, Mortal Reminder, Infinity Edge, Mercurial Scimitar",
+  "items": "Stormrazor, Yun Tal Wildarrows, Infinity Edge, Mortal Reminder, Mercurial Scimitar",
   "boots": "Chainlaced Crushers",
   "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Perseverance",
   "spells": "Flash, Cleanse"
@@ -538,7 +538,7 @@
  {
   "draft": "Braum Support with Jhin against K'Sante, Nilah, Ezreal, Varus, -",
   "picks": "Braum, Brand, Hwei, Zyra",
-  "items": "Bulwark of the Mountain, Knight's Vow, Warmog's Armor, Thornmail, Amaranth's Twinguard",
+  "items": "Bulwark of the Mountain, Knight's Vow, Radiant Virtue, Thornmail, Amaranth's Twinguard",
   "boots": "Armored Advance",
   "runes": "Guardian, Font of Life, Second Wind, Perseverance, Legend: Haste",
   "spells": "Flash, Ignite"
@@ -570,7 +570,7 @@
  {
   "draft": "Smolder Dragon against Akali, Ekko, Karma, Nilah, Gragas",
   "picks": "Sivir, Ezreal, Xayah, Samira",
-  "items": "Muramana, Trinity Force, Mortal Reminder, Spear of Shojin, Maw of Malmortius",
+  "items": "Muramana, Trinity Force, Serylda's Grudge, Spear of Shojin, Maw of Malmortius",
   "boots": "Chainlaced Crushers",
   "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Perseverance",
   "spells": "Flash, Cleanse"

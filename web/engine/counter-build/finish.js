@@ -43,6 +43,20 @@ function describeSustain(ctx) {
   Object.assign(ctx, { primaryRunes, secondaryRune, runeSwapped, spellSwapped });
 }
 
+/** Says which counter items were left out because the build would start worse with them. */
+function explainHeldBack(ctx) {
+  const { heldBack, items, measuredStarts, notes } = ctx;
+  const start = items.slice(0, 3).map(x => x.item);
+  ctx.startNotes = [...new Set(heldBack)].filter(name => !items.some(x => x.item === name)).flatMap(name => {
+    // A later stage may have changed the start, so compare with the one the build ended up with.
+    const withItem = findMeasured(measuredStarts, [...start.slice(0, 2), name]);
+    const lost = withItem ? (findMeasured(measuredStarts, start)?.win ?? withItem.average) - withItem.win : 0;
+    if (lost <= 0) return [];
+    return `Kept ${start[2]} as item 3: with ${name} there, this start won ${lost.toFixed(1)} points less in Diamond+ games. Swap ${name} in later if you need it.`;
+  });
+  notes.push(...ctx.startNotes);
+}
+
 /** Last safety net: one active item and no unique passive twice. */
 function removeDuplicateUniques(ctx) {
   const { group, items, notes } = ctx;

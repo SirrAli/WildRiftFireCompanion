@@ -20,6 +20,7 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
   keepAttackSpeed(ctx);
   describeSustain(ctx);
   removeDuplicateUniques(ctx);
+  explainHeldBack(ctx);
   suggestSpares(ctx);
 
   const {
@@ -34,7 +35,7 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
   const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
   return {
     items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
-    bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: b.measuredNotes || [],
+    bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
     keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
     runeSwapped, runeSwaps, runeSwapLabel,
     spellsObj, spellSwapped,

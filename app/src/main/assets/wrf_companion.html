@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.10.0 -->
+<!-- OTA_ENGINE_VER: 4.11.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.10.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.11.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -3052,7 +3052,7 @@
             }
             return 0;
           };
-          const CURRENT_OTA_ENGINE_VER = '4.10.0';
+          const CURRENT_OTA_ENGINE_VER = '4.11.0';
           const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
           let htmlNewer = false;
           try {
@@ -3956,8 +3956,13 @@
       // The first three items win more partly because winning players finish them, so ask for more.
       const CORE_MIN_GAIN = 1;
       const CORE_MIN_SHARED = 2;
+      // A guide start that loses may give way to a more different one.
+      const CORE_MIN_SHARED_IF_LOSING = 1;
       // Rarer cores are mostly answers to one kind of enemy team, which the counter swaps take care of.
       const CORE_MIN_POPULARITY = 0.25;
+      // How far below the champion's own average a choice may win before it counts as a losing one. The
+      // average and not 50%, because everything a weak champion buys can be below 50%.
+      const LOSING_MARGIN = 0.5;
 
       /** Rows [key, win, weight] with every win rate pulled towards their common average. */
       function trustedChoices(rows) {
@@ -3972,6 +3977,20 @@
 
       const sameNames = (a, b) => a.length === b.length && a.every(n => b.includes(n));
 
+      /** The row of a measured choice, with the average of all choices; null when it is too rare. */
+      function findMeasured(rows, names) {
+        if (!rows?.length || names.some(n => !n)) return null;
+        const { average, choices } = trustedChoices(rows);
+        const row = choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
+        return row ? { win: row.win, trusted: row.trusted, average, losing: row.win < average - LOSING_MARGIN } : null;
+      }
+
+      /** What the player reads about a choice; a guide's choice that only won more in a few games is no yardstick. */
+      function describeGain(best, guide, average) {
+        const guideWin = guide && guide.win < best.win ? guide.win : null;
+        return { gain: best.win - (guideWin ?? average), guideWin };
+      }
+
       function pickMeasuredRunes(runes, rows) {
         if (!rows?.length) return null;
         const { average, choices } = trustedChoices(rows);
@@ -3982,7 +4001,7 @@
           .sort((a, b) => b.trusted - a.trusted)[0];
         if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < RUNES_MIN_GAIN) return null;
         const [keystone, ...rest] = best.names;
-        return { runes: { keystone, primary: rest.slice(0, 3), secondary: rest[3] }, gain: best.win - (guide?.win ?? average), guideWin: guide?.win ?? null };
+        return { runes: { keystone, primary: rest.slice(0, 3), secondary: rest[3] }, ...describeGain(best, guide, average) };
       }
 
       /** The same three items bought in another order count as one core, in its most common order. */
@@ -4004,11 +4023,8 @@
        * that is not measured counts as the lane's average.
        */
       function measuredLoss(rows, from, to) {
-        if (!rows?.length) return null;
-        const { average, choices } = trustedChoices(rows);
-        const find = (names) => choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
-        const after = find(to);
-        return after ? (find(from)?.trusted ?? average) - after.trusted : null;
+        const after = findMeasured(rows, to);
+        return after ? (findMeasured(rows, from)?.trusted ?? after.average) - after.trusted : null;
       }
 
       /**
@@ -4027,20 +4043,22 @@
 
       function pickMeasuredCore(guideCore, rows) {
         if (!rows?.length) return null;
-        const { average, choices } = trustedChoices(mergeCoreOrders(rows));
+        const starts = mergeCoreOrders(rows);
+        const { average, choices } = trustedChoices(starts);
+        const minShared = findMeasured(starts, guideCore.slice(0, 3))?.losing ? CORE_MIN_SHARED_IF_LOSING : CORE_MIN_SHARED;
         const guide = choices.find(c => sameNames(c.names, guideCore.slice(0, 3)));
         const banned = new Set(DB?.blacklist?.items || []);
         const minWeight = Math.max(CHOICE_MIN_WEIGHT, CORE_MIN_POPULARITY * Math.max(...choices.map(c => c.weight)));
         const best = choices
           .filter(c => c.weight >= minWeight
             && c.names.every(n => ITEMS_BY_NAME[n] && !banned.has(n))
-            && c.names.filter(n => guideCore.includes(n)).length >= CORE_MIN_SHARED)
+            && c.names.filter(n => guideCore.includes(n)).length >= minShared)
           .map(c => ({ ...c, core: buildAroundCore(guideCore, c.names) }))
           .filter(c => c.core.length === 5
             && c.core.every((n, i) => !findWrfExclusiveConflict(n, c.core, i, { includeAntiTags: true })))
           .sort((a, b) => b.trusted - a.trusted)[0];
         if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < CORE_MIN_GAIN) return null;
-        return { core: best.core, names: best.names, gain: best.win - (guide?.win ?? average), guideWin: guide?.win ?? null };
+        return { core: best.core, names: best.names, ...describeGain(best, guide, average) };
       }
 
       /** The guide build with the measured choices in it, or the very same object when nothing beats it. */
@@ -4285,17 +4303,6 @@
       const byPlayer = (text, short) => ({ source: 'player', text, short });
       const OWN_RULE = { source: 'estimate', text: 'our own rule, not measured', short: 'Estimate' };
 
-      // Real games only back a choice that keeps up with the average one.
-      const BACKED_MAX_LOSS = 0.5;
-
-      /** The row of a measured choice, with the average of all choices; null when it is too rare. */
-      function findMeasured(rows, names) {
-        if (!rows?.length || names.some(n => !n)) return null;
-        const { average, choices } = trustedChoices(rows);
-        const row = choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
-        return row ? { win: row.win, average, losing: row.win < average - BACKED_MAX_LOSS } : null;
-      }
-
       /** What the unchanged parts of this build rest on: the player, the guide, or a guide for another lane. */
       function buildOrigin(champObj, build, lane) {
         if (build.isCustom) return byPlayer('from your saved build', 'Your build');
@@ -4313,12 +4320,14 @@
         const core = findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
         const origin = buildOrigin(champObj, build, lane);
         const guideCore = getBaseDefaultBuild(champObj, lane === champObj.lanes?.[0] ? 'primary' : lane, lane)?.core || [];
+        // The engine looked for a better start and found none; a start the player or a counter changed is another matter.
+        const kept = core?.losing && !build.isCustom && !items.slice(0, 3).some(x => x.swapped || x.byPlayer);
         return items.map((slot, i) => {
           let basis = origin;
           if (slot.byPlayer) basis = byPlayer('you swapped it in', 'Your swap');
           else if (core && i < 3) {
-            basis = { source: 'games', text: `the first three items together won ${core.win.toFixed(1)}% in Diamond+ games, an average start ${core.average.toFixed(1)}%`, short: `Core wins ${core.win.toFixed(1)}%`, losing: core.losing };
-          } else if (slot.swapped) basis = OWN_RULE;
+            basis = { source: 'games', text: `the first three items together won ${core.win.toFixed(1)}% in Diamond+ games, this champion's average start ${core.average.toFixed(1)}%${kept ? '. No start that fits this build has clearly won more, so it stays' : ''}`, short: `Core wins ${core.win.toFixed(1)}%`, losing: core.losing, kept };
+          } else if (slot.swapped || !build.core.includes(slot.item)) basis = OWN_RULE;
           else if (!build.isCustom && !guideCore.includes(slot.item)) {
             basis = { source: 'games', thin: true, text: 'comes from three items that won more in Diamond+ games', short: 'Strong core' };
           }
@@ -4343,14 +4352,17 @@
         const backed = (b) => b.source === 'games' && !b.thin && !b.losing;
         const core = items.slice(0, 3).every(x => backed(x.why.basis)), runes = backed(runeWhy);
         const known = parts.filter(b => b.source !== 'estimate' && !b.losing).length / parts.length;
-        if (known < MEDIUM_KNOWN_SHARE) return { confidence: 'low', basis: items[0].why.basis.losing ? 'This start wins less than average' : 'Mostly our own rules' };
+        const confidence = known < MEDIUM_KNOWN_SHARE ? 'low' : core && runes ? 'high' : 'medium';
+        const start = items[0].why.basis;
+        if (start.losing) return { confidence, basis: `Start wins less than average${start.kept ? ', none is clearly better' : ''}` };
+        if (confidence === 'low') return { confidence, basis: 'Mostly our own rules' };
         const seen = [core && 'Core', runes && 'runes'].filter(Boolean).join(' and ');
-        return { confidence: core && runes ? 'high' : 'medium', basis: seen ? `${seen[0].toUpperCase()}${seen.slice(1)} from real games` : 'Mostly from the guide' };
+        return { confidence, basis: seen ? `${seen[0].toUpperCase()}${seen.slice(1)} from real games` : 'Mostly from the guide' };
       }
 
       /** The base build with everything the lane itself changes: support starter, Smite and lane spells. */
       function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
-        const ctx = { champObj, threatSet, draftCtx };
+        const ctx = { champObj, threatSet, draftCtx, heldBack: [] };
         const activeLane = (draftCtx && draftCtx.myRole)
           ? draftCtx.myRole
           : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
@@ -4525,6 +4537,9 @@
 
       // Points a counter rune may cost on average, since it is picked for the games it suits.
       const COUNTER_RUNE_MAX_LOSS = 0.5;
+      // The same for the first three items. Counter items are also bought in games that already go badly,
+      // which makes them look worse than they are, so they may cost more (see eval/README.md).
+      const COUNTER_START_MAX_LOSS = 1;
 
       /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
       function addSwapTools(ctx) {
@@ -4566,6 +4581,20 @@
           }
         }
 
+        const cores = champObj.measured?.[activeLane]?.cores;
+        const measuredStarts = cores?.length ? mergeCoreOrders(cores) : null;
+        /** Points the build's first three items lose with `third` as the last of them; null when not measured. */
+        const startLoss = (third) => {
+          const start = items.slice(0, 3).map(x => x.item);
+          return measuredLoss(measuredStarts, start, [...start.slice(0, 2), third]);
+        };
+        const losesStart = (third) => startLoss(third) > COUNTER_START_MAX_LOSS;
+        /** The later slot whose item makes the best measured third item, or -1 when none is good enough. */
+        const findBetterThird = () => [3, 4]
+          .map(idx => ({ idx, loss: items[idx] ? startLoss(items[idx].item) : null }))
+          .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
+          .sort((a, b) => a.loss - b.loss)[0]?.idx ?? -1;
+
         const placeCounterItem = (itemName, reason, candidateIndices, { protectIE = false, allowCritBreak = false, nonCritOnly = false } = {}) => {
           const existingIdx = items.findIndex(x => x.item === itemName);
           if (existingIdx !== -1) {
@@ -4595,6 +4624,7 @@
             effectiveIndices = [...effectiveIndices.filter(i => i > 2), ...effectiveIndices.filter(i => i === 2)];
           }
           let blockedByCritFloor = false;
+          let heldBack = false;
           const tryPick = (respectProtect, preferNonCritSlot) => {
             for (const idx of effectiveIndices) {
               if (idx < 0 || idx >= items.length) continue;
@@ -4621,15 +4651,24 @@
                 blockedByCritFloor = true;
                 continue;
               }
-              const old = slot.item;
-              items[idx] = {
+              // A third item that measurably loses comes later in the build, or not at all.
+              let target = idx;
+              if (idx === 2 && losesStart(itemName)) {
+                target = findBetterThird();
+                if (target === -1) {
+                  heldBack = true;
+                  continue;
+                }
+                items[2] = items[target];
+              }
+              items[target] = {
                 item: itemName,
                 origItem: slot.origItem,
                 swapped: itemName !== slot.origItem,
                 locked: true,
                 reason
               };
-              return { status: 'swapped', idx, oldItem: old };
+              return { status: 'swapped', idx: target, oldItem: slot.item };
             }
             return null;
           };
@@ -4638,6 +4677,10 @@
             ? (tryPick(true, true) || tryPick(true, false))
             : tryPick(true, false);
           if (picked) return picked;
+          if (heldBack) {
+            ctx.heldBack.push(itemName);
+            return { status: 'losing_start', idx: -1, oldItem: null };
+          }
           if (blockedByCritFloor) return { status: 'crit_floor', idx: -1, oldItem: null };
           return { status: 'full', idx: -1, oldItem: null };
         };
@@ -4720,7 +4763,7 @@
         }
 
         Object.assign(ctx, {
-          hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, placeCounterItem, setCounterBoots,
+          hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, losesStart, setCounterBoots,
           applyCounterRune, applyCounterSpell
         });
       }
@@ -5526,7 +5569,7 @@
       /** Healing and regeneration against poke. */
       function addSustain(ctx) {
         const {
-          threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, applyCounterRune,
+          threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, losesStart, applyCounterRune,
           primaryRunesObj, secondaryRuneObj, notes, champObj, isSupportRole, isJungleRole, isCritMeleeBuild
         } = ctx;
 
@@ -5538,7 +5581,7 @@
             const idx = items.findIndex(x => x.item === sustainItem);
             const existingLS = items.find(x => x.item === 'Blade of the Ruined King' || x.item === 'Mercurial Scimitar' || x.item === 'Bloodthirster');
             const wouldDelayCritCore = minCritFloor > 0 && !isCritItem(sustainItem);
-            if (idx > 2 && !wouldDelayCritCore && !items[idx].locked && !items[2].locked) {
+            if (idx > 2 && !wouldDelayCritCore && !items[idx].locked && !items[2].locked && !losesStart(sustainItem)) {
               const moved = items.splice(idx, 1)[0];
               moved.swapped = true;
               moved.locked = true;
@@ -5914,6 +5957,20 @@
         Object.assign(ctx, { primaryRunes, secondaryRune, runeSwapped, spellSwapped });
       }
 
+      /** Says which counter items were left out because the build would start worse with them. */
+      function explainHeldBack(ctx) {
+        const { heldBack, items, measuredStarts, notes } = ctx;
+        const start = items.slice(0, 3).map(x => x.item);
+        ctx.startNotes = [...new Set(heldBack)].filter(name => !items.some(x => x.item === name)).flatMap(name => {
+          // A later stage may have changed the start, so compare with the one the build ended up with.
+          const withItem = findMeasured(measuredStarts, [...start.slice(0, 2), name]);
+          const lost = withItem ? (findMeasured(measuredStarts, start)?.win ?? withItem.average) - withItem.win : 0;
+          if (lost <= 0) return [];
+          return `Kept ${start[2]} as item 3: with ${name} there, this start won ${lost.toFixed(1)} points less in Diamond+ games. Swap ${name} in later if you need it.`;
+        });
+        notes.push(...ctx.startNotes);
+      }
+
       /** Last safety net: one active item and no unique passive twice. */
       function removeDuplicateUniques(ctx) {
         const { group, items, notes } = ctx;
@@ -5966,7 +6023,7 @@
       function suggestSpares(ctx) {
         const {
           items, draftEnemyList, draftAdBurstCount, draftApBurstCount, group, isCritMeleeBuild, isCritCore2,
-          isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy
+          isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack
         } = ctx;
 
         // ==================== 7. SPARE / FLEX COUNTER ITEMS (ALL 144 CHAMPS × ALL SCENARIOS) ====================
@@ -6195,7 +6252,9 @@
             }
           }
 
-          cands.sort((a, z) => z.prio - a.prio);
+          // An item this draft asks for but the start has no room for comes first.
+          const isHeldBack = (c) => heldBack.includes(c.item);
+          cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);
           return cands.slice(0, 3);
         })();
 
@@ -6224,6 +6283,7 @@
         keepAttackSpeed(ctx);
         describeSustain(ctx);
         removeDuplicateUniques(ctx);
+        explainHeldBack(ctx);
         suggestSpares(ctx);
 
         const {
@@ -6238,7 +6298,7 @@
         const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
         return {
           items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
-          bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: b.measuredNotes || [],
+          bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
           keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
           runeSwapped, runeSwaps, runeSwapLabel,
           spellsObj, spellSwapped,
@@ -11031,8 +11091,8 @@
         } catch (_) {}
 
         document.getElementById('db-loading').classList.add('hidden');
-        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.10.0</span>`;
-        document.title = `Wild Rift Fire Companion v4.10.0 • Patch ${DB.patch}`;
+        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.11.0</span>`;
+        document.title = `Wild Rift Fire Companion v4.11.0 • Patch ${DB.patch}`;
         document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
         const splashSub = document.getElementById('splash-sub');
         if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;

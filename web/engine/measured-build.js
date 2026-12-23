@@ -10,8 +10,13 @@ const RUNES_MIN_GAIN = 0.5;
 // The first three items win more partly because winning players finish them, so ask for more.
 const CORE_MIN_GAIN = 1;
 const CORE_MIN_SHARED = 2;
+// A guide start that loses may give way to a more different one.
+const CORE_MIN_SHARED_IF_LOSING = 1;
 // Rarer cores are mostly answers to one kind of enemy team, which the counter swaps take care of.
 const CORE_MIN_POPULARITY = 0.25;
+// How far below the champion's own average a choice may win before it counts as a losing one. The
+// average and not 50%, because everything a weak champion buys can be below 50%.
+const LOSING_MARGIN = 0.5;
 
 /** Rows [key, win, weight] with every win rate pulled towards their common average. */
 function trustedChoices(rows) {
@@ -26,6 +31,20 @@ function trustedChoices(rows) {
 
 const sameNames = (a, b) => a.length === b.length && a.every(n => b.includes(n));
 
+/** The row of a measured choice, with the average of all choices; null when it is too rare. */
+function findMeasured(rows, names) {
+  if (!rows?.length || names.some(n => !n)) return null;
+  const { average, choices } = trustedChoices(rows);
+  const row = choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
+  return row ? { win: row.win, trusted: row.trusted, average, losing: row.win < average - LOSING_MARGIN } : null;
+}
+
+/** What the player reads about a choice; a guide's choice that only won more in a few games is no yardstick. */
+function describeGain(best, guide, average) {
+  const guideWin = guide && guide.win < best.win ? guide.win : null;
+  return { gain: best.win - (guideWin ?? average), guideWin };
+}
+
 function pickMeasuredRunes(runes, rows) {
   if (!rows?.length) return null;
   const { average, choices } = trustedChoices(rows);
@@ -36,7 +55,7 @@ function pickMeasuredRunes(runes, rows) {
     .sort((a, b) => b.trusted - a.trusted)[0];
   if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < RUNES_MIN_GAIN) return null;
   const [keystone, ...rest] = best.names;
-  return { runes: { keystone, primary: rest.slice(0, 3), secondary: rest[3] }, gain: best.win - (guide?.win ?? average), guideWin: guide?.win ?? null };
+  return { runes: { keystone, primary: rest.slice(0, 3), secondary: rest[3] }, ...describeGain(best, guide, average) };
 }
 
 /** The same three items bought in another order count as one core, in its most common order. */
@@ -58,11 +77,8 @@ function mergeCoreOrders(rows) {
  * that is not measured counts as the lane's average.
  */
 function measuredLoss(rows, from, to) {
-  if (!rows?.length) return null;
-  const { average, choices } = trustedChoices(rows);
-  const find = (names) => choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
-  const after = find(to);
-  return after ? (find(from)?.trusted ?? average) - after.trusted : null;
+  const after = findMeasured(rows, to);
+  return after ? (findMeasured(rows, from)?.trusted ?? after.average) - after.trusted : null;
 }
 
 /**
@@ -81,20 +97,22 @@ function buildAroundCore(guideCore, names) {
 
 function pickMeasuredCore(guideCore, rows) {
   if (!rows?.length) return null;
-  const { average, choices } = trustedChoices(mergeCoreOrders(rows));
+  const starts = mergeCoreOrders(rows);
+  const { average, choices } = trustedChoices(starts);
+  const minShared = findMeasured(starts, guideCore.slice(0, 3))?.losing ? CORE_MIN_SHARED_IF_LOSING : CORE_MIN_SHARED;
   const guide = choices.find(c => sameNames(c.names, guideCore.slice(0, 3)));
   const banned = new Set(DB?.blacklist?.items || []);
   const minWeight = Math.max(CHOICE_MIN_WEIGHT, CORE_MIN_POPULARITY * Math.max(...choices.map(c => c.weight)));
   const best = choices
     .filter(c => c.weight >= minWeight
       && c.names.every(n => ITEMS_BY_NAME[n] && !banned.has(n))
-      && c.names.filter(n => guideCore.includes(n)).length >= CORE_MIN_SHARED)
+      && c.names.filter(n => guideCore.includes(n)).length >= minShared)
     .map(c => ({ ...c, core: buildAroundCore(guideCore, c.names) }))
     .filter(c => c.core.length === 5
       && c.core.every((n, i) => !findWrfExclusiveConflict(n, c.core, i, { includeAntiTags: true })))
     .sort((a, b) => b.trusted - a.trusted)[0];
   if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < CORE_MIN_GAIN) return null;
-  return { core: best.core, names: best.names, gain: best.win - (guide?.win ?? average), guideWin: guide?.win ?? null };
+  return { core: best.core, names: best.names, ...describeGain(best, guide, average) };
 }
 
 /** The guide build with the measured choices in it, or the very same object when nothing beats it. */

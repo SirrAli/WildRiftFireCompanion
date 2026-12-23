@@ -20,5 +20,6 @@ for (const [before, results] of [
     assert.ok(average("engine's first three") > average('highest win rate, matchup ignored'), out);
     assert.ok(Number(cells('rune page')[7]) >= 0.3, out);
     assert.ok(Number(cells('first three items')[7]) >= 0.1, out);
+    assert.ok(parseFloat(cells('start in a draft')[3]) <= 6, out);
   });
 }

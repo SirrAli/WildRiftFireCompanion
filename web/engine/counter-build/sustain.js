@@ -1,7 +1,7 @@
 /** Healing and regeneration against poke. */
 function addSustain(ctx) {
   const {
-    threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, applyCounterRune,
+    threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, losesStart, applyCounterRune,
     primaryRunesObj, secondaryRuneObj, notes, champObj, isSupportRole, isJungleRole, isCritMeleeBuild
   } = ctx;
 
@@ -13,7 +13,7 @@ function addSustain(ctx) {
       const idx = items.findIndex(x => x.item === sustainItem);
       const existingLS = items.find(x => x.item === 'Blade of the Ruined King' || x.item === 'Mercurial Scimitar' || x.item === 'Bloodthirster');
       const wouldDelayCritCore = minCritFloor > 0 && !isCritItem(sustainItem);
-      if (idx > 2 && !wouldDelayCritCore && !items[idx].locked && !items[2].locked) {
+      if (idx > 2 && !wouldDelayCritCore && !items[idx].locked && !items[2].locked && !losesStart(sustainItem)) {
         const moved = items.splice(idx, 1)[0];
         moved.swapped = true;
         moved.locked = true;

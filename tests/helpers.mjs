@@ -28,17 +28,24 @@ export function randomDraft(engine, pick) {
   return { lane, champ, enemies, allyPartner };
 }
 
-/** What the player would see for a draft. */
-export function playDraft(engine, { lane, champ, enemies, allyPartner }) {
-  const { state } = engine;
-  Object.assign(state, { myRole: lane, enemies, allyPartner, manualThreats: new Set(), fedEnemies: new Set() });
-  const threats = engine.getCombinedThreats();
-  const known = enemies.filter(Boolean);
-  const picks = engine.computeTop3Counters(lane, known, threats, allyPartner, enemies);
-  const build = engine.applyThreatsToBuild(champ, threats, lane === champ.lanes[0] ? 'primary' : lane, {
-    myRole: lane, enemies: known, allyPartner, fedEnemies: new Set(), manualThreats: new Set(),
+function enterDraft(engine, { lane, enemies, allyPartner }) {
+  Object.assign(engine.state, { myRole: lane, enemies, allyPartner, manualThreats: new Set(), fedEnemies: new Set() });
+  return engine.getCombinedThreats();
+}
+
+/** The champion's build for a draft. */
+export function draftBuild(engine, draft) {
+  const { lane, champ, enemies, allyPartner } = draft;
+  return engine.applyThreatsToBuild(champ, enterDraft(engine, draft), lane === champ.lanes[0] ? 'primary' : lane, {
+    myRole: lane, enemies: enemies.filter(Boolean), allyPartner, fedEnemies: new Set(), manualThreats: new Set(),
   });
-  return { picks, build };
+}
+
+/** What the player would see for a draft. */
+export function playDraft(engine, draft) {
+  const { lane, enemies, allyPartner } = draft;
+  const picks = engine.computeTop3Counters(lane, enemies.filter(Boolean), enterDraft(engine, draft), allyPartner, enemies);
+  return { picks, build: draftBuild(engine, draft) };
 }
 
 export const items = (build) => build.items.map(x => x.item);
