@@ -1,0 +1,174 @@
+/** The base build with everything the lane itself changes: support starter, Smite and lane spells. */
+function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
+  const ctx = { champObj, threatSet, draftCtx };
+  const activeLane = (draftCtx && draftCtx.myRole)
+    ? draftCtx.myRole
+    : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
+  const b = getEffectiveBuild(champObj, roleKey, activeLane);
+  const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
+  const effArchetype = buildProfile.archetype;
+  const group = buildProfile.group;
+  const items = b.core.map(name => ({
+    item: name,
+    origItem: name,
+    swapped: false,
+    locked: false,
+    reason: ''
+  }));
+  ctx.bootT2 = b.bootT2;
+  ctx.bootT3 = b.bootT3;
+  ctx.bootSwapped = false;
+  ctx.bootReason = '';
+
+  // Full Rune state (Keystone + 3 Primary + 1 Secondary) with slot-level locking
+  const keystone = b.runes.keystone;
+  const primaryRunesObj = b.runes.primary.map(name => ({
+    name,
+    orig: name,
+    swapped: false,
+    locked: false,
+    reason: ''
+  }));
+  const secondaryRuneObj = {
+    name: b.runes.secondary,
+    orig: b.runes.secondary,
+    swapped: false,
+    locked: false,
+    reason: ''
+  };
+  const runeSwaps = [];
+
+  // Detect Primary Tree by majority vote of the 3 primary runes
+  const treeCounts = {};
+  b.runes.primary.forEach(rn => {
+    const tr = RUNE_ICON_MAP[rn]?.tree;
+    if (tr) treeCounts[tr] = (treeCounts[tr] || 0) + 1;
+  });
+  const primaryTree = Object.entries(treeCounts).sort((a, z) => z[1] - a[1])[0]?.[0] || 'Precision';
+
+  const notes = [];
+  const isJungleRole = activeLane === 'Jungle';
+  const isSupportRole = activeLane === 'Support';
+
+  // If a non-Support lane inherited an altBuild (e.g., Morgana Jungle -> Mid build), note it clearly
+  const rawBaseForCheck = getBaseDefaultBuild(champObj, roleKey, activeLane);
+  if (activeLane && activeLane !== 'Support' && !b.isCustom && rawBaseForCheck !== champObj.build && (!champObj.altBuilds || champObj.altBuilds[activeLane] !== rawBaseForCheck)) {
+    notes.push(`${activeLane} Role: Using carry/lane build instead of Support starter build.`);
+  }
+  if (buildProfile.switched && threatSet.size > 0) {
+    const profLabel = b.isCustom ? 'Custom Build Profile' : 'Live Build Profile';
+    notes.push(`${profLabel}: Detected ${effArchetype} build — counter swaps adapted automatically.`);
+  }
+
+  // Strip Support starter items (Black Mist Scythe / Bulwark of the Mountain) if NOT playing Support
+  const isPureBaseMode = threatSet.size === 0 && (!draftCtx || !Array.isArray(draftCtx.enemies) || draftCtx.enemies.filter(Boolean).length === 0);
+  if (activeLane && activeLane !== 'Support') {
+    const fallbackPools = {
+      AP: ['Infinity Orb', 'Malignance', 'Blackfire Torch', "Zhonya's Hourglass", "Banshee's Veil", "Rabadon's Deathcap"],
+      ENCHANTER: ["Luden's Echo", 'Infinity Orb', 'Malignance', 'Cosmic Drive', "Rabadon's Deathcap"],
+      TANK: ['Sunfire Aegis', 'Hollow Radiance', 'Heartsteel', 'Unending Despair', "Amaranth's Twinguard"],
+      ADC: ['Infinity Edge', 'Essence Reaver', 'The Collector', 'Bloodthirster', 'Stormrazor'],
+      AD_MELEE: ['Eclipse', 'Sundered Sky', "Death's Dance", 'Black Cleaver', 'Guardian Angel']
+    };
+    const pool = fallbackPools[group] || fallbackPools.AP;
+    const starterIdx = items.findIndex(slot => SUPPORT_STARTER_ITEMS.has(slot.item));
+    if (starterIdx !== -1) {
+      const oldStarter = items[starterIdx].item;
+      const replacement = pool.find(cand => !items.some(x => x.item === cand)) || pool[0];
+      // Remove Support starter so true core #1 (e.g. Luden's Echo, Stormrazor) shifts to Slot #1!
+      items.splice(starterIdx, 1);
+      const insertPos = Math.min(2, items.length);
+      items.splice(insertPos, 0, {
+        item: replacement,
+        origItem: oldStarter,
+        swapped: !isPureBaseMode,
+        locked: false,
+        reason: `Non-Support (${activeLane}) build — dropped Support starter & added ${replacement}.`
+      });
+      notes.push(`${activeLane} Build: Dropped Support starter (${oldStarter}) and added ${replacement}.`);
+    }
+  } else if (activeLane === 'Support') {
+    // Support lane on a Mid/Baron/Jungle primary champion with no dedicated Support altBuild: prepend Support starter
+    const hasSupStarter = items.some(slot => SUPPORT_STARTER_ITEMS.has(slot.item));
+    if (!b.isCustom && !hasSupStarter && items.length >= 4) {
+      const supStarter = (group === 'TANK' || effArchetype === 'AD Bruiser') ? 'Bulwark of the Mountain' : 'Black Mist Scythe';
+      items.unshift({
+        item: supStarter,
+        origItem: items[items.length - 1]?.item || '',
+        swapped: !isPureBaseMode,
+        locked: true,
+        reason: `Support starter item (${supStarter}) for Support lane.`
+      });
+      if (items.length > 5) items.length = 5;
+      notes.push(`Support Build: Added ${supStarter} in Slot #1.`);
+    }
+  }
+
+  // Summoner Spells state (never touch Flash or Smite!)
+  const spellsObj = (b.spells || ['Flash', 'Ignite']).map(name => ({
+    name,
+    orig: name,
+    swapped: false,
+    locked: name === 'Flash' || name === 'Smite',
+    reason: ''
+  }));
+
+  // Enforce mandatory locked Smite for Jungle role (never replaced by Cleanse / Barrier / Ignite!)
+  if (isJungleRole) {
+    if (!spellsObj.some(s => s.name === 'Smite')) {
+      let smIdx = spellsObj.findIndex(s => !s.locked && s.name !== 'Flash');
+      if (smIdx === -1) smIdx = spellsObj.findIndex(s => s.name !== 'Flash');
+      if (smIdx === -1) smIdx = spellsObj.length - 1;
+      if (smIdx >= 0) {
+        const oldSp = spellsObj[smIdx].name;
+        spellsObj[smIdx].name = 'Smite';
+        spellsObj[smIdx].swapped = oldSp !== 'Smite';
+        spellsObj[smIdx].locked = true;
+        spellsObj[smIdx].reason = 'Mandatory Jungle spell — locked against counter swaps.';
+        notes.push(`Jungle Spell: Swapped ${oldSp} → Smite (mandatory & locked for Jungle).`);
+      }
+    } else {
+      spellsObj.forEach(s => { if (s.name === 'Smite') s.locked = true; });
+    }
+  } else if (activeLane && activeLane !== 'Jungle') {
+    // Non-Jungle lane using a Jungle-primary champion: replace Smite
+    const smIdx = spellsObj.findIndex(s => s.name === 'Smite');
+    if (smIdx !== -1) {
+      const laneSpell = activeLane === 'Dragon' ? 'Barrier' : (activeLane === 'Support' ? 'Heal' : 'Ignite');
+      spellsObj[smIdx].name = laneSpell;
+      spellsObj[smIdx].swapped = !isPureBaseMode;
+      spellsObj[smIdx].locked = false;
+      spellsObj[smIdx].reason = `${activeLane} lane spell (replaced Jungle Smite).`;
+      notes.push(`${activeLane} Spell: Replaced Smite → ${laneSpell}.`);
+    }
+    // Non-Support solo/duo lane using a Support-primary Base build (e.g. Lux Mid, Karma Mid, Seraphine Mid, Senna Duo): swap Heal
+    if (!b.isCustom && activeLane !== 'Support' && champObj.lanes[0] === 'Support' && !(champObj.altBuilds && champObj.altBuilds[activeLane])) {
+      const healIdx = spellsObj.findIndex(s => s.name === 'Heal');
+      if (healIdx !== -1) {
+        const laneSpell = activeLane === 'Dragon' ? 'Barrier' : 'Ignite';
+        spellsObj[healIdx].name = laneSpell;
+        spellsObj[healIdx].swapped = !isPureBaseMode;
+        spellsObj[healIdx].locked = false;
+        spellsObj[healIdx].reason = `${activeLane} lane spell (replaced Support Heal).`;
+        notes.push(`${activeLane} Spell: Swapped Support Heal → ${laneSpell}.`);
+      }
+    }
+    // Support lane using a Mid/Baron-primary Base build with Barrier/Ghost: swap to Heal
+    if (!b.isCustom && activeLane === 'Support' && champObj.lanes[0] !== 'Support' && !(champObj.altBuilds && champObj.altBuilds.Support)) {
+      const soloSpIdx = spellsObj.findIndex(s => s.name === 'Barrier' || s.name === 'Ghost' || s.name === 'Teleport');
+      if (soloSpIdx !== -1) {
+        const oldSp = spellsObj[soloSpIdx].name;
+        spellsObj[soloSpIdx].name = 'Heal';
+        spellsObj[soloSpIdx].swapped = !isPureBaseMode;
+        spellsObj[soloSpIdx].locked = false;
+        spellsObj[soloSpIdx].reason = `Support lane spell (replaced ${oldSp}).`;
+        notes.push(`Support Spell: Swapped ${oldSp} → Heal.`);
+      }
+    }
+  }
+
+  return Object.assign(ctx, {
+    activeLane, b, effArchetype, group, items, keystone, primaryRunesObj, secondaryRuneObj, runeSwaps,
+    primaryTree, notes, isJungleRole, isSupportRole, spellsObj
+  });
+}

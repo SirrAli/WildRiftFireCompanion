@@ -1,0 +1,188 @@
+/** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
+function addSwapTools(ctx) {
+  const {
+    isJungleRole, spellsObj, items, group, effArchetype, primaryRunesObj, secondaryRuneObj, isSupportRole,
+    b, primaryTree, runeSwaps, notes
+  } = ctx;
+
+  const hasSmite = isJungleRole || spellsObj.some(s => s.name === 'Smite');
+  const CRIT_ITEMS_25 = new Set([
+    'Essence Reaver', 'Fiendhunter Bolts', 'Galeforce', 'Hexoptics C44',
+    'Immortal Shieldbow', 'Infinity Edge', "Lord Dominik's Regard",
+    'Mortal Reminder', 'Navori Quickblades', 'Phantom Dancer',
+    'Rapid Firecannon', "Runaan's Hurricane", 'Stormrazor',
+    'The Collector', 'Yun Tal Wildarrows'
+  ]);
+  const isCritItem = (nm) => {
+    if (!nm) return false;
+    if (CRIT_ITEMS_25.has(nm)) return true;
+    const meta = ITEMS_BY_NAME[nm];
+    return Boolean(meta && /\+\d+%\s*Crit/i.test(meta.stats || ''));
+  };
+  const countCritItems = () => items.reduce((acc, x) => acc + (isCritItem(x.item) ? 1 : 0), 0);
+  const baseCritCount = countCritItems();
+  const isCritCore2 = items.length >= 2 && isCritItem(items[0]?.item) && isCritItem(items[1]?.item);
+  const isCritMeleeBuild = group === 'AD_MELEE' && (baseCritCount >= 2 || items.some(x => x.item === 'Infinity Edge'));
+  // Protect >= 75% Crit (3 Crit items) for Crit ADCs, Melee Crit Carries, and Custom Crit Builds!
+  const minCritFloor = ((group === 'ADC' && (effArchetype === 'Crit' || baseCritCount >= 3)) || isCritMeleeBuild || (isCritCore2 && baseCritCount >= 2))
+    ? Math.min(3, baseCritCount)
+    : 0;
+
+  // Lock Legend: Alacrity for ADCs & Crit Carries (both Base & Custom Builds) so counter swaps never strip their core Attack Speed rune
+  if (group === 'ADC' || isCritMeleeBuild || isCritCore2) {
+    primaryRunesObj.forEach(r => {
+      if (r.name === 'Legend: Alacrity') r.locked = true;
+    });
+    if (secondaryRuneObj.name === 'Legend: Alacrity') {
+      secondaryRuneObj.locked = true;
+    }
+  }
+
+  const placeCounterItem = (itemName, reason, candidateIndices, { protectIE = false, allowCritBreak = false, nonCritOnly = false } = {}) => {
+    const existingIdx = items.findIndex(x => x.item === itemName);
+    if (existingIdx !== -1) {
+      return { status: 'kept', idx: existingIdx, oldItem: null };
+    }
+    const incomingIsCrit = isCritItem(itemName);
+    const curCrit = countCritItems();
+    let effectiveIndices = candidateIndices;
+    let allowLockedPenSwap = false;
+    const exclConflictIdx = findWrfExclusiveConflictIdx(itemName, items.map(x => x.item));
+    if (exclConflictIdx !== -1) {
+      const isPenConflict = (ARMOR_PEN_PCT_ITEMS.has(itemName) && ARMOR_PEN_PCT_ITEMS.has(items[exclConflictIdx].item))
+        || (MAGIC_PEN_PCT_ITEMS.has(itemName) && MAGIC_PEN_PCT_ITEMS.has(items[exclConflictIdx].item));
+      const conflictProtected = (items[exclConflictIdx].locked && !isPenConflict)
+        || exclConflictIdx === 0
+        || ((group === 'ADC' || isCritMeleeBuild || isCritCore2) && exclConflictIdx === 1)
+        || (group === 'ENCHANTER' && isSupportRole && exclConflictIdx === 1);
+      if (conflictProtected) {
+        return { status: LIFELINE_ITEMS.has(itemName) ? 'lifeline_conflict' : 'exclusive_conflict', idx: exclConflictIdx, oldItem: items[exclConflictIdx].item };
+      }
+      effectiveIndices = [exclConflictIdx];
+      if (isPenConflict) allowLockedPenSwap = true;
+    }
+    let blockedByCritFloor = false;
+    const tryPick = (respectProtect, preferNonCritSlot) => {
+      for (const idx of effectiveIndices) {
+        if (idx < 0 || idx >= items.length) continue;
+        const slot = items[idx];
+        if (slot.locked && !(allowLockedPenSwap && idx === exclConflictIdx)) continue;
+        // Protect foundational core slots across ALL 5 lanes:
+        // - ADCs, Crit Melee Carries & any Crit Core-2 Build (Base or Custom): protect Slot #1 & Slot #2 unconditionally
+        if ((group === 'ADC' || isCritMeleeBuild || isCritCore2) && (idx === 0 || idx === 1)) continue;
+        // - Enchanter Supports: protect Slot #1 (Support starter) & Slot #2 (1st core Enchanter item like Ardent / Helia / Diadem)
+        if (group === 'ENCHANTER' && isSupportRole && (idx === 0 || idx === 1)) continue;
+        // - All other classes (AP, AD_MELEE, TANK, non-Support Enchanter): protect Slot #1 core identity
+        if (idx === 0) continue;
+        if (isSupportRole && idx === 0 && SUPPORT_STARTER_ITEMS.has(slot.item)) continue;
+        // Protect capstone multipliers: Infinity Edge (Crit) & Rabadon's Deathcap (AP)
+        if ((protectIE || isCritMeleeBuild) && slot.item === 'Infinity Edge') continue;
+        if (group === 'AP' && slot.item === "Rabadon's Deathcap") continue;
+        const slotIsCrit = isCritItem(slot.item);
+        if (nonCritOnly && slotIsCrit) {
+          blockedByCritFloor = true;
+          continue;
+        }
+        if (preferNonCritSlot && !incomingIsCrit && slotIsCrit) continue;
+        if (!allowCritBreak && minCritFloor > 0 && !incomingIsCrit && slotIsCrit && (curCrit - 1) < minCritFloor) {
+          blockedByCritFloor = true;
+          continue;
+        }
+        const old = slot.item;
+        items[idx] = {
+          item: itemName,
+          origItem: slot.origItem,
+          swapped: itemName !== slot.origItem,
+          locked: true,
+          reason
+        };
+        return { status: 'swapped', idx, oldItem: old };
+      }
+      return null;
+    };
+    // When inserting a 0%-Crit counter item into a Crit build, always try unlocked non-Crit flex slots FIRST!
+    const picked = (!incomingIsCrit && minCritFloor > 0)
+      ? (tryPick(true, true) || tryPick(true, false))
+      : tryPick(true, false);
+    if (picked) return picked;
+    if (blockedByCritFloor) return { status: 'crit_floor', idx: -1, oldItem: null };
+    return { status: 'full', idx: -1, oldItem: null };
+  };
+
+  const setCounterBoots = (newT2, newT3, reason) => {
+    ctx.bootT2 = newT2;
+    ctx.bootT3 = newT3;
+    if (b.bootT2 !== newT2) {
+      ctx.bootSwapped = true;
+      ctx.bootReason = reason;
+      return `Swapped ${b.bootT3} → ${newT3}`;
+    }
+    ctx.bootSwapped = false;
+    ctx.bootReason = '';
+    return `Kept ${newT3} (base boots)`;
+  };
+
+  // Rule-valid Wild Rift 7.3h Rune Counter Helper:
+  // - If targetRune is already present in primary or secondary -> keeps & locks it (zero duplicates!)
+  // - If targetRune belongs to primaryTree -> swaps exact slot (0, 1, or 2) in Primary Tree if unlocked
+  // - Otherwise -> swaps Secondary Rune if unlocked
+  const applyCounterRune = (targetRune, reason) => {
+    const pIdx = primaryRunesObj.findIndex(r => r.name === targetRune);
+    if (pIdx !== -1) {
+      primaryRunesObj[pIdx].locked = true;
+      return { status: 'kept', oldRune: null, newRune: targetRune };
+    }
+    if (secondaryRuneObj.name === targetRune) {
+      secondaryRuneObj.locked = true;
+      return { status: 'kept', oldRune: null, newRune: targetRune };
+    }
+    const meta = RUNE_ICON_MAP[targetRune];
+    if (!meta) return { status: 'skip', oldRune: null, newRune: targetRune };
+    if (meta.tree === primaryTree && meta.slot >= 0 && meta.slot < primaryRunesObj.length) {
+      const slotObj = primaryRunesObj[meta.slot];
+      if (slotObj.locked) return { status: 'locked', oldRune: null, newRune: targetRune };
+      const old = slotObj.name;
+      slotObj.name = targetRune;
+      slotObj.swapped = targetRune !== slotObj.orig;
+      slotObj.locked = true;
+      slotObj.reason = reason;
+      runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'primary', slotIdx: meta.slot });
+      return { status: 'swapped', oldRune: old, newRune: targetRune };
+    } else {
+      if (secondaryRuneObj.locked) return { status: 'locked', oldRune: null, newRune: targetRune };
+      const old = secondaryRuneObj.name;
+      secondaryRuneObj.name = targetRune;
+      secondaryRuneObj.swapped = targetRune !== secondaryRuneObj.orig;
+      secondaryRuneObj.locked = true;
+      secondaryRuneObj.reason = reason;
+      runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'secondary' });
+      return { status: 'swapped', oldRune: old, newRune: targetRune };
+    }
+  };
+
+  const applyCounterSpell = (targetSpell, reason, allowedReplace = []) => {
+    if (hasSmite) return { status: 'skip' };
+    if (spellsObj.some(s => s.name === targetSpell)) {
+      const existing = spellsObj.find(s => s.name === targetSpell);
+      existing.locked = true;
+      return { status: 'kept', newSpell: targetSpell };
+    }
+    const idx = spellsObj.findIndex(s => !s.locked && (allowedReplace.length === 0 || allowedReplace.includes(s.name)));
+    if (idx === -1) return { status: 'locked' };
+    const old = spellsObj[idx].name;
+    spellsObj[idx].name = targetSpell;
+    spellsObj[idx].swapped = targetSpell !== spellsObj[idx].orig;
+    spellsObj[idx].locked = true;
+    spellsObj[idx].reason = reason;
+    return { status: 'swapped', oldSpell: old, newSpell: targetSpell };
+  };
+
+  if (!b.verified) {
+    notes.push(`Using Patch ${DB.patch} ${effArchetype} Template — tap WildRiftFire ↗ for exact guide.`);
+  }
+
+  Object.assign(ctx, {
+    hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, placeCounterItem, setCounterBoots,
+    applyCounterRune, applyCounterSpell
+  });
+}

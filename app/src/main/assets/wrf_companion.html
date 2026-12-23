@@ -1957,6 +1957,71 @@
         return { win: null, play: null, ban: null, lane, tierId, tierLabel: STATS_TIERS.find(t => t.id === tierId)?.short || 'Diamond+', isFallbackTier: false, isFallbackLane: false, date: dateLabel, isLive };
       }
 
+      // Results measured by the official server, stored per champion and lane by scripts/cn_measured.py:
+      //   champion.measured[lane].vs[opponent] = [win %, weight]
+      //   champion.measured[lane].runes / .cores = [[names], win %, weight]
+      // A weight is the share of the champion's games (in %) added up over the averaged days.
+
+      // Win rates of champions in each tier when the lane has no win rate of its own.
+      const TIER_WIN = { 'S+': 51.5, 'S': 51.3, 'A': 50.1, 'B': 48.7, 'C': 47, 'D': 46 };
+      // A lane the statistics leave out is one the champion is rarely played in.
+      const NO_WIN_DATA_PENALTY = 1;
+      // Weight at which a measured result counts as much as the estimate it replaces. 1 to 10 all score
+      // within 0.02 points of each other (see eval/README.md).
+      const MEASURED_HALF_TRUST = 3;
+
+      const winToLogit = (win) => Math.log(win / (100 - win));
+      const logitToWin = (x) => 100 / (1 + Math.exp(-x));
+
+      /**
+       * The champion's win rate in a lane. `win` is what the scores use and `seenWin` the published number
+       * to show, null when the lane has none. A lane that is only published for a higher rank is played by
+       * a few specialists, so `win` goes halfway back to even; that share is a judgement, not a measurement.
+       */
+      function getLaneWinRate(champObj, lane) {
+        const info = resolveChampRankStats(champObj, lane);
+        const seenWin = info && !info.isFallbackLane ? Number(info.win) : NaN;
+        if (seenWin > 0 && seenWin < 100) {
+          const win = info.isFallbackTier ? (seenWin + 50) / 2 - NO_WIN_DATA_PENALTY : seenWin;
+          return { win, seenWin, tierLabel: info.tierLabel };
+        }
+        const tier = champObj.tierByLane?.[lane] || champObj.tier;
+        return { win: (TIER_WIN[tier] || 49) - NO_WIN_DATA_PENALTY, seenWin: null, tierLabel: '' };
+      }
+
+      /**
+       * How often champObj beats opponent when they meet in this lane. Starts from both win rates and
+       * moves to the measured result as far as its weight supports. `edge` is what the matchup itself
+       * adds, beyond one champion simply being stronger than the other. `seenWin` is the measured result
+       * on its own, null when this matchup is not measured.
+       */
+      function getLaneMatchup(champObj, opponent, lane) {
+        const expected = winToLogit(getLaneWinRate(champObj, lane).win) - winToLogit(getLaneWinRate(opponent, lane).win);
+        const row = champObj.measured?.[lane]?.vs?.[opponent.name];
+        if (!row) return { win: logitToWin(expected), edge: 0, seenWin: null };
+        const [win, weight] = row;
+        const logit = expected + (winToLogit(win) - expected) * weight / (weight + MEASURED_HALF_TRUST);
+        return { win: logitToWin(logit), edge: logitToWin(logit) - logitToWin(expected), seenWin: win };
+      }
+
+      const COUNTER_MAX_WIN = 49.5;
+      const COUNTER_MIN_EDGE = 0.5;
+      const COUNTER_LIST_SIZE = 6;
+      const COUNTER_MIN_OPPONENTS = 8;
+
+      /** Opponents this champion measurably loses to in the lane, worst first; null without enough data. */
+      function getMeasuredCounters(champObj, lane) {
+        const vs = champObj?.measured?.[lane]?.vs;
+        if (!vs || Object.keys(vs).length < COUNTER_MIN_OPPONENTS) return null;
+        return Object.keys(vs)
+          .filter(name => CHAMPS_BY_NAME[name])
+          .map(name => ({ name, ...getLaneMatchup(champObj, CHAMPS_BY_NAME[name], lane) }))
+          .filter(m => m.win <= COUNTER_MAX_WIN && m.edge <= -COUNTER_MIN_EDGE)
+          .sort((a, b) => a.win - b.win)
+          .slice(0, COUNTER_LIST_SIZE)
+          .map(m => m.name);
+      }
+
       function renderRatingRingCard(label, value, iconSvg) {
         const val = Math.max(1, Math.min(3, Number(value || 1)));
         const r = 34;
@@ -3770,6 +3835,112 @@
         return champObj.archetype === 'On-Hit' || HIGH_AS_ONHIT_NAMES.has(champObj.name);
       }
 
+      // Replaces parts of a guide's build where another choice measurably wins more on the official server.
+      // The limits below come from eval/README.md. A win rate shows what goes together with winning, not
+      // what causes it, so a guide's choice only gives way to a clearly better one.
+
+      // Weight at which a measured rune page or core counts half; the rest is the lane's average.
+      const CHOICE_HALF_TRUST = 30;
+      // About 2% of the champion's games in the lane.
+      const CHOICE_MIN_WEIGHT = 20;
+      const RUNES_MIN_GAIN = 0.5;
+      // The first three items win more partly because winning players finish them, so ask for more.
+      const CORE_MIN_GAIN = 1;
+      const CORE_MIN_SHARED = 2;
+      // Rarer cores are mostly answers to one kind of enemy team, which the counter swaps take care of.
+      const CORE_MIN_POPULARITY = 0.25;
+
+      /** Rows [key, win, weight] with every win rate pulled towards their common average. */
+      function trustedChoices(rows) {
+        const total = rows.reduce((a, [, , weight]) => a + weight, 0);
+        const average = rows.reduce((a, [, win, weight]) => a + win * weight, 0) / total;
+        const choices = rows.map(([names, win, weight]) => ({
+          names, win, weight,
+          trusted: average + (win - average) * weight / (weight + CHOICE_HALF_TRUST)
+        }));
+        return { average, choices };
+      }
+
+      const sameNames = (a, b) => a.length === b.length && a.every(n => b.includes(n));
+
+      function pickMeasuredRunes(runes, rows) {
+        if (!rows?.length) return null;
+        const { average, choices } = trustedChoices(rows);
+        const guide = choices.find(({ names: [keystone, ...rest] }) =>
+          keystone === runes.keystone && sameNames(rest, [...runes.primary, runes.secondary]));
+        const best = choices
+          .filter(c => c.weight >= CHOICE_MIN_WEIGHT && c.names.slice(1).every(n => RUNE_ICON_MAP[n]))
+          .sort((a, b) => b.trusted - a.trusted)[0];
+        if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < RUNES_MIN_GAIN) return null;
+        const [keystone, ...rest] = best.names;
+        return { runes: { keystone, primary: rest.slice(0, 3), secondary: rest[3] }, gain: best.win - (guide?.win ?? average), guideWin: guide?.win ?? null };
+      }
+
+      /** The same three items bought in another order count as one core, in its most common order. */
+      function mergeCoreOrders(rows) {
+        const merged = new Map();
+        rows.forEach(([names, win, weight]) => {
+          const key = [...names].sort().join('|');
+          const core = merged.get(key) || { names, top: 0, wins: 0, weight: 0 };
+          if (weight > core.top) { core.names = names; core.top = weight; }
+          core.wins += win * weight;
+          core.weight += weight;
+          merged.set(key, core);
+        });
+        return [...merged.values()].map(c => [c.names, c.wins / c.weight, c.weight]);
+      }
+
+      /** The guide's five items led by the measured three; a new item takes the place of the guide's early one. */
+      function buildAroundCore(guideCore, names) {
+        const rest = guideCore.filter(n => !names.includes(n));
+        const added = names.filter(n => !guideCore.includes(n)).length;
+        if (added) {
+          const early = rest.filter(n => guideCore.indexOf(n) < 3);
+          rest.splice(rest.indexOf(early[early.length - 1]), added);
+        }
+        return [...names, ...rest];
+      }
+
+      function pickMeasuredCore(guideCore, rows) {
+        if (!rows?.length) return null;
+        const { average, choices } = trustedChoices(mergeCoreOrders(rows));
+        const guide = choices.find(c => sameNames(c.names, guideCore.slice(0, 3)));
+        const banned = new Set(DB?.blacklist?.items || []);
+        const minWeight = Math.max(CHOICE_MIN_WEIGHT, CORE_MIN_POPULARITY * Math.max(...choices.map(c => c.weight)));
+        const best = choices
+          .filter(c => c.weight >= minWeight
+            && c.names.every(n => ITEMS_BY_NAME[n] && !banned.has(n))
+            && c.names.filter(n => guideCore.includes(n)).length >= CORE_MIN_SHARED)
+          .map(c => ({ ...c, core: buildAroundCore(guideCore, c.names) }))
+          .filter(c => c.core.length === 5
+            && c.core.every((n, i) => !findWrfExclusiveConflict(n, c.core, i, { includeAntiTags: true })))
+          .sort((a, b) => b.trusted - a.trusted)[0];
+        if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < CORE_MIN_GAIN) return null;
+        return { core: best.core, names: best.names, gain: best.win - (guide?.win ?? average), guideWin: guide?.win ?? null };
+      }
+
+      /** The guide build with the measured choices in it, or the very same object when nothing beats it. */
+      function withMeasuredChoices(build, champObj, lane) {
+        const measured = champObj?.measured?.[lane];
+        if (!build || !measured) return build;
+        const runes = pickMeasuredRunes(build.runes, measured.runes);
+        const core = pickMeasuredCore(build.core, measured.cores);
+        if (!runes && !core) return build;
+        const over = (pick, guides) => `${pick.gain.toFixed(1)} points more than ${pick.guideWin === null ? 'the average choice' : guides}`;
+        const notes = [];
+        if (runes) notes.push(`Runes: this page won ${over(runes, "the guide's page")} in Diamond+ games.`);
+        if (core) notes.push(`Items: starting with ${core.names.join(' + ')} won ${over(core, "the guide's first three")} in Diamond+ games.`);
+        const picked = {
+          ...build,
+          runes: runes ? runes.runes : build.runes,
+          core: core ? core.core : build.core,
+          source: `${build.source} + measured ${[runes && 'runes', core && 'items'].filter(Boolean).join(' & ')}`,
+          measuredNotes: notes
+        };
+        picked.sustain = computeCustomSustainSummary(picked);
+        return picked;
+      }
+
       // A synced lane build is only used when every part of it is known to this app version.
       // Anything incomplete falls through to the champion's primary build.
       function isUsableLaneBuild(b) {
@@ -3807,8 +3978,11 @@
         }
       }
 
-      // Who counters this champion in the given lane. Without a list for that lane, any lane's counters count.
+      // Who counters this champion in the given lane: measured results where there are enough, then the
+      // site's list for the lane, then its list for any lane.
       function getCounteredBy(champObj, lane = '') {
+        const measured = lane ? getMeasuredCounters(champObj, lane) : null;
+        if (measured) return measured;
         const own = lane && champObj?.counteredByLane?.[lane];
         return (Array.isArray(own) && own.length) ? own : (champObj?.counteredBy || []);
       }
@@ -3842,9 +4016,15 @@
         return champObj.build;
       }
 
+      /** The build shown when the player has no custom one: the guide's, with better measured choices in it. */
+      function getRecommendedBuild(champObj, roleKey, targetLane = '') {
+        const lane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj?.lanes?.[0] || ''));
+        return withMeasuredChoices(getBaseDefaultBuild(champObj, roleKey, targetLane), champObj, lane);
+      }
+
       function getEffectiveBuild(champObj, roleKey, targetLane = '') {
         if (!champObj) return null;
-        const base = getBaseDefaultBuild(champObj, roleKey, targetLane);
+        const base = getRecommendedBuild(champObj, roleKey, targetLane);
         const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
         const slots = getCustomSlotsFor(champObj.name, resolvedLane);
         const hasCustom = Object.keys(slots).length > 0;
@@ -3872,6 +4052,7 @@
           activeSlotLabel: slotLabel,
           customSlots: slots,
           source: `★ ${slotLabel}`,
+          measuredNotes: null,
           core: custom.core.slice(0, 5),
           bootT2: custom.bootT2 || base.bootT2,
           bootT3: custom.bootT3 || base.bootT3,
@@ -3972,7 +4153,9 @@
         };
       }
 
-      function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx = null) {
+      /** The base build with everything the lane itself changes: support starter, Smite and lane spells. */
+      function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
+        const ctx = { champObj, threatSet, draftCtx };
         const activeLane = (draftCtx && draftCtx.myRole)
           ? draftCtx.myRole
           : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
@@ -3987,10 +4170,10 @@
           locked: false,
           reason: ''
         }));
-        let bootT2 = b.bootT2;
-        let bootT3 = b.bootT3;
-        let bootSwapped = false;
-        let bootReason = '';
+        ctx.bootT2 = b.bootT2;
+        ctx.bootT3 = b.bootT3;
+        ctx.bootSwapped = false;
+        ctx.bootReason = '';
 
         // Full Rune state (Keystone + 3 Primary + 1 Secondary) with slot-level locking
         const keystone = b.runes.keystone;
@@ -4139,13 +4322,20 @@
           }
         }
 
+        return Object.assign(ctx, {
+          activeLane, b, effArchetype, group, items, keystone, primaryRunesObj, secondaryRuneObj, runeSwaps,
+          primaryTree, notes, isJungleRole, isSupportRole, spellsObj
+        });
+      }
+
+      /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
+      function addSwapTools(ctx) {
+        const {
+          isJungleRole, spellsObj, items, group, effArchetype, primaryRunesObj, secondaryRuneObj, isSupportRole,
+          b, primaryTree, runeSwaps, notes
+        } = ctx;
+
         const hasSmite = isJungleRole || spellsObj.some(s => s.name === 'Smite');
-        const PROTECTED_STARTERS = SUPPORT_STARTER_ITEMS;
-        const isDynamicActiveItem = isWrfActiveItem;
-        const getDynamicExclusiveGroups = getWrfExclusiveGroups;
-        const isDynamicAntiHeal = isWrfAntiHeal;
-        const isDynamicAntiShield = isWrfAntiShield;
-        const findExclusiveConflictIdx = findWrfExclusiveConflictIdx;
         const CRIT_ITEMS_25 = new Set([
           'Essence Reaver', 'Fiendhunter Bolts', 'Galeforce', 'Hexoptics C44',
           'Immortal Shieldbow', 'Infinity Edge', "Lord Dominik's Regard",
@@ -4187,7 +4377,7 @@
           const curCrit = countCritItems();
           let effectiveIndices = candidateIndices;
           let allowLockedPenSwap = false;
-          const exclConflictIdx = findExclusiveConflictIdx(itemName, items.map(x => x.item));
+          const exclConflictIdx = findWrfExclusiveConflictIdx(itemName, items.map(x => x.item));
           if (exclConflictIdx !== -1) {
             const isPenConflict = (ARMOR_PEN_PCT_ITEMS.has(itemName) && ARMOR_PEN_PCT_ITEMS.has(items[exclConflictIdx].item))
               || (MAGIC_PEN_PCT_ITEMS.has(itemName) && MAGIC_PEN_PCT_ITEMS.has(items[exclConflictIdx].item));
@@ -4214,7 +4404,7 @@
               if (group === 'ENCHANTER' && isSupportRole && (idx === 0 || idx === 1)) continue;
               // - All other classes (AP, AD_MELEE, TANK, non-Support Enchanter): protect Slot #1 core identity
               if (idx === 0) continue;
-              if (isSupportRole && idx === 0 && PROTECTED_STARTERS.has(slot.item)) continue;
+              if (isSupportRole && idx === 0 && SUPPORT_STARTER_ITEMS.has(slot.item)) continue;
               // Protect capstone multipliers: Infinity Edge (Crit) & Rabadon's Deathcap (AP)
               if ((protectIE || isCritMeleeBuild) && slot.item === 'Infinity Edge') continue;
               if (group === 'AP' && slot.item === "Rabadon's Deathcap") continue;
@@ -4250,15 +4440,15 @@
         };
 
         const setCounterBoots = (newT2, newT3, reason) => {
-          bootT2 = newT2;
-          bootT3 = newT3;
+          ctx.bootT2 = newT2;
+          ctx.bootT3 = newT3;
           if (b.bootT2 !== newT2) {
-            bootSwapped = true;
-            bootReason = reason;
+            ctx.bootSwapped = true;
+            ctx.bootReason = reason;
             return `Swapped ${b.bootT3} → ${newT3}`;
           }
-          bootSwapped = false;
-          bootReason = '';
+          ctx.bootSwapped = false;
+          ctx.bootReason = '';
           return `Kept ${newT3} (base boots)`;
         };
 
@@ -4321,10 +4511,22 @@
           notes.push(`Using Patch ${DB.patch} ${effArchetype} Template — tap WildRiftFire ↗ for exact guide.`);
         }
 
+        Object.assign(ctx, {
+          hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, placeCounterItem, setCounterBoots,
+          applyCounterRune, applyCounterSpell
+        });
+      }
+
+      /** Anti-heal items, runes and Ignite. */
+      function counterHealing(ctx) {
+        const {
+          threatSet, items, group, placeCounterItem, effArchetype, isSupportRole, applyCounterSpell, notes
+        } = ctx;
+
         // 1. vs Healing (Anti-Heal / Grievous Wounds + Support Ignite Swap — never doubles existing Anti-Heal e.g. Urgot Thornmail)
         if (threatSet.has('healing')) {
           const parts = [];
-          const existingGwIdx = items.findIndex(x => isDynamicAntiHeal(x.item));
+          const existingGwIdx = items.findIndex(x => isWrfAntiHeal(x.item));
           if (existingGwIdx !== -1) {
             items[existingGwIdx].locked = true;
             parts.push(`Kept ${items[existingGwIdx].item} (Slot #${existingGwIdx + 1}, 50% Grievous Wounds — no duplicate Anti-Heal)`);
@@ -4384,6 +4586,11 @@
           }
           if (parts.length) notes.push(`vs Healing: ${parts.join('; ')}.`);
         }
+      }
+
+      /** Keeps penetration the build already has before later stages look for a slot. */
+      function lockPenVsTanks(ctx) {
+        const { threatSet, group, items } = ctx;
 
         // 1B. Pre-lock existing Armor/Magic Pen when Heavy Tanks are active across ALL carry classes so CC/Burst/Shields never erase core pen!
         if (threatSet.has('tanks')) {
@@ -4403,6 +4610,106 @@
             if (existingApPen !== -1) items[existingApPen].locked = true;
           }
         }
+      }
+
+      /** Penetration and tank-shredding items and runes. */
+      function counterTanks(ctx) {
+        const {
+          threatSet, group, items, placeCounterItem, effArchetype, applyCounterRune, notes, isCritMeleeBuild,
+          draftEnemyList
+        } = ctx;
+
+        // 4. vs Heavy Tanks (Never overwrites locked slots!)
+        if (threatSet.has('tanks')) {
+          if (group === 'AP') {
+            const parts = [];
+            const existingPen = items.findIndex(x => MAGIC_PEN_PCT_ITEMS.has(x.item));
+            if (existingPen !== -1) {
+              items[existingPen].locked = true;
+              parts.push(`Kept ${items[existingPen].item} for Magic Pen`);
+            } else {
+              const rPen = placeCounterItem('Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
+              if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → Void Staff (Slot #${rPen.idx + 1})`);
+            }
+            if (effArchetype !== 'AP Assassin') {
+              const rBurn = placeCounterItem("Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]);
+              if (rBurn.status === 'swapped') parts.push(`Swapped ${rBurn.oldItem} → Liandry's Torment (Slot #${rBurn.idx + 1})`);
+              else if (rBurn.status === 'kept') { items[rBurn.idx].locked = true; parts.push(`Kept Liandry's Torment (Slot #${rBurn.idx + 1})`); }
+            }
+            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
+            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
+            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
+            if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
+          } else if (group === 'AD_MELEE') {
+            const parts = [];
+            const existingShred = items.findIndex(x =>
+              x.item === 'Black Cleaver' || x.item === 'Divine Sunderer' || x.item === 'Blade of the Ruined King'
+              || x.item === "Serylda's Grudge" || x.item === "Lord Dominik's Regard" || x.item === 'Mortal Reminder' || x.item === 'Terminus'
+            );
+            if (existingShred !== -1) {
+              items[existingShred].locked = true;
+              parts.push(`Kept ${items[existingShred].item} (Slot #${existingShred + 1}) for Armor Pen`);
+            } else if (isCritMeleeBuild) {
+              const r = placeCounterItem("Lord Dominik's Regard", '+35% Armor Pen + Giant Slayer + 25% Crit.', [3, 4, 2], { protectIE: true });
+              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Lord Dominik's Regard (Slot #${r.idx + 1})`);
+            } else if (effArchetype === 'AD Assassin') {
+              const r = placeCounterItem("Serylda's Grudge", '+35% Armor Pen + Slow vs armored targets.', [3, 4, 2]);
+              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Serylda's Grudge (Slot #${r.idx + 1})`);
+            } else {
+              const r = placeCounterItem('Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
+              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Black Cleaver (Slot #${r.idx + 1})`);
+            }
+            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs high-HP frontline.');
+            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
+            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
+            if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
+          } else if (group === 'ADC') {
+            const parts = [];
+            let penItem = items.find(x => x.item === 'Mortal Reminder' || x.item === "Lord Dominik's Regard" || x.item === 'Terminus' || x.item === "Serylda's Grudge");
+            if (!penItem) {
+              const penPick = effArchetype === 'On-Hit' ? 'Terminus' : "Lord Dominik's Regard";
+              const rPen = placeCounterItem(penPick, penPick === 'Terminus' ? '30% Dual Pen + On-Hit.' : '+35% Armor Pen + Giant Slayer.', [2, 3, 4, 1], { protectIE: true });
+              if (rPen.status === 'swapped') {
+                parts.push(`Swapped ${rPen.oldItem} → ${penPick} (Slot #${rPen.idx + 1})`);
+                penItem = items[rPen.idx];
+              }
+            } else {
+              penItem.locked = true;
+              parts.push(`Kept ${penItem.item} for Armor Pen`);
+            }
+            const hpStackerEnemies = draftEnemyList.filter(e => HP_STACKER_TANKS.has(e.name));
+            const needsBotrkForCrit = effArchetype !== 'Crit' || draftEnemyList.length === 0 || hpStackerEnemies.length >= 1;
+            if (needsBotrkForCrit) {
+              const botrkReason = hpStackerEnemies.length
+                ? `+12% LS + 7% Current HP On-Hit vs HP stackers (${hpStackerEnemies.map(e => e.name).slice(0, 2).join(', ')}).`
+                : '+12% LS + 7% Current HP On-Hit.';
+              const rBotrk = placeCounterItem('Blade of the Ruined King', botrkReason, [4, 3, 2, 1], { protectIE: true });
+              if (rBotrk.status === 'swapped') parts.push(`Swapped ${rBotrk.oldItem} → Blade of the Ruined King (Slot #${rBotrk.idx + 1})`);
+              else if (rBotrk.status === 'kept') { items[rBotrk.idx].locked = true; parts.push(`Kept Blade of the Ruined King (Slot #${rBotrk.idx + 1})`); }
+              else if (rBotrk.status === 'crit_floor') parts.push(`Protected 75% Crit core (${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred tanks; flex BotRK only if dropping Slot #5)`);
+              else parts.push(`Optional flex: Blade of the Ruined King`);
+            } else {
+              parts.push(`${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred Armor tanks (kept Slot #5 over BotRK — no high-HP stackers)`);
+            }
+
+            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
+            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
+            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
+            notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
+          } else if (group === 'TANK') {
+            const hasTankDmg = items.find(x => x.item === 'Abyssal Mask' || x.item === 'Sunfire Aegis' || x.item === 'Hollow Radiance');
+            if (hasTankDmg) {
+              notes.push(`vs Heavy Tanks: ${hasTankDmg.item} helps win extended frontline fights (flex Abyssal Mask if team is AP-heavy).`);
+            } else {
+              notes.push(`vs Heavy Tanks (Tip): Flex Abyssal Mask (+12% team magic dmg) or Sunfire Aegis for prolonged tank fights.`);
+            }
+          }
+        }
+      }
+
+      /** Anti-shield items for everyone but marksmen. */
+      function counterShields(ctx) {
+        const { threatSet, group, placeCounterItem, notes, items, isCritMeleeBuild } = ctx;
 
         // 2. vs Heavy Shields (Non-ADC runs immediately; ADC Serpent's Fang deferred after CC/Burst/Tanks so survival & core always win!)
         if (threatSet.has('shields') && group !== 'ADC') {
@@ -4430,6 +4737,36 @@
             notes.push(`vs Shields: Coordinate with AD (Serpent's Fang) or AP (Oceanid's Trident).`);
           }
         }
+      }
+
+      /** Marksmen wait until survival and penetration have their slots. */
+      function counterShieldsAsMarksman(ctx) {
+        const { threatSet, group, placeCounterItem, minCritFloor, notes, items } = ctx;
+
+        // 4B. vs Heavy Shields (Deferred ADC Pass — Survival & Armor Pen take priority over 45% Ranged Serpent's Fang!)
+        if (threatSet.has('shields') && group === 'ADC') {
+          const r = placeCounterItem(
+            "Serpent's Fang",
+            'Cuts enemy shields up to 45% (Ranged).',
+            [4, 3],
+            { protectIE: true, nonCritOnly: minCritFloor > 0 }
+          );
+          if (r.status === 'swapped') {
+            notes.push(`vs Shields: Swapped ${r.oldItem} → Serpent's Fang in Slot #${r.idx + 1}.`);
+          } else if (r.status === 'kept') {
+            items[r.idx].locked = true;
+            notes.push(`vs Shields: Kept Serpent's Fang in Slot #${r.idx + 1}.`);
+          } else {
+            notes.push(`vs Shields (Core & Defense Protected): Let AD melee carry Serpent's Fang (60% vs 45% Ranged) or AP carry Oceanid's Trident.`);
+          }
+        }
+      }
+
+      /** Armor against critical strikes and fast attackers. */
+      function counterCrit(ctx) {
+        const {
+          draftCtx, threatSet, group, placeCounterItem, items, notes, effArchetype, champObj, applyCounterSpell
+        } = ctx;
 
         // 2B. vs Heavy Crit (Randuin's Omen) & High-AS / On-Hit Carries (Frozen Heart)
         // Runs independently of CC/AP/Burst so Tank Supports & Tanks never miss anti-crit itemization!
@@ -4471,7 +4808,7 @@
             }
           } else if (group === 'ENCHANTER') {
             const parts = [];
-            const activeReservedForCc = threatSet.has('cc') || items.some(x => x.locked && isDynamicActiveItem(x.item));
+            const activeReservedForCc = threatSet.has('cc') || items.some(x => x.locked && isWrfActiveItem(x.item));
             const critDefPick = activeReservedForCc ? "Knight's Vow" : 'Locket of the Iron Solari';
             const critDefReason = activeReservedForCc
               ? "+40 Armor + 200 HP & redirects 12% of carry damage (keeps 1-Active slot free for Mikael's Cleanse)."
@@ -4506,6 +4843,13 @@
             notes.push(`vs On-Hit / High AS (${asNames}): Kept Frozen Heart (Slot #${r.idx + 1}, -25% AS Aura).`);
           }
         }
+
+        Object.assign(ctx, { _critEnemies });
+      }
+
+      /** What kind of burst the enemies deal, and the defensive item that fits a marksman. */
+      function readEnemyDamage(ctx) {
+        const { draftCtx, threatSet, group, effArchetype, items } = ctx;
 
         // 3. vs Hard CC / Heavy AP / Burst (Items + Boots + Runes + Summoner Spells!)
         const draftEnemyList = (draftCtx && Array.isArray(draftCtx.enemies)) ? draftCtx.enemies.filter(Boolean) : [];
@@ -4595,6 +4939,21 @@
           };
         };
 
+        Object.assign(ctx, {
+          draftEnemyList, hasFedAp, hasFedAdBurst, hasFedCrit, draftApCount, draftAdBurstCount, draftApBurstCount,
+          isPureHeavyApBurst, isPureAdBurst, hasSuppressionEnemy, hasMilioAlly, pickAdcDefensiveItem
+        });
+      }
+
+      /** Tenacity, cleanse and survival against lockdown, magic damage and burst. */
+      function counterCcAndBurst(ctx) {
+        const {
+          threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
+          effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
+          applyCounterRune, isSupportRole, applyCounterSpell, draftEnemyList, hasFedAp, isPureAdBurst, notes,
+          _critEnemies
+        } = ctx;
+
         if (threatSet.has('cc')) {
           const parts = [];
           let itemPick, itemReason;
@@ -4673,7 +5032,7 @@
           } else if (r.status === 'kept') {
             items[r.idx].locked = true;
             parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`);
-          } else if (r.status === 'exclusive_conflict' && isDynamicActiveItem(itemPick)) {
+          } else if (r.status === 'exclusive_conflict' && isWrfActiveItem(itemPick)) {
             const fbPick = group === 'AP' ? "Banshee's Veil" : (group === 'ENCHANTER' ? "Knight's Vow" : (group === 'ADC' ? 'Guardian Angel' : "Sterak's Gage"));
             const rFb = placeCounterItem(fbPick, `Non-active defensive fallback (keeps ${r.oldItem} as your 1 Active item).`, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
             if (rFb.status === 'swapped') parts.push(`Kept Active ${r.oldItem} — Swapped ${rFb.oldItem} → ${fbPick} (Slot #${rFb.idx + 1})`);
@@ -4767,7 +5126,7 @@
           if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${itemPick} (Slot #${r.idx + 1})`);
           else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`); }
           else if (r.status === 'lifeline_conflict') parts.push(`Kept protected ${r.oldItem} in Slot #${r.idx + 1} (Lifeline unique — skipped ${itemPick})`);
-          else if (r.status === 'exclusive_conflict' && isDynamicActiveItem(itemPick)) {
+          else if (r.status === 'exclusive_conflict' && isWrfActiveItem(itemPick)) {
             const fbPick = (group === 'AP' || group === 'ENCHANTER') ? "Banshee's Veil" : 'Maw of Malmortius';
             const rFb = placeCounterItem(fbPick, `Non-active MR fallback (keeps ${r.oldItem} as your 1 Active item).`, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
             if (rFb.status === 'swapped') parts.push(`Kept Active ${r.oldItem} — Swapped ${rFb.oldItem} → ${fbPick} (Slot #${rFb.idx + 1})`);
@@ -4831,7 +5190,7 @@
           if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${itemPick} (Slot #${r.idx + 1})`);
           else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`); }
           else if (r.status === 'lifeline_conflict') parts.push(`Kept protected ${r.oldItem} in Slot #${r.idx + 1} (Lifeline unique — skipped ${itemPick})`);
-          else if (r.status === 'exclusive_conflict' && isDynamicActiveItem(itemPick)) {
+          else if (r.status === 'exclusive_conflict' && isWrfActiveItem(itemPick)) {
             const fbPick = group === 'AP' ? (effArchetype === 'AP Bruiser' ? 'Riftmaker' : "Banshee's Veil")
               : (group === 'ENCHANTER' ? "Knight's Vow" : (group === 'TANK' ? "Amaranth's Twinguard" : 'Guardian Angel'));
             const rFb = placeCounterItem(fbPick, `Non-active anti-burst fallback (keeps ${r.oldItem} as your 1 Active item).`, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
@@ -4855,6 +5214,14 @@
           }
           notes.push(`vs Burst/Dive: ${parts.join('; ')}.`);
         }
+      }
+
+      /** Defensive boots only when the enemy team really asks for them. */
+      function chooseBoots(ctx) {
+        const {
+          draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftApCount, draftAdBurstCount,
+          draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies
+        } = ctx;
 
         // 3B. Smart Realistic Boots Engine (All 144 Champions, All 5 Lanes):
         // Keeps core offensive boots (Berserker's / Mana / Dynamism / Ionian / Gluttonous) in balanced matches,
@@ -4946,111 +5313,14 @@
             }
           }
         }
+      }
 
-        // 4. vs Heavy Tanks (Never overwrites locked slots!)
-        if (threatSet.has('tanks')) {
-          if (group === 'AP') {
-            const parts = [];
-            const existingPen = items.findIndex(x => MAGIC_PEN_PCT_ITEMS.has(x.item));
-            if (existingPen !== -1) {
-              items[existingPen].locked = true;
-              parts.push(`Kept ${items[existingPen].item} for Magic Pen`);
-            } else {
-              const rPen = placeCounterItem('Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
-              if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → Void Staff (Slot #${rPen.idx + 1})`);
-            }
-            if (effArchetype !== 'AP Assassin') {
-              const rBurn = placeCounterItem("Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]);
-              if (rBurn.status === 'swapped') parts.push(`Swapped ${rBurn.oldItem} → Liandry's Torment (Slot #${rBurn.idx + 1})`);
-              else if (rBurn.status === 'kept') { items[rBurn.idx].locked = true; parts.push(`Kept Liandry's Torment (Slot #${rBurn.idx + 1})`); }
-            }
-            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
-            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
-            if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
-          } else if (group === 'AD_MELEE') {
-            const parts = [];
-            const existingShred = items.findIndex(x =>
-              x.item === 'Black Cleaver' || x.item === 'Divine Sunderer' || x.item === 'Blade of the Ruined King'
-              || x.item === "Serylda's Grudge" || x.item === "Lord Dominik's Regard" || x.item === 'Mortal Reminder' || x.item === 'Terminus'
-            );
-            if (existingShred !== -1) {
-              items[existingShred].locked = true;
-              parts.push(`Kept ${items[existingShred].item} (Slot #${existingShred + 1}) for Armor Pen`);
-            } else if (isCritMeleeBuild) {
-              const r = placeCounterItem("Lord Dominik's Regard", '+35% Armor Pen + Giant Slayer + 25% Crit.', [3, 4, 2], { protectIE: true });
-              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Lord Dominik's Regard (Slot #${r.idx + 1})`);
-            } else if (effArchetype === 'AD Assassin') {
-              const r = placeCounterItem("Serylda's Grudge", '+35% Armor Pen + Slow vs armored targets.', [3, 4, 2]);
-              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Serylda's Grudge (Slot #${r.idx + 1})`);
-            } else {
-              const r = placeCounterItem('Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
-              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Black Cleaver (Slot #${r.idx + 1})`);
-            }
-            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs high-HP frontline.');
-            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
-            if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
-          } else if (group === 'ADC') {
-            const parts = [];
-            let penItem = items.find(x => x.item === 'Mortal Reminder' || x.item === "Lord Dominik's Regard" || x.item === 'Terminus' || x.item === "Serylda's Grudge");
-            if (!penItem) {
-              const penPick = effArchetype === 'On-Hit' ? 'Terminus' : "Lord Dominik's Regard";
-              const rPen = placeCounterItem(penPick, penPick === 'Terminus' ? '30% Dual Pen + On-Hit.' : '+35% Armor Pen + Giant Slayer.', [2, 3, 4, 1], { protectIE: true });
-              if (rPen.status === 'swapped') {
-                parts.push(`Swapped ${rPen.oldItem} → ${penPick} (Slot #${rPen.idx + 1})`);
-                penItem = items[rPen.idx];
-              }
-            } else {
-              penItem.locked = true;
-              parts.push(`Kept ${penItem.item} for Armor Pen`);
-            }
-            const hpStackerEnemies = draftEnemyList.filter(e => HP_STACKER_TANKS.has(e.name));
-            const needsBotrkForCrit = effArchetype !== 'Crit' || draftEnemyList.length === 0 || hpStackerEnemies.length >= 1;
-            if (needsBotrkForCrit) {
-              const botrkReason = hpStackerEnemies.length
-                ? `+12% LS + 7% Current HP On-Hit vs HP stackers (${hpStackerEnemies.map(e => e.name).slice(0, 2).join(', ')}).`
-                : '+12% LS + 7% Current HP On-Hit.';
-              const rBotrk = placeCounterItem('Blade of the Ruined King', botrkReason, [4, 3, 2, 1], { protectIE: true });
-              if (rBotrk.status === 'swapped') parts.push(`Swapped ${rBotrk.oldItem} → Blade of the Ruined King (Slot #${rBotrk.idx + 1})`);
-              else if (rBotrk.status === 'kept') { items[rBotrk.idx].locked = true; parts.push(`Kept Blade of the Ruined King (Slot #${rBotrk.idx + 1})`); }
-              else if (rBotrk.status === 'crit_floor') parts.push(`Protected 75% Crit core (${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred tanks; flex BotRK only if dropping Slot #5)`);
-              else parts.push(`Optional flex: Blade of the Ruined King`);
-            } else {
-              parts.push(`${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred Armor tanks (kept Slot #5 over BotRK — no high-HP stackers)`);
-            }
-
-            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
-            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
-            notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
-          } else if (group === 'TANK') {
-            const hasTankDmg = items.find(x => x.item === 'Abyssal Mask' || x.item === 'Sunfire Aegis' || x.item === 'Hollow Radiance');
-            if (hasTankDmg) {
-              notes.push(`vs Heavy Tanks: ${hasTankDmg.item} helps win extended frontline fights (flex Abyssal Mask if team is AP-heavy).`);
-            } else {
-              notes.push(`vs Heavy Tanks (Tip): Flex Abyssal Mask (+12% team magic dmg) or Sunfire Aegis for prolonged tank fights.`);
-            }
-          }
-        }
-
-        // 4B. vs Heavy Shields (Deferred ADC Pass — Survival & Armor Pen take priority over 45% Ranged Serpent's Fang!)
-        if (threatSet.has('shields') && group === 'ADC') {
-          const r = placeCounterItem(
-            "Serpent's Fang",
-            'Cuts enemy shields up to 45% (Ranged).',
-            [4, 3],
-            { protectIE: true, nonCritOnly: minCritFloor > 0 }
-          );
-          if (r.status === 'swapped') {
-            notes.push(`vs Shields: Swapped ${r.oldItem} → Serpent's Fang in Slot #${r.idx + 1}.`);
-          } else if (r.status === 'kept') {
-            items[r.idx].locked = true;
-            notes.push(`vs Shields: Kept Serpent's Fang in Slot #${r.idx + 1}.`);
-          } else {
-            notes.push(`vs Shields (Core & Defense Protected): Let AD melee carry Serpent's Fang (60% vs 45% Ranged) or AP carry Oceanid's Trident.`);
-          }
-        }
+      /** Healing and regeneration against poke. */
+      function addSustain(ctx) {
+        const {
+          threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, applyCounterRune,
+          primaryRunesObj, secondaryRuneObj, notes, champObj, isSupportRole, isJungleRole, isCritMeleeBuild
+        } = ctx;
 
         // 5. Sustain / vs Poke (Items + Boots + Second Wind / Legend: Bloodline!)
         if (threatSet.has('sustain') || threatSet.has('poke')) {
@@ -5150,9 +5420,17 @@
             if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
           }
         }
+      }
+
+      /** Finishing rune and bot lane summoner spells for this exact draft. */
+      function adaptToDraft(ctx) {
+        const {
+          draftCtx, activeLane, threatSet, champObj, group, primaryTree, primaryRunesObj, applyCounterRune, notes,
+          effArchetype, isCritMeleeBuild, items, hasSmite, spellsObj, applyCounterSpell
+        } = ctx;
 
         // 6. Smart Cut Down vs Coup de Grace & Bot Lane Duo Spell Coordination (v3.5)
-        let duoSynergyInfo = null;
+        ctx.duoSynergyInfo = null;
         if (draftCtx) {
           const ctxRole = draftCtx.myRole || activeLane;
           const allyPartner = (ctxRole === 'Dragon' || ctxRole === 'Support') ? (draftCtx.allyPartner || null) : null;
@@ -5161,7 +5439,7 @@
           const isAllInAdc = ALL_IN_ADCS.has(champObj.name);
 
           if (allyPartner) {
-            duoSynergyInfo = checkBotSynergy(ctxRole, champObj, allyPartner) || {
+            ctx.duoSynergyInfo = checkBotSynergy(ctxRole, champObj, allyPartner) || {
               score: 0,
               styleTag: ENGAGE_SUPPORTS.has(allyPartner.name) ? 'Engage Bot Lane' : (allyPartner.archetype === 'Enchanter' ? 'Enchanter Bot Lane' : 'Bot Lane Sync'),
               reason: `Paired with ${allyPartner.name}`
@@ -5288,7 +5566,7 @@
                 notes.push(`Bot Spell Sync (${allyPartner.name} • Heal): Keep ${secondSp} alongside Ally Heal (no double Heal).`);
               } else if (ENGAGE_SUPPORTS.has(allyPartner.name) && !threatSet.has('burst')) {
                 const secondSp = spellsObj.find(s => s.name !== 'Flash')?.name || 'Barrier';
-                notes.push(`Bot Lane Sync (${allyPartner.name} • ${allySecondSpell}): ${duoSynergyInfo.styleTag} — play off ${allyPartner.name}'s engage with Flash + ${secondSp}.`);
+                notes.push(`Bot Lane Sync (${allyPartner.name} • ${allySecondSpell}): ${ctx.duoSynergyInfo.styleTag} — play off ${allyPartner.name}'s engage with Flash + ${secondSp}.`);
               }
             } else if (ctxRole === 'Support') {
               // Scenario 1 (Support): Avoid Double Heal when Ally ADC brings Heal
@@ -5319,6 +5597,11 @@
             }
           }
         }
+      }
+
+      /** Never leaves an attack speed marksman without any. */
+      function keepAttackSpeed(ctx) {
+        const { group, champObj, b, items, primaryRunesObj, secondaryRuneObj, primaryTree, runeSwaps, notes } = ctx;
 
         // 7. Zero-Attack-Speed Safeguard for AS-based ADCs:
         // If counter swaps remove every AS item & AS boots from an ADC whose base build has AS,
@@ -5331,7 +5614,7 @@
             return /\+\d+%\s*AS\b/i.test(meta.stats || '');
           };
           const baseHasAS = b.core.some(hasAttackSpeedStat) || hasAttackSpeedStat(b.bootT2) || hasAttackSpeedStat(b.bootT3);
-          const finalHasAS = items.some(x => hasAttackSpeedStat(x.item)) || hasAttackSpeedStat(bootT2) || hasAttackSpeedStat(bootT3);
+          const finalHasAS = items.some(x => hasAttackSpeedStat(x.item)) || hasAttackSpeedStat(ctx.bootT2) || hasAttackSpeedStat(ctx.bootT3);
           const alreadyHasAlacrity = primaryRunesObj.some(r => r.name === 'Legend: Alacrity') || secondaryRuneObj.name === 'Legend: Alacrity';
 
           if (baseHasAS && !finalHasAS && !alreadyHasAlacrity) {
@@ -5376,6 +5659,11 @@
             }
           }
         }
+      }
+
+      /** The sustain line, from the final items, boots and runes. */
+      function describeSustain(ctx) {
+        const { primaryRunesObj, secondaryRuneObj, runeSwaps, spellsObj, b, items } = ctx;
 
         const primaryRunes = primaryRunesObj.map(r => r.name);
         const secondaryRune = secondaryRuneObj.name;
@@ -5383,8 +5671,8 @@
         const spellSwapped = spellsObj.some(s => s.swapped);
 
         // Recompute accurate sustainText strictly from final items + final boots + final runes
-        let sustainText = b.sustain;
-        if (items.some(x => x.swapped) || bootSwapped || runeSwapped) {
+        ctx.sustainText = b.sustain;
+        if (items.some(x => x.swapped) || ctx.bootSwapped || runeSwapped) {
           const sParts = [];
           if (items.some(x => x.item === 'Bloodthirster')) sParts.push('Bloodthirster (+15% LS)');
           if (items.some(x => x.item === 'Blade of the Ruined King')) sParts.push('BotRK (+12% LS)');
@@ -5405,15 +5693,22 @@
           if (items.some(x => x.item === 'Edge of Night')) sParts.push('Edge of Night (Spell Shield)');
           if (items.some(x => x.item === "Randuin's Omen")) sParts.push("Randuin's (-30% Crit)");
           if (items.some(x => x.item === 'Frozen Heart')) sParts.push('Frozen Heart (-25% AS)');
-          if (bootT3 === 'Immortal Treads') sParts.push('Immortal Treads (5–10% Omni)');
-          else if (bootT3 === 'Gunmetal Greaves') sParts.push('Gunmetal Greaves (+5% LS)');
-          else if (bootT3 === 'Chainlaced Crushers') sParts.push('Chainlaced Crushers (30% Tenacity)');
-          else if (bootT3 === 'Armored Advance') sParts.push('Armored Advance (-10% AA)');
+          if (ctx.bootT3 === 'Immortal Treads') sParts.push('Immortal Treads (5–10% Omni)');
+          else if (ctx.bootT3 === 'Gunmetal Greaves') sParts.push('Gunmetal Greaves (+5% LS)');
+          else if (ctx.bootT3 === 'Chainlaced Crushers') sParts.push('Chainlaced Crushers (30% Tenacity)');
+          else if (ctx.bootT3 === 'Armored Advance') sParts.push('Armored Advance (-10% AA)');
           if (primaryRunes.includes('Legend: Bloodline') || secondaryRune === 'Legend: Bloodline') sParts.push('Legend: Bloodline (1–7% Omni)');
           if (primaryRunes.includes('Perseverance') || secondaryRune === 'Perseverance') sParts.push('Perseverance (+10% Tenacity)');
           if (primaryRunes.includes('Second Wind') || secondaryRune === 'Second Wind') sParts.push('Second Wind Regen');
-          if (sParts.length) sustainText = sParts.join(' + ');
+          if (sParts.length) ctx.sustainText = sParts.join(' + ');
         }
+
+        Object.assign(ctx, { primaryRunes, secondaryRune, runeSwapped, spellSwapped });
+      }
+
+      /** Last safety net: one active item and no unique passive twice. */
+      function removeDuplicateUniques(ctx) {
+        const { group, items, notes } = ctx;
 
         // 6C. Runtime Exclusive-Group Sanitizer (Strict Wild Rift 1-Active-Item + Unique Passive Safety Net)
         {
@@ -5428,7 +5723,7 @@
           const seenExcl = new Map();
           for (let i = 0; i < items.length; i++) {
             const nm = items[i].item;
-            const grps = getDynamicExclusiveGroups(nm);
+            const grps = getWrfExclusiveGroups(nm);
             let conflictKey = null;
             for (const gKey of grps) {
               if (seenExcl.has(gKey)) {
@@ -5439,7 +5734,7 @@
             if (conflictKey) {
               const firstIdx = seenExcl.get(conflictKey);
               const curNameList = items.map(x => x.item);
-              const rep = sPool.find(c => !curNameList.includes(c) && findExclusiveConflictIdx(c, curNameList.filter((_, j) => j !== i)) === -1);
+              const rep = sPool.find(c => !curNameList.includes(c) && findWrfExclusiveConflictIdx(c, curNameList.filter((_, j) => j !== i)) === -1);
               if (rep) {
                 items[i] = {
                   item: rep,
@@ -5457,6 +5752,14 @@
             }
           }
         }
+      }
+
+      /** Up to three items to swap in later in the game. */
+      function suggestSpares(ctx) {
+        const {
+          items, draftEnemyList, draftAdBurstCount, draftApBurstCount, group, isCritMeleeBuild, isCritCore2,
+          isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy
+        } = ctx;
 
         // ==================== 7. SPARE / FLEX COUNTER ITEMS (ALL 144 CHAMPS × ALL SCENARIOS) ====================
         const spareItems = (() => {
@@ -5482,18 +5785,18 @@
             if (idx === 0) return true;
             if ((group === 'ADC' || isCritMeleeBuild || isCritCore2) && idx === 1) return true;
             if (group === 'ENCHANTER' && isSupportRole && idx === 1) return true;
-            if (isSupportRole && idx === 0 && PROTECTED_STARTERS.has(curNames[idx])) return true;
+            if (isSupportRole && idx === 0 && SUPPORT_STARTER_ITEMS.has(curNames[idx])) return true;
             return false;
           };
 
-          const hasActiveInBuild = curNames.some(nm => isDynamicActiveItem(nm));
+          const hasActiveInBuild = curNames.some(nm => isWrfActiveItem(nm));
           const pickSpareTargetSlot = (candName) => {
             // Wild Rift allows only 1 Active item: never show a 2nd Active item in FLEX HUD once an Active is in the build!
-            if (isDynamicActiveItem(candName) && hasActiveInBuild) return -1;
-            const exclIdx = findExclusiveConflictIdx(candName, curNames);
+            if (isWrfActiveItem(candName) && hasActiveInBuild) return -1;
+            const exclIdx = findWrfExclusiveConflictIdx(candName, curNames);
             if (exclIdx !== -1) return isProtectedSpareTarget(exclIdx) ? -1 : exclIdx;
-            if (isDynamicAntiHeal(candName) && curNames.some(nm => isDynamicAntiHeal(nm))) return -1;
-            if (isDynamicAntiShield(candName) && curNames.some(nm => isDynamicAntiShield(nm))) return -1;
+            if (isWrfAntiHeal(candName) && curNames.some(nm => isWrfAntiHeal(nm))) return -1;
+            if (isWrfAntiShield(candName) && curNames.some(nm => isWrfAntiShield(nm))) return -1;
 
             const incomingCrit = isCritItem(candName);
             const scanOrder = [4, 3, 2, 1];
@@ -5688,17 +5991,49 @@
           return cands.slice(0, 3);
         })();
 
+        Object.assign(ctx, { spareItems });
+      }
+
+      /**
+       * The champion's build adapted to the enemy threats and, with draftCtx, to the exact draft.
+       * Every stage reads and changes the same ctx. The order matters: a slot changed by one stage is
+       * locked for the next ones, so what comes first wins.
+       */
+      function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx = null) {
+        const ctx = startCounterBuild(champObj, threatSet, roleKey, draftCtx);
+        addSwapTools(ctx);
+        counterHealing(ctx);
+        lockPenVsTanks(ctx);
+        counterShields(ctx);
+        counterCrit(ctx);
+        readEnemyDamage(ctx);
+        counterCcAndBurst(ctx);
+        chooseBoots(ctx);
+        counterTanks(ctx);
+        counterShieldsAsMarksman(ctx);
+        addSustain(ctx);
+        adaptToDraft(ctx);
+        keepAttackSpeed(ctx);
+        describeSustain(ctx);
+        removeDuplicateUniques(ctx);
+        suggestSpares(ctx);
+
+        const {
+          runeSwaps, b, notes, items, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+          runeSwapped, spellsObj, spellSwapped, effArchetype, group, spareItems
+        } = ctx;
         const runeSwapLabel = runeSwaps.length ? `${runeSwaps.length} RUNE SWAP${runeSwaps.length > 1 ? 'S' : ''}` : '';
+        if (b.measuredNotes) notes.push(...b.measuredNotes);
         const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
         return {
-          items, bootT2, bootT3, bootSwapped, bootReason,
+          items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
           keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
           runeSwapped, runeSwaps, runeSwapLabel,
           spellsObj, spellSwapped,
-          duoSynergyInfo,
+          duoSynergyInfo: ctx.duoSynergyInfo,
           effectiveArchetype: effArchetype, effectiveGroup: group,
           spareItems,
-          sustainText, notes, summary
+          sustainText: ctx.sustainText, notes, summary
         };
       }
 
@@ -6288,7 +6623,7 @@
         const slotId = CUSTOM_SLOT_IDS.includes(String(requestedSlot))
           ? String(requestedSlot)
           : (activeMode !== 'base' ? activeMode : '1');
-        const baseForEdit = getBaseDefaultBuild(c, roleKey, resolvedLane);
+        const baseForEdit = getRecommendedBuild(c, roleKey, resolvedLane);
         const savedCustom = getCustomBuildSlot(c, resolvedLane, slotId);
         const eff = savedCustom ? {
           ...baseForEdit,
@@ -7695,30 +8030,20 @@
         }).join('');
       }
 
-      // Win rates are fractions of a point apart, so each point above/below 50% is worth 4 score
-      // points (capped at ±16): enough to outweigh a tier step or a soft threat bonus, never a
-      // listed counter to your own lane opponent (+38).
-      const WIN_RATE_POINT_VALUE = 4;
-      const WIN_RATE_SCORE_CAP = 16;
+      // Every score below is in win rate points: +1 means one more win in a hundred games.
       const WEAK_WIN_RATE = 49;
-      const NO_WIN_DATA_SCORE = -3;
-
-      function getCounterWinSignal(champObj, role) {
-        const info = resolveChampRankStats(champObj, role);
-        const win = info && !info.isFallbackLane ? Number(info.win) : NaN;
-        // No numbers for this lane (rarely played there). Another lane's win rate says little about
-        // this one, so stay near neutral and let proven picks win close calls.
-        if (!(win > 0)) return { win: null, score: NO_WIN_DATA_SCORE, weak: false, tierLabel: '' };
-        // Low pick rates are mostly specialists, so trust those win rates less.
-        const play = Math.max(0, Number(info.play) || 0);
-        const raw = (win - 50) * (play / (play + 1)) * WIN_RATE_POINT_VALUE;
-        return {
-          win,
-          score: Math.max(-WIN_RATE_SCORE_CAP, Math.min(WIN_RATE_SCORE_CAP, raw)),
-          weak: win < WEAK_WIN_RATE,
-          tierLabel: info.tierLabel
-        };
-      }
+      // Being on the site's counter list, where the matchup itself is not measured. In lanes that are
+      // measured, listed counters beat what their win rate predicts by 1.2 points.
+      const LISTED_COUNTER_POINTS = 1.2;
+      // Counters across lanes cannot be measured with the data there is, so they only break close calls.
+      const BOT_PARTNER_COUNTER_POINTS = 0.6;
+      const TEAM_COUNTER_POINTS = 0.4;
+      // What the hand-picked champions gain against one such enemy in their own lane. Healing, poke and
+      // squishy came out too small to tell from zero; crit had too few matchups to trust.
+      const THREAT_POINTS = { tanks: 1.5, burst: 1, cc: 0.7, shields: 0.5, crit: 0.5, healing: 0.3, poke: 0.3, squishy: 0.25 };
+      const THREAT_POINTS_CAP = 2;
+      // Bot lane pairs could not be checked against results. An iconic pair is worth 1.4 points.
+      const SYNERGY_POINT_VALUE = 0.05;
 
       function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null) {
         const enemyNames = new Set(enemies.map(e => e.name));
@@ -7742,8 +8067,8 @@
           if (poolCands.length > 0) candidates = poolCands;
         }
 
-        const TIER_BASE = { 'S+': 34, 'S': 28, 'A': 23, 'B': 18, 'C': 14 };
-        const sameLaneRoles = (role === 'Dragon' || role === 'Support') ? new Set(['Dragon', 'Support']) : new Set([role]);
+        const laneOpponent = (slottedEnemies.find(x => x.slotLane === role)
+          || slottedEnemies.find(x => !x.slotLane && (x.champ.lanes || []).includes(role)))?.champ || null;
         const frontlineCount = enemies.filter(e =>
           FRONTLINE_ARCHETYPES.has(e.archetype) || (e.tags || []).includes('tanks')
         ).length;
@@ -7754,106 +8079,109 @@
 
         const scored = candidates.map(c => {
           const tier = c.tierByLane[role] || c.tier;
-          let score = TIER_BASE[tier] || 18;
-          if (c.build.verified) score += 2;
-          const winSignal = getCounterWinSignal(c, role);
-          score += winSignal.score;
+          const laneWin = getLaneWinRate(c, role);
+          let score = laneWin.win;
+          let matchup = null;
           let countersLaneOpp = false;
           const reasons = [];
 
-          // Slot-aware matchup counter bonus:
-          // - Exact Mirror Lane (e.g., Enemy Duo vs your Duo, Enemy Mid vs your Mid): +38 / -26
-          // - Bot Lane Cross-Partner (Enemy Support vs your Duo, or Enemy Duo vs your Support): +30 / -20
-          // - Other 3 Lanes (Team Matchup): +22 / -14
+          if (laneOpponent) {
+            matchup = getLaneMatchup(c, laneOpponent, role);
+            score = matchup.win;
+            if (matchup.seenWin !== null) {
+              countersLaneOpp = matchup.win > 50 && matchup.edge > 0;
+            } else if (getCounteredBy(laneOpponent, role).includes(c.name)) {
+              countersLaneOpp = true;
+              score += LISTED_COUNTER_POINTS;
+              reasons.push(`Direct ${role} counter vs ${laneOpponent.name}`);
+            } else if (getCounteredBy(c, role).includes(laneOpponent.name)) {
+              score -= LISTED_COUNTER_POINTS;
+            }
+          }
+
           slottedEnemies.forEach(({ champ: e, slotLane }) => {
-            const isDirectMirror = slotLane ? (slotLane === role) : ((e.lanes || []).includes(role));
-            const isBotPartnerOpp = slotLane
-              ? ((role === 'Dragon' && slotLane === 'Support') || (role === 'Support' && slotLane === 'Dragon'))
-              : (!isDirectMirror && (e.lanes || []).some(r => sameLaneRoles.has(r)));
+            if (e === laneOpponent) return;
+            const isBotPartnerOpp = (role === 'Dragon' && slotLane === 'Support') || (role === 'Support' && slotLane === 'Dragon');
+            const points = isBotPartnerOpp ? BOT_PARTNER_COUNTER_POINTS : TEAM_COUNTER_POINTS;
             if (getCounteredBy(e, slotLane).includes(c.name)) {
-              if (isDirectMirror || isBotPartnerOpp) countersLaneOpp = true;
-              if (isDirectMirror) {
-                score += 38;
-                reasons.unshift(`Direct ${role} counter vs ${e.name}`);
-              } else if (isBotPartnerOpp) {
-                score += 30;
-                reasons.push(`Bot Lane counter vs ${e.name} (${slotLane || 'Bot'})`);
-              } else {
-                score += 22;
-                reasons.push(`Team counter vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`);
-              }
+              if (isBotPartnerOpp) countersLaneOpp = true;
+              score += points;
+              reasons.push(`${isBotPartnerOpp ? 'Bot Lane' : 'Team'} counter vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`);
             }
-            if (getCounteredBy(c, role).includes(e.name)) {
-              if (isDirectMirror) score -= 26;
-              else if (isBotPartnerOpp) score -= 20;
-              else score -= 14;
-            }
+            if (getCounteredBy(c, role).includes(e.name)) score -= points;
           });
 
-          // Balanced Threat Vector scoring — distributed across ALL ADCs & capped at +18
           let threatBonus = 0;
           if (threats.has('tanks')) {
             if (['Vayne', 'Kai\'Sa', 'Kog\'Maw', 'Varus', 'Xayah', 'Smolder', 'Gwen', 'Fiora', 'Ambessa', 'Brand', 'Aurelion Sol', 'Lillia', 'Mordekaiser', 'Darius', 'Braum', 'Vel\'Koz', 'Swain'].includes(c.name)) {
-              threatBonus += 14;
+              threatBonus += THREAT_POINTS.tanks;
               reasons.push('Melts stacked Armor & HP tanks');
             }
           }
           if (threats.has('burst')) {
             if (['Xayah', 'Ezreal', 'Tristana', 'Kai\'Sa', 'Samira', 'Nilah', 'Sivir', 'Lulu', 'Braum', 'Janna', 'Galio', 'Lissandra', 'Vex', 'Malphite', 'Ornn', 'Vi', 'Poppy', 'Rammus', 'Milio', 'Zilean'].includes(c.name)) {
-              threatBonus += 11;
+              threatBonus += THREAT_POINTS.burst;
               reasons.push('High anti-burst peel / survival vs dive');
             }
           }
           if (isTrueHeavyCc) {
             if (['Sivir', 'Xayah', 'Ezreal', 'Tristana', 'Mel', 'Morgana', 'Milio', 'Olaf', 'Garen', 'Braum', 'Dr. Mundo', 'Alistar'].includes(c.name)) {
-              threatBonus += 10;
+              threatBonus += THREAT_POINTS.cc;
               reasons.push('Negates or buffers heavy enemy CC');
             }
           }
           if (threats.has('shields')) {
             if (['Blitzcrank', 'Pyke', 'Zed', 'Talon', 'Kayn', 'Ambessa', 'Brand', 'Seraphine', 'Varus', 'Corki', 'Jhin', 'Senna'].includes(c.name)) {
-              threatBonus += 10;
+              threatBonus += THREAT_POINTS.shields;
               reasons.push('Strong shield-break kit / itemization');
             }
           }
           if (threats.has('healing')) {
             if (['Varus', 'Katarina', 'Ashe', 'Sivir', 'Miss Fortune', 'Samira', 'Brand', 'Seraphine', 'Singed', 'Swain', 'Zyra', 'Hwei'].includes(c.name)) {
-              threatBonus += 9;
+              threatBonus += THREAT_POINTS.healing;
               reasons.push('Easy Grievous Wounds / Anti-Heal pressure');
             }
           }
           if (threats.has('crit')) {
             if (['Malphite', 'Rammus', 'Braum', 'Shen', 'Leona', 'Alistar', 'Nautilus', 'Amumu', 'Jax', 'Nilah', 'Teemo', 'Poppy', 'Ornn', 'Nasus'].includes(c.name)) {
-              threatBonus += 14;
+              threatBonus += THREAT_POINTS.crit;
               reasons.push('Shuts down Crit & auto-attack carries');
             }
           }
           if (threats.has('poke')) {
             if (['Caitlyn', 'Sivir', 'Samira', 'Draven', 'Varus', 'Ashe', 'Ezreal', 'Mel', 'Norra', 'Soraka', 'Nami', 'Sona', 'Milio', 'Blitzcrank', 'Nautilus', 'Leona', 'Darius', 'Sett'].includes(c.name)) {
-              threatBonus += 9;
+              threatBonus += THREAT_POINTS.poke;
               reasons.push('Out-sustains or punishes poke lanes');
             }
           }
           if (isSquishyComp) {
             if (['Jinx', 'Jhin', 'Caitlyn', 'Samira', 'Miss Fortune', 'Twitch', 'Lucian', 'Yunara', 'Draven', 'Tristana', 'Corki', 'Smolder', 'Zeri', 'Zed', 'Talon', 'Akali', 'Katarina', 'Fizz', 'Evelynn', 'Kha\'Zix', 'Rengar', 'Lux', 'Syndra', 'Zoe', 'Ahri', 'Annie'].includes(c.name)) {
-              threatBonus += 12;
+              threatBonus += THREAT_POINTS.squishy;
               reasons.push('Punishes squishy low-frontline comp');
             }
           }
-          score += Math.min(threatBonus, 18);
+          score += Math.min(threatBonus, THREAT_POINTS_CAP);
 
           // Bot Lane Duo Synergy bonus!
           const syn = checkBotSynergy(role, c, allyPartner);
           if (syn) {
-            score += syn.score;
+            score += syn.score * SYNERGY_POINT_VALUE;
             reasons.unshift(syn.reason);
           }
 
-          const winText = winSignal.win === null ? '' : `${winSignal.win.toFixed(1)}% win rate (${winSignal.tierLabel}). `;
-          const reason = winText + (reasons.length
-            ? reasons.slice(0, 2).join(' • ') + '.'
-            : `${tier}-Tier ${role} meta pick (${c.archetype}) in Patch ${DB.patch}.`);
-          return { champ: c, score, tier, reason, win: winSignal.win, weakWithoutMatchup: winSignal.weak && !countersLaneOpp };
+          const seenWin = matchup ? matchup.seenWin : null;
+          const facts = [];
+          if (seenWin !== null) facts.push(`Wins ${seenWin.toFixed(1)}% vs ${laneOpponent.name} in real games.`);
+          if (laneWin.seenWin !== null) facts.push(`${laneWin.seenWin.toFixed(1)}% win rate (${laneWin.tierLabel}).`);
+          if (reasons.length) facts.push(`${reasons.slice(0, 2).join(' • ')}.`);
+          else if (seenWin === null) facts.push(`${tier}-Tier ${role} meta pick (${c.archetype}) in Patch ${DB.patch}.`);
+          return {
+            champ: c, score, tier,
+            reason: facts.join(' '),
+            win: laneWin.seenWin,
+            matchupWin: seenWin,
+            weakWithoutMatchup: laneWin.seenWin !== null && laneWin.win < WEAK_WIN_RATE && !countersLaneOpp
+          };
         });
 
         scored.sort((a, b) => (b.score - a.score) || a.champ.name.localeCompare(b.champ.name));
@@ -11894,7 +12222,7 @@
               const ed = state.editor;
               const c = CHAMPS_BY_NAME[ed.champName];
               if (c) {
-                const base = getBaseDefaultBuild(c, ed.roleKey, ed.lane);
+                const base = getRecommendedBuild(c, ed.roleKey, ed.lane);
                 ed.core = base.core.slice(0, 5);
                 ed.bootT2 = base.bootT2;
                 ed.bootT3 = base.bootT3;
