@@ -61,7 +61,7 @@ function rateBuild(items, bootWhy, runeWhy) {
   const backed = (b) => b.source === 'games' && !b.thin && !b.losing;
   const core = items.slice(0, 3).every(x => backed(x.why.basis)), runes = backed(runeWhy);
   const known = parts.filter(b => b.source !== 'estimate' && !b.losing).length / parts.length;
-  if (known < MEDIUM_KNOWN_SHARE) return { confidence: 'low', basis: 'Little real evidence for it' };
+  if (known < MEDIUM_KNOWN_SHARE) return { confidence: 'low', basis: items[0].why.basis.losing ? 'This start wins less than average' : 'Mostly our own rules' };
   const seen = [core && 'Core', runes && 'runes'].filter(Boolean).join(' and ');
   return { confidence: core && runes ? 'high' : 'medium', basis: seen ? `${seen[0].toUpperCase()}${seen.slice(1)} from real games` : 'Mostly from the guide' };
 }
