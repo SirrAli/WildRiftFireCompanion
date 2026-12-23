@@ -1,8 +1,10 @@
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -59,6 +61,30 @@ class Merge(unittest.TestCase):
         self.assertIn("measured", c)
         cn_measured.drop_old(c, "20261222")
         self.assertNotIn("measured", c)
+
+
+class Sync(unittest.TestCase):
+    """A server that knows Teemo's games of the 22nd and nothing newer than September for Darius."""
+
+    def run_sync(self, db):
+        def fetch(session, headers, kind, hero_id):
+            if kind != "vs":
+                return None
+            return answer(*(("20261222", {"2": [row("2", 0.6, 0.1)]}) if hero_id == "1" else ("20260920", {"2": [row("1", 0.4, 0.1)]})))
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(cn_measured, "fetch", fetch):
+            day = Path(folder) / "day.json"
+            share = cn_measured.sync(None, {}, db, day)
+            return share, json.loads(day.read_text(encoding="utf-8")) if day.exists() else None
+
+    def test_old_answers_are_ignored_and_a_day_is_scored_once(self):
+        db = {"champions": [{"heroId": i, "name": n} for i, n in CHAMPIONS.items()]}
+        share, day = self.run_sync(db)
+        self.assertEqual(share, 0.5)
+        self.assertEqual(list(day), ["Teemo"])
+        self.assertNotIn("measured", db["champions"][1])
+        # The app has seen this day now, so scoring it again would flatter the engine.
+        self.assertIsNone(self.run_sync(db)[1])
 
 
 class CheckSync(unittest.TestCase):

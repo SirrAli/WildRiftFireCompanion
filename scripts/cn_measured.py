@@ -118,11 +118,15 @@ def _date(day):
     return date(int(day[:4]), int(day[4:6]), int(day[6:]))
 
 
+def _age(day, today):
+    return (_date(today) - _date(day)).days
+
+
 def drop_old(champ, today):
     """Forget numbers of a kind that has not been published for MAX_AGE_DAYS."""
     measured = champ.get("measured") or {}
     days = measured.get("days") or {}
-    for kind in [k for k, day in days.items() if (_date(today) - _date(day)).days > MAX_AGE_DAYS]:
+    for kind in [k for k, day in days.items() if _age(day, today) > MAX_AGE_DAYS]:
         del days[kind]
         for lane in [k for k in measured if k != "days"]:
             measured[lane].pop(kind, None)
@@ -139,7 +143,7 @@ def merge(champ, kind, day, lanes):
     last = days.get(kind)
     if last and day <= last:
         return False
-    keep = 0.5 ** ((_date(day) - _date(last)).days / HALF_LIFE_DAYS) if last else 0
+    keep = 0.5 ** (_age(last, day) / HALF_LIFE_DAYS) if last else 0
     days[kind] = day
     for lane in {*lanes, *(k for k in measured if k != "days")}:
         slot = measured.setdefault(lane, {})
@@ -181,12 +185,14 @@ def sync(session, headers, db, save_day_to=None):
         answers = list(pool.map(lambda j: fetch(session, headers, j[1], j[0]["heroId"]), jobs))
     parsed = [(champ, kind, *parse(kind, payload, champions))
               for (champ, kind), payload in zip(jobs, answers) if isinstance(payload, dict)]
-    parsed = [p for p in parsed if p[3]]
+    parsed = [p for p in parsed if p[3] and len(p[2]) == 8 and p[2].isdigit()]
     today = max((day for _, _, day, _ in parsed), default="")
+    parsed = [p for p in parsed if _age(p[2], today) <= MAX_AGE_DAYS]
     new, only_today = 0, {}
     for champ, kind, day, lanes in parsed:
-        new += merge(champ, kind, day, lanes)
+        added = merge(champ, kind, day, lanes)
         if day == today:
+            new += added
             merge(only_today.setdefault(champ["name"], {}), kind, day, lanes)
     if today:
         for champ in db["champions"]:
