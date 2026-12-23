@@ -3,7 +3,11 @@ name: Build Wild Rift Fire Companion APK
 on:
   push:
     branches: [ main, master ]
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -30,6 +34,18 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: WildRiftFireCompanion-latest-apk
+          name: WildRiftFireCompanion-test-build
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      # Exercises the same signing path as release.yml with a key made for this run only.
+      - name: Check release signing with a throwaway key
+        env:
+          WRF_KEYSTORE_FILE: ${{ runner.temp }}/throwaway.jks
+          WRF_KEYSTORE_PASSWORD: throwaway-ci-only
+        run: |
+          keytool -genkeypair -keystore "$WRF_KEYSTORE_FILE" -storetype PKCS12 \
+            -storepass:env WRF_KEYSTORE_PASSWORD -alias wrf_release \
+            -keyalg RSA -keysize 4096 -validity 2 -dname "CN=Throwaway CI key"
+          gradle assembleRelease --stacktrace
+          scripts/check_signed_apk.sh app/build/outputs/apk/release/app-release.apk
