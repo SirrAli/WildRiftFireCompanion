@@ -52,6 +52,25 @@ Builds, against the guide's build, in the lanes where both could be measured:
   25 November to 22 December, which overlaps both weeks. Without them every engine 4.9.0 number in the
   first table stays the same.
 
+## What the confidence mark means
+
+Every pick and build shows High, Medium or Low, and every reason its source. `web/engine/evidence.js`
+holds the rule for picks: High when at least two thirds of the points come from real games and the lane
+matchup itself was measured often enough, Medium when at least half comes from real games and guides,
+Low otherwise. For builds (`web/engine/build-reasons.js`): High when both the first three items and the
+rune page were measured and keep up with the average choice.
+
+How far the expected win rate of the first 16 picks of every matchup was from the result a week later, in
+points. Matchups the server published too rarely are left out, which leaves few Medium ones:
+
+| | 25 Nov - 1 Dec | 16 - 22 Dec |
+|---|---|---|
+| High | 0.9 (2,027 picks) | 0.8 (1,994) |
+| Medium | 1.5 (70) | 1.2 (50) |
+
+Low could not be checked: only 4 such matchups were published in each week. The mark says how well the
+number is known, not how likely the player is to win, and it changes no pick or build.
+
 ## Where the weights come from
 
 - **Win rate and matchup.** The expected result of a matchup is the difference of the two win rates (as

@@ -10,6 +10,7 @@ const champs = Object.values(engine.CHAMPS());
 function assertPlayable(build, label) {
   const names = items(build);
   assert.equal(names.length, 5, `${label}: ${names}`);
+  build.items.forEach(x => assert.ok(x.why.basis.short && !/undefined|NaN/.test(x.why.answers + x.why.basis.text), `${label}: ${x.item}`));
   assert.equal(new Set(names).size, 5, `${label}: an item twice in ${names}`);
   names.forEach((name, i) => {
     assert.ok(engine.ITEMS()[name], `${label}: unknown item ${name}`);
@@ -42,7 +43,11 @@ test('random drafts get playable builds and sensible picks', () => {
       assert.ok(p.champ.lanes.includes(draft.lane), `${label}: ${p.champ.name} does not play there`);
       assert.ok(!draft.enemies.includes(p.champ) && p.champ !== draft.allyPartner, `${label}: ${p.champ.name} is taken`);
       assert.ok(Number.isFinite(p.score), `${label}: score of ${p.champ.name}`);
-      assert.ok(p.reason && !/undefined|NaN|null/.test(p.reason), `${label}: "${p.reason}"`);
+      assert.ok(p.reasons.length && ['high', 'medium', 'low'].includes(p.confidence), label);
+      for (const r of p.reasons) {
+        assert.ok(['games', 'guide', 'estimate'].includes(r.source) && r.text && !/undefined|NaN|null/.test(r.text), `${label}: "${r.text}"`);
+        if (r.source === 'estimate') assert.doesNotMatch(r.text, /\d/, `${label}: an estimate with a number`);
+      }
     }
   }
 });

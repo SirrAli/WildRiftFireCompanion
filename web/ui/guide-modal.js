@@ -275,7 +275,7 @@ function renderGuideModal() {
                     ${renderItemImg(s.item)}
                   </div>
                   <div class="text-xs font-extrabold text-champagne leading-snug">${escapeHtml(s.item)}</div>
-                  ${s.swapped ? `<div class="text-[10px] text-hexCyan leading-tight">${escapeHtml(s.reason)}</div>` : ''}
+                  ${itemWhy(s.why)}
                 </button>`;
             }).join('')}
 
@@ -287,7 +287,7 @@ function renderGuideModal() {
               </div>
               <div class="text-xs font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-snug">${escapeHtml(res.bootT3)}</div>
               <div class="text-[10px] text-slate-400 leading-tight">From ${escapeHtml(res.bootT2)}</div>
-              ${res.bootSwapped && res.bootReason ? `<div class="text-[10px] text-hexCyan leading-tight">${escapeHtml(res.bootReason)}</div>` : ''}
+              ${itemWhy(res.bootWhy)}
             </button>
           </div>
         </div>

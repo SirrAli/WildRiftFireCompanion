@@ -32,7 +32,9 @@ test('a champion that measurably wins the matchup is picked first, and the reaso
   const [first] = picksAgainst(engine, 'Baron', 'Darius');
   assert.equal(first.champ.name, 'Teemo');
   assert.equal(first.matchupWin, 60);
-  assert.match(first.reason, /Wins 60\.0% vs Darius in real games/);
+  assert.equal(first.reasons[0].text, 'Wins 60.0% vs Darius');
+  assert.equal(first.reasons[0].source, 'games');
+  assert.equal(first.confidence, 'high');
 });
 
 test('a few games do not outweigh the win rates', () => {
@@ -89,4 +91,40 @@ test('counters leave the first two items of a measured core alone', () => {
     checked++;
   }
   assert.ok(checked > 100);
+});
+
+test('confidence follows what a pick rests on', () => {
+  const rate = (weight, listed) => {
+    const engine = engineWith(c => {
+      c.Teemo.lanes = ['Baron'];
+      c.Teemo.measured = weight ? { Baron: { vs: { Darius: [56, weight] } } } : {};
+      c.Darius.measured = {};
+      c.Darius.counteredByLane = { Baron: listed ? ['Teemo'] : ['Vayne'] };
+    });
+    engine.state.excludedCounters = new Set(Object.keys(engine.CHAMPS()).filter(n => n !== 'Teemo' && n !== 'Darius'));
+    return picksAgainst(engine, 'Baron', 'Darius')[0];
+  };
+  assert.deepEqual([rate(80).confidence, rate(80).basis], ['high', 'Real games vs Darius']);
+  assert.deepEqual([rate(4).confidence, rate(4).basis], ['medium', 'Few real games vs Darius']);
+  const listed = rate(0, true);
+  assert.notEqual(listed.confidence, 'high');
+  assert.equal(listed.basis, 'Guide on Darius');
+  assert.ok(listed.reasons.some(r => r.source === 'guide' && r.text === 'Lane counter to Darius'));
+  assert.equal(rate(0, false).basis, 'No real games vs Darius');
+});
+
+test('items say what they rest on, and a losing core does not count as proof', () => {
+  const guide = ['Muramana', 'Trinity Force', "Serylda's Grudge"];
+  const other = ['Muramana', 'Essence Reaver', 'Infinity Edge'];
+  const build = (measured) => { const e = ezreal(measured); return e.applyThreatsToBuild(e.CHAMPS().Ezreal, new Set(), 'Dragon'); };
+  const sources = (b) => b.items.map(x => x.why.basis.source);
+  const good = build({ cores: [[guide, 54, 300], [other, 50, 300]], runes: [[PAGE_A, 53, 300], [PAGE_B, 50, 300]] });
+  assert.deepEqual(sources(good), ['games', 'games', 'games', 'guide', 'guide']);
+  assert.equal(good.buildConfidence.confidence, 'high');
+  // The other core shares one item with the guide, so the engine keeps the guide's losing one.
+  const rest = ['Infinity Edge', 'Essence Reaver', 'Bloodthirster'];
+  const losing = build({ cores: [[guide, 47, 300], [rest, 54, 300]] });
+  assert.equal(losing.items[0].why.basis.losing, true);
+  assert.notEqual(losing.buildConfidence.confidence, 'high');
+  assert.deepEqual(new Set(sources(build({}))), new Set(['guide']));
 });

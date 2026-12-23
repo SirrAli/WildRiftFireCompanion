@@ -41,6 +41,7 @@ const state = {
   activeModalSwap: 'base',
   activeModalAbility: 'Q',
   inGameFocus: false,
+  whyOpen: false,
   draftSetupCollapsed: false,
   draftThreatsCollapsed: true,
   draftRunesCollapsed: false,

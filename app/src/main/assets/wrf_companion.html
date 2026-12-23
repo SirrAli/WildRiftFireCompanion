@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.9.0 -->
+<!-- OTA_ENGINE_VER: 4.10.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.9.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.10.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -912,6 +912,42 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     }
+
+    /* ================= WHY A PICK OR AN ITEM IS RECOMMENDED ================= */
+    /* The dot is full for real games, half for a guide and empty for an estimate, so it reads without color. */
+    .src-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+    .src-dot.src-games { background: currentColor; }
+    .src-dot.src-guide { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+    .src-dot.src-player { border-radius: 2px; background: currentColor; }
+    .src-games { color: #4ADE9C; } .src-guide { color: #F2C14E; } .src-estimate { color: #A9B6CC; } .src-player { color: #56B4FF; }
+    .src-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+
+    .conf { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 2px 7px; border-radius: 7px; font-size: 11px; font-weight: 900; white-space: nowrap; border: 1px solid currentColor; background: rgba(11, 17, 32, 0.72); }
+    .conf-high { color: #4ADE9C; } .conf-medium { color: #F2C14E; } .conf-low { color: #A9B6CC; }
+    .conf-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+    .conf-bars i { width: 3px; border-radius: 1px; background: currentColor; opacity: 0.28; }
+    .conf-bars i:nth-child(1) { height: 4px; opacity: 1; } .conf-bars i:nth-child(2) { height: 7px; } .conf-bars i:nth-child(3) { height: 10px; }
+    .conf-medium .conf-bars i:nth-child(2), .conf-high .conf-bars i { opacity: 1; }
+
+    .why-box { position: relative; display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(11, 17, 32, 0.82); }
+    .why-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+    .why-basis { font-size: 11px; font-weight: 700; color: #CBD5E1; }
+    .why-more { margin-left: auto; font-size: 11px; font-weight: 900; color: #56B4FF; white-space: nowrap; }
+    .why-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; }
+    .why-text { font-size: 12.5px; font-weight: 700; line-height: 1.3; color: #F0E6D2; min-width: 0; }
+    div.why-text::first-letter { text-transform: uppercase; }
+    .why-against .why-text { color: #FDA4AF; }
+    .why-legend { display: block; margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.2); font-size: 11px; line-height: 1.4; font-weight: 500; color: #A9B6CC; }
+    .why-line { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; margin-top: 3px; }
+    .why-line .conf { padding: 0 5px; font-size: 10.5px; }
+    .why-line-text { display: inline-flex; align-items: flex-start; gap: 4px; min-width: 0; font-size: 11px; font-weight: 700; line-height: 1.25; color: #E2E8F0; }
+    .why-line-text .src-dot { margin-top: 3px; }
+    .why-line-text.why-against { color: #FDA4AF; }
+    .build-conf { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; }
+    .item-answers { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 10.5px; font-weight: 800; line-height: 1.15; color: #FFD98A; }
+    .item-basis { font-size: 10.5px; font-weight: 700; line-height: 1.15; color: #E2E8F0; }
+    .item-basis.why-against { color: #FDA4AF; }
+    .item-basis .src-dot { width: 7px; height: 7px; margin-right: 4px; }
   </style>
 </head>
 <body class="font-sans antialiased selection:bg-hexCyan/30 selection:text-champagne pb-24">
@@ -1618,6 +1654,7 @@
         activeModalSwap: 'base',
         activeModalAbility: 'Q',
         inGameFocus: false,
+        whyOpen: false,
         draftSetupCollapsed: false,
         draftThreatsCollapsed: true,
         draftRunesCollapsed: false,
@@ -1957,6 +1994,39 @@
         return { win: null, play: null, ban: null, lane, tierId, tierLabel: STATS_TIERS.find(t => t.id === tierId)?.short || 'Diamond+', isFallbackTier: false, isFallbackLane: false, date: dateLabel, isLive };
       }
 
+      // What a pick or an item rests on, and how sure that makes the app. The Wild Rift and Mobile Legends
+      // apps use the same copy of this file, so both explain themselves in the same words.
+      //
+      // A reason is { source, text, points }. Points are win-rate points, plus for and minus against.
+      //   games     counted in real matches
+      //   guide     written by the guide site
+      //   estimate  predicted, or a rule of our own; its text never shows a number
+      //   player    chosen by the player, so it says nothing about how good the choice is
+      // Two optional marks: `enemy` for a reason about one enemy, `thin` for a result from few games.
+      const SOURCE_LABELS = { games: 'Real games', guide: 'Guide', estimate: 'Estimate', player: 'Your choice' };
+      const CONFIDENCE_LABELS = { high: 'High', medium: 'Medium', low: 'Low' };
+      // High: this share of the points comes from real games, and one of them is about an enemy in the draft.
+      const HIGH_GAMES_SHARE = 2 / 3;
+      // Medium: this share comes from real games and guides together. Anything less is mostly estimated.
+      const MEDIUM_KNOWN_SHARE = 1 / 2;
+
+      function rateConfidence(reasons) {
+        const points = (test) => reasons.filter(test).reduce((sum, r) => sum + Math.abs(r.points || 0), 0);
+        const total = points(r => r.source !== 'player');
+        if (!total) return 'low';
+        const games = points(r => r.source === 'games' && !r.thin);
+        const known = points(r => r.source === 'games' || r.source === 'guide');
+        const metEnemy = reasons.some(r => r.enemy && r.source === 'games' && !r.thin);
+        if (metEnemy && games / total >= HIGH_GAMES_SHARE) return 'high';
+        return known / total >= MEDIUM_KNOWN_SHARE ? 'medium' : 'low';
+      }
+
+      /** Strongest reasons first, whether they speak for the pick or against it. */
+      const sortReasons = (reasons) => reasons.slice().sort((a, b) => Math.abs(b.points || 0) - Math.abs(a.points || 0));
+
+      /** One line for places without room for a tag, such as the floating bar. */
+      const reasonLine = (reason) => (reason ? `${SOURCE_LABELS[reason.source]}: ${reason.text}` : '');
+
       // Results measured by the official server, stored per champion and lane by scripts/cn_measured.py:
       //   champion.measured[lane].vs[opponent] = [win %, weight]
       //   champion.measured[lane].runes / .cores = [[names], win %, weight]
@@ -1983,7 +2053,7 @@
         const seenWin = info && !info.isFallbackLane ? Number(info.win) : NaN;
         if (seenWin > 0 && seenWin < 100) {
           const win = info.isFallbackTier ? (seenWin + 50) / 2 - NO_WIN_DATA_PENALTY : seenWin;
-          return { win, seenWin, tierLabel: info.tierLabel };
+          return { win, seenWin, tierLabel: info.tierLabel, otherRank: info.isFallbackTier };
         }
         const tier = champObj.tierByLane?.[lane] || champObj.tier;
         return { win: (TIER_WIN[tier] || 49) - NO_WIN_DATA_PENALTY, seenWin: null, tierLabel: '' };
@@ -1993,15 +2063,15 @@
        * How often champObj beats opponent when they meet in this lane. Starts from both win rates and
        * moves to the measured result as far as its weight supports. `edge` is what the matchup itself
        * adds, beyond one champion simply being stronger than the other. `seenWin` is the measured result
-       * on its own, null when this matchup is not measured.
+       * on its own, null when this matchup is not measured, and `weight` how much of it was seen.
        */
       function getLaneMatchup(champObj, opponent, lane) {
         const expected = winToLogit(getLaneWinRate(champObj, lane).win) - winToLogit(getLaneWinRate(opponent, lane).win);
         const row = champObj.measured?.[lane]?.vs?.[opponent.name];
-        if (!row) return { win: logitToWin(expected), edge: 0, seenWin: null };
+        if (!row) return { win: logitToWin(expected), edge: 0, seenWin: null, weight: 0 };
         const [win, weight] = row;
         const logit = expected + (winToLogit(win) - expected) * weight / (weight + MEASURED_HALF_TRUST);
-        return { win: logitToWin(logit), edge: logitToWin(logit) - logitToWin(expected), seenWin: win };
+        return { win: logitToWin(logit), edge: logitToWin(logit) - logitToWin(expected), seenWin: win, weight };
       }
 
       const COUNTER_MAX_WIN = 49.5;
@@ -2982,7 +3052,7 @@
             }
             return 0;
           };
-          const CURRENT_OTA_ENGINE_VER = '4.9.0';
+          const CURRENT_OTA_ENGINE_VER = '4.10.0';
           const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
           let htmlNewer = false;
           try {
@@ -3385,6 +3455,42 @@
         if (tier === 'D')  return 'bg-threatRed/20 text-rose-300 border border-threatRed/50';
         return 'bg-slate-700/60 text-slate-300 border border-slate-600';
       }
+
+      // ==================== WHY A PICK OR AN ITEM IS RECOMMENDED ====================
+      // Draws what engine/evidence.js decides. The Wild Rift and Mobile Legends apps look the same here.
+      const sourceDot = source => `<i class="src-dot src-${source}" aria-hidden="true"></i>`;
+      const sourceTag = source => `<span class="src-tag src-${source}">${sourceDot(source)}${SOURCE_LABELS[source]}</span>`;
+
+      function confidenceChip(level, long) {
+        return `<span class="conf conf-${level}" title="How sure the app is"><span class="conf-bars" aria-hidden="true"><i></i><i></i><i></i></span>${CONFIDENCE_LABELS[level]}${long ? ' confidence' : ''}</span>`;
+      }
+
+      const reasonRow = r => `<div class="why-row${r.points < 0 ? ' why-against' : ''}"><span class="why-text">${escapeHtml(r.text)}</span>${sourceTag(r.source)}</div>`;
+
+      const REASONS_SHOWN = 2;
+      /** The confidence and the two strongest reasons; a tap shows the rest and what the words mean. */
+      function whyBox({ confidence, basis, reasons }, open) {
+        const rows = open ? reasons : reasons.slice(0, REASONS_SHOWN), more = reasons.length - REASONS_SHOWN;
+        return `<button type="button" data-action="toggle-why" aria-expanded="${!!open}" class="why-box">
+          <span class="why-head">${confidenceChip(confidence, true)}<span class="why-basis">${escapeHtml(basis)}</span><span class="why-more">${open ? 'Less ▴' : `${more > 0 ? `+${more} more` : 'Why?'} ▾`}</span></span>
+          ${rows.map(reasonRow).join('')}
+          ${open ? `<span class="why-legend">${WHY_LEGEND}</span>` : ''}
+        </button>`;
+      }
+
+      /** For small cards: the confidence, the best reason against an enemy, and a serious drawback if there is one. */
+      const SERIOUS_DRAWBACK = -2;
+      function whyLine({ confidence, reasons }) {
+        const best = reasons.find(r => r.enemy && r.points > 0) || reasons.find(r => r.points > 0);
+        const drawback = reasons.find(r => r.points <= SERIOUS_DRAWBACK);
+        return `<div class="why-line">${confidenceChip(confidence)}${[best, drawback].filter(Boolean).map(r =>
+          `<span class="why-line-text${r.points < 0 ? ' why-against' : ''}">${sourceDot(r.source)}<span>${escapeHtml(r.text)}</span></span>`).join('')}</div>`;
+      }
+
+      /** The lines under an item: what it answers in this draft, and what it rests on. */
+      const itemWhy = ({ answers, basis }) => `${answers ? `<div class="item-answers">${escapeHtml(answers)}</div>` : ''}<div class="item-basis${basis.losing ? ' why-against' : ''}">${sourceDot(basis.source)}<span>${escapeHtml(basis.short)}</span></div>`;
+
+      const WHY_LEGEND = 'Real games: counted in Diamond+ matches. Guide: written advice from WildRiftFire. Estimate: the app\'s own prediction, not measured. High confidence means strong evidence, not a sure win.';
 
       // =======================================================================
       // 1C. BOT LANE DUO SYNERGY & SQUISHY COMP ANALYZER (v3.5)
@@ -4172,6 +4278,74 @@
           group: effGroup,
           switched: effArch !== baseArch || effGroup !== baseGroup
         };
+      }
+
+      // Why each part of a build is there, for the item tiles, the item window and the floating bar.
+
+      const byPlayer = (text, short) => ({ source: 'player', text, short });
+      const OWN_RULE = { source: 'estimate', text: 'our own rule, not measured', short: 'Estimate' };
+
+      // Real games only back a choice that keeps up with the average one.
+      const BACKED_MAX_LOSS = 0.5;
+
+      /** The row of a measured choice, with the average of all choices; null when it is too rare. */
+      function findMeasured(rows, names) {
+        if (!rows?.length || names.some(n => !n)) return null;
+        const { average, choices } = trustedChoices(rows);
+        const row = choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
+        return row ? { win: row.win, average, losing: row.win < average - BACKED_MAX_LOSS } : null;
+      }
+
+      /** What the unchanged parts of this build rest on: the player, the guide, or a guide for another lane. */
+      function buildOrigin(champObj, build, lane) {
+        if (build.isCustom) return byPlayer('from your saved build', 'Your build');
+        if (!build.verified) return { source: 'estimate', text: 'our own template, there is no guide', short: 'Template' };
+        const mainLane = champObj.lanes?.[0];
+        if (lane && lane !== mainLane && !isUsableLaneBuild(champObj.altBuilds?.[lane])) {
+          return { source: 'estimate', text: `the guide has no ${lane} build, so this is adapted from another lane`, short: 'Other lane' };
+        }
+        return { source: 'guide', text: 'part of the guide build', short: 'Guide' };
+      }
+
+      /** Adds `why` to every item: what it answers in this draft, if anything, and what it rests on. */
+      function explainItems(items, champObj, build, lane) {
+        const measured = champObj.measured?.[lane];
+        const core = findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
+        const origin = buildOrigin(champObj, build, lane);
+        const guideCore = getBaseDefaultBuild(champObj, lane === champObj.lanes?.[0] ? 'primary' : lane, lane)?.core || [];
+        return items.map((slot, i) => {
+          let basis = origin;
+          if (slot.byPlayer) basis = byPlayer('you swapped it in', 'Your swap');
+          else if (core && i < 3) {
+            basis = { source: 'games', text: `the first three items together won ${core.win.toFixed(1)}% in Diamond+ games, an average start ${core.average.toFixed(1)}%`, short: `Core wins ${core.win.toFixed(1)}%`, losing: core.losing };
+          } else if (slot.swapped) basis = OWN_RULE;
+          else if (!build.isCustom && !guideCore.includes(slot.item)) {
+            basis = { source: 'games', thin: true, text: 'comes from three items that won more in Diamond+ games', short: 'Strong core' };
+          }
+          return { ...slot, why: { answers: slot.byPlayer || !slot.swapped ? '' : slot.reason, basis } };
+        });
+      }
+
+      function explainBoots(champObj, build, lane, swapped, reason) {
+        return { answers: swapped ? reason : '', basis: swapped ? OWN_RULE : buildOrigin(champObj, build, lane) };
+      }
+
+      function explainRunes(champObj, build, lane, page, swapped) {
+        const row = findMeasured(champObj.measured?.[lane]?.runes, page);
+        if (row) return { source: 'games', text: `this page won ${row.win.toFixed(1)}%, an average page ${row.average.toFixed(1)}%`, losing: row.losing };
+        return swapped ? OWN_RULE : { ...buildOrigin(champObj, build, lane), ...(build.isCustom ? {} : { text: 'no real games for this exact page' }) };
+      }
+
+      /** How sure the app is about the build as a whole; null for one the player made. */
+      function rateBuild(items, bootWhy, runeWhy) {
+        const parts = [...items.map(x => x.why.basis), bootWhy.basis].filter(b => b.source !== 'player');
+        if (!parts.length) return null;
+        const backed = (b) => b.source === 'games' && !b.thin && !b.losing;
+        const core = items.slice(0, 3).every(x => backed(x.why.basis)), runes = backed(runeWhy);
+        const known = parts.filter(b => b.source !== 'estimate' && !b.losing).length / parts.length;
+        if (known < MEDIUM_KNOWN_SHARE) return { confidence: 'low', basis: 'Little real evidence for it' };
+        const seen = [core && 'Core', runes && 'runes'].filter(Boolean).join(' and ');
+        return { confidence: core && runes ? 'high' : 'medium', basis: seen ? `${seen[0].toUpperCase()}${seen.slice(1)} from real games` : 'Mostly from the guide' };
       }
 
       /** The base build with everything the lane itself changes: support starter, Smite and lane spells. */
@@ -6053,14 +6227,18 @@
         suggestSpares(ctx);
 
         const {
-          runeSwaps, b, notes, items, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+          champObj: champ, activeLane, runeSwaps, b, notes, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
           runeSwapped, spellsObj, spellSwapped, effArchetype, group, spareItems
         } = ctx;
         const runeSwapLabel = runeSwaps.length ? `${runeSwaps.length} RUNE SWAP${runeSwaps.length > 1 ? 'S' : ''}` : '';
+        const items = explainItems(ctx.items, champ, b, activeLane);
+        const bootWhy = explainBoots(champ, b, activeLane, ctx.bootSwapped, ctx.bootReason);
+        const runeWhy = explainRunes(champ, b, activeLane, [keystone, ...primaryRunesObj.map(r => r.name), secondaryRuneObj.name], runeSwapped);
         if (b.measuredNotes) notes.push(...b.measuredNotes);
         const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
         return {
           items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
+          bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: b.measuredNotes || [],
           keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
           runeSwapped, runeSwaps, runeSwapLabel,
           spellsObj, spellSwapped,
@@ -6522,7 +6700,7 @@
                           ${renderItemImg(s.item)}
                         </div>
                         <div class="text-xs font-extrabold text-champagne leading-snug">${escapeHtml(s.item)}</div>
-                        ${s.swapped ? `<div class="text-[10px] text-hexCyan leading-tight">${escapeHtml(s.reason)}</div>` : ''}
+                        ${itemWhy(s.why)}
                       </button>`;
                   }).join('')}
 
@@ -6534,7 +6712,7 @@
                     </div>
                     <div class="text-xs font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-snug">${escapeHtml(res.bootT3)}</div>
                     <div class="text-[10px] text-slate-400 leading-tight">From ${escapeHtml(res.bootT2)}</div>
-                    ${res.bootSwapped && res.bootReason ? `<div class="text-[10px] text-hexCyan leading-tight">${escapeHtml(res.bootReason)}</div>` : ''}
+                    ${itemWhy(res.bootWhy)}
                   </button>
                 </div>
               </div>
@@ -6996,7 +7174,7 @@
       // =======================================================================
       // 6. ITEM INSPECTOR MODAL (WORKS EVERYWHERE IN THE APP)
       // =======================================================================
-      function openItemModal(itemName) {
+      function openItemModal(itemName, why = null) {
         const it = ITEMS_BY_NAME[itemName];
         if (!it) return;
         const panel = document.getElementById('item-modal-panel');
@@ -7018,6 +7196,7 @@
             <button type="button" data-action="close-item-modal" class="w-[40px] h-[40px] rounded-xl bg-obsidian border border-slate-700 hover:border-threatRed text-champagne font-black shrink-0">✕</button>
           </div>
           <div class="p-4 space-y-3">
+            ${why ? `<div class="why-box"><span class="why-head">${sourceTag(why.basis.source)}<span class="why-basis">Why it is in this build</span></span><div class="why-text">${escapeHtml([why.answers, why.basis.text].filter(Boolean).join(' '))}</div></div>` : ''}
             <div class="rounded-xl p-3 bg-obsidian/90 border border-hexGold/30">
               <div class="text-[10px] font-extrabold uppercase tracking-wider text-hexGold mb-1">Wild Rift Patch ${escapeHtml(DB.patch)} Stats</div>
               <div class="text-xs sm:text-sm font-bold text-champagne">${escapeHtml(it.stats)}</div>
@@ -8078,6 +8257,14 @@
       const THREAT_POINTS_CAP = 2;
       // Bot lane pairs could not be checked against results. An iconic pair is worth 1.4 points.
       const SYNERGY_POINT_VALUE = 0.05;
+      // A matchup seen less than this was off by 1.5 to 2.7 points a week later, the others by 0.9.
+      const MATCHUP_STEADY_WEIGHT = 10;
+
+      /** The site's own list is a guide; a counter we carry over from another lane's results is an estimate. */
+      function counterSource(victim, lane, name) {
+        const own = lane && victim.counteredByLane?.[lane];
+        return (own?.length ? own : (victim.counteredBy || [])).includes(name) ? 'guide' : 'estimate';
+      }
 
       function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null) {
         const enemyNames = new Set(enemies.map(e => e.name));
@@ -8118,18 +8305,22 @@
           let matchup = null;
           let countersLaneOpp = false;
           const reasons = [];
+          const add = (source, text, points, more) => reasons.push({ source, text, points, ...more });
 
           if (laneOpponent) {
             matchup = getLaneMatchup(c, laneOpponent, role);
             score = matchup.win;
             if (matchup.seenWin !== null) {
               countersLaneOpp = matchup.win > 50 && matchup.edge > 0;
+              const thin = matchup.weight < MATCHUP_STEADY_WEIGHT;
+              add('games', `Wins ${matchup.seenWin.toFixed(1)}% vs ${laneOpponent.name}${thin ? ' (few games)' : ''}`, matchup.win - 50, { enemy: laneOpponent.name, thin });
             } else if (getCounteredBy(laneOpponent, role).includes(c.name)) {
               countersLaneOpp = true;
               score += LISTED_COUNTER_POINTS;
-              reasons.push(`Direct ${role} counter vs ${laneOpponent.name}`);
+              add(counterSource(laneOpponent, role, c.name), `Lane counter to ${laneOpponent.name}`, LISTED_COUNTER_POINTS, { enemy: laneOpponent.name });
             } else if (getCounteredBy(c, role).includes(laneOpponent.name)) {
               score -= LISTED_COUNTER_POINTS;
+              add(counterSource(c, role, laneOpponent.name), `Weak vs ${laneOpponent.name}`, -LISTED_COUNTER_POINTS, { enemy: laneOpponent.name });
             }
           }
 
@@ -8140,58 +8331,61 @@
             if (getCounteredBy(e, slotLane).includes(c.name)) {
               if (isBotPartnerOpp) countersLaneOpp = true;
               score += points;
-              reasons.push(`${isBotPartnerOpp ? 'Bot Lane' : 'Team'} counter vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`);
+              add(counterSource(e, slotLane, c.name), `Counter to ${e.name}${slotLane ? ` (${slotLane})` : ''}`, points, { enemy: e.name });
             }
-            if (getCounteredBy(c, role).includes(e.name)) score -= points;
+            if (getCounteredBy(c, role).includes(e.name)) {
+              score -= points;
+              add(counterSource(c, role, e.name), `Weak vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`, -points, { enemy: e.name });
+            }
           });
 
           let threatBonus = 0;
           if (threats.has('tanks')) {
             if (['Vayne', 'Kai\'Sa', 'Kog\'Maw', 'Varus', 'Xayah', 'Smolder', 'Gwen', 'Fiora', 'Ambessa', 'Brand', 'Aurelion Sol', 'Lillia', 'Mordekaiser', 'Darius', 'Braum', 'Vel\'Koz', 'Swain'].includes(c.name)) {
               threatBonus += THREAT_POINTS.tanks;
-              reasons.push('Melts stacked Armor & HP tanks');
+              add('estimate', 'Melts stacked Armor & HP tanks', THREAT_POINTS.tanks);
             }
           }
           if (threats.has('burst')) {
             if (['Xayah', 'Ezreal', 'Tristana', 'Kai\'Sa', 'Samira', 'Nilah', 'Sivir', 'Lulu', 'Braum', 'Janna', 'Galio', 'Lissandra', 'Vex', 'Malphite', 'Ornn', 'Vi', 'Poppy', 'Rammus', 'Milio', 'Zilean'].includes(c.name)) {
               threatBonus += THREAT_POINTS.burst;
-              reasons.push('High anti-burst peel / survival vs dive');
+              add('estimate', 'High anti-burst peel / survival vs dive', THREAT_POINTS.burst);
             }
           }
           if (isTrueHeavyCc) {
             if (['Sivir', 'Xayah', 'Ezreal', 'Tristana', 'Mel', 'Morgana', 'Milio', 'Olaf', 'Garen', 'Braum', 'Dr. Mundo', 'Alistar'].includes(c.name)) {
               threatBonus += THREAT_POINTS.cc;
-              reasons.push('Negates or buffers heavy enemy CC');
+              add('estimate', 'Negates or buffers heavy enemy CC', THREAT_POINTS.cc);
             }
           }
           if (threats.has('shields')) {
             if (['Blitzcrank', 'Pyke', 'Zed', 'Talon', 'Kayn', 'Ambessa', 'Brand', 'Seraphine', 'Varus', 'Corki', 'Jhin', 'Senna'].includes(c.name)) {
               threatBonus += THREAT_POINTS.shields;
-              reasons.push('Strong shield-break kit / itemization');
+              add('estimate', 'Strong shield-break kit / itemization', THREAT_POINTS.shields);
             }
           }
           if (threats.has('healing')) {
             if (['Varus', 'Katarina', 'Ashe', 'Sivir', 'Miss Fortune', 'Samira', 'Brand', 'Seraphine', 'Singed', 'Swain', 'Zyra', 'Hwei'].includes(c.name)) {
               threatBonus += THREAT_POINTS.healing;
-              reasons.push('Easy Grievous Wounds / Anti-Heal pressure');
+              add('estimate', 'Easy Grievous Wounds / Anti-Heal pressure', THREAT_POINTS.healing);
             }
           }
           if (threats.has('crit')) {
             if (['Malphite', 'Rammus', 'Braum', 'Shen', 'Leona', 'Alistar', 'Nautilus', 'Amumu', 'Jax', 'Nilah', 'Teemo', 'Poppy', 'Ornn', 'Nasus'].includes(c.name)) {
               threatBonus += THREAT_POINTS.crit;
-              reasons.push('Shuts down Crit & auto-attack carries');
+              add('estimate', 'Shuts down Crit & auto-attack carries', THREAT_POINTS.crit);
             }
           }
           if (threats.has('poke')) {
             if (['Caitlyn', 'Sivir', 'Samira', 'Draven', 'Varus', 'Ashe', 'Ezreal', 'Mel', 'Norra', 'Soraka', 'Nami', 'Sona', 'Milio', 'Blitzcrank', 'Nautilus', 'Leona', 'Darius', 'Sett'].includes(c.name)) {
               threatBonus += THREAT_POINTS.poke;
-              reasons.push('Out-sustains or punishes poke lanes');
+              add('estimate', 'Out-sustains or punishes poke lanes', THREAT_POINTS.poke);
             }
           }
           if (isSquishyComp) {
             if (['Jinx', 'Jhin', 'Caitlyn', 'Samira', 'Miss Fortune', 'Twitch', 'Lucian', 'Yunara', 'Draven', 'Tristana', 'Corki', 'Smolder', 'Zeri', 'Zed', 'Talon', 'Akali', 'Katarina', 'Fizz', 'Evelynn', 'Kha\'Zix', 'Rengar', 'Lux', 'Syndra', 'Zoe', 'Ahri', 'Annie'].includes(c.name)) {
               threatBonus += THREAT_POINTS.squishy;
-              reasons.push('Punishes squishy low-frontline comp');
+              add('estimate', 'Punishes squishy low-frontline comp', THREAT_POINTS.squishy);
             }
           }
           score += Math.min(threatBonus, THREAT_POINTS_CAP);
@@ -8200,18 +8394,19 @@
           const syn = checkBotSynergy(role, c, allyPartner);
           if (syn) {
             score += syn.score * SYNERGY_POINT_VALUE;
-            reasons.unshift(syn.reason);
+            add('estimate', syn.reason, syn.score * SYNERGY_POINT_VALUE);
           }
 
+          // Against a measured opponent the win rate is already part of the matchup.
           const seenWin = matchup ? matchup.seenWin : null;
-          const facts = [];
-          if (seenWin !== null) facts.push(`Wins ${seenWin.toFixed(1)}% vs ${laneOpponent.name} in real games.`);
-          if (laneWin.seenWin !== null) facts.push(`${laneWin.seenWin.toFixed(1)}% win rate (${laneWin.tierLabel}).`);
-          if (reasons.length) facts.push(`${reasons.slice(0, 2).join(' • ')}.`);
-          else if (seenWin === null) facts.push(`${tier}-Tier ${role} meta pick (${c.archetype}) in Patch ${DB.patch}.`);
+          const winPoints = seenWin === null ? (matchup ? matchup.win : laneWin.win) - 50 : 0;
+          if (laneWin.seenWin !== null) add('games', `${laneWin.seenWin.toFixed(1)}% win rate (${laneWin.tierLabel})`, winPoints, { thin: laneWin.otherRank });
+          else add('guide', `${tier} tier in ${role}, no win rate yet`, winPoints);
           return {
             champ: c, score, tier,
-            reason: facts.join(' '),
+            reasons: sortReasons(reasons),
+            confidence: rateConfidence(reasons),
+            basis: describeBasis(laneOpponent, reasons.find(r => r.enemy === laneOpponent?.name)),
             win: laneWin.seenWin,
             matchupWin: seenWin,
             weakWithoutMatchup: laneWin.seenWin !== null && laneWin.win < WEAK_WIN_RATE && !countersLaneOpp
@@ -8225,6 +8420,13 @@
           if (leadIdx > 0) scored.unshift(scored.splice(leadIdx, 1)[0]);
         }
         return scored.slice(0, 4).map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+      }
+
+      function describeBasis(laneOpponent, reason) {
+        if (!laneOpponent) return 'Lane opponent not known yet';
+        if (reason?.source === 'games') return `${reason.thin ? 'Few real' : 'Real'} games vs ${laneOpponent.name}`;
+        if (reason?.source === 'guide') return `Guide on ${laneOpponent.name}`;
+        return `No real games vs ${laneOpponent.name}`;
       }
 
       function computeLocalAnalysis() {
@@ -8705,6 +8907,7 @@
                     ${res.runeSwaps.map(sw => `<span>⚡ <span class="text-slate-400 line-through">${escapeHtml(sw.oldRune)}</span> → <strong class="text-white">${escapeHtml(sw.newRune)}</strong></span>`).join('')}
                   </div>
                 ` : ''}
+                <div class="why-line${res.runeWhy.losing ? ' why-against' : ''}">${sourceTag(res.runeWhy.source)}<span class="why-text">${escapeHtml(res.runeWhy.text)}</span></div>
                 <div class="rune-row">
                   ${renderRuneCircleTile(res.keystone, { isKeystone: true })}
                   ${res.primaryRunesObj.map(ro => renderRuneCircleTile(ro.name, { swapped: ro.swapped, oldRune: ro.orig, reason: ro.reason })).join('')}
@@ -8748,24 +8951,25 @@
                 <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   ${inGameFocus ? `<div class="w-5 h-5 rounded-md overflow-hidden border border-hexCyan bg-obsidian shrink-0">${renderChampImg(c)}</div>` : ''}
                   <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-hexGold">${inGameFocus ? `${escapeHtml(c.name)} • ` : ''}6-Slot Build${inGameFocus ? '' : ' (Tap item)'}</h4>
+                  ${res.buildConfidence ? `<span class="build-conf">${confidenceChip(res.buildConfidence.confidence)}<span class="why-basis">${escapeHtml(res.buildConfidence.basis)}</span></span>` : ''}
                   ${inGameFocus ? `<span class="px-1.5 py-0.5 rounded-full bg-hexCyan/15 border border-hexCyan/50 text-hexCyan text-[8.5px] font-extrabold uppercase">${escapeHtml(res.activeTag)}</span>` : ''}
                 </div>
                 ${inGameFocus ? `<button type="button" data-action="send-analysis-hud" class="btn-hex-shimmer px-2.5 py-1 rounded-lg bg-gradient-to-r from-hexGold to-amber-500 text-obsidian font-black text-[10px] hover:brightness-110 transition shadow-goldGlow shrink-0">📌 Pin HUD</button>` : ''}
               </div>
               <div id="draft-build-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2">
                 ${res.items.map((s, idx) => `
-                  <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" style="--slot-i:${idx}" class="slot-pop-in rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightSlotSet.has(idx) ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
+                  <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" data-slot="${idx}" style="--slot-i:${idx}" class="slot-pop-in rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightSlotSet.has(idx) ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
                     <span class="absolute top-1 left-1.5 text-[8.5px] font-black ${s.swapped ? 'text-hexCyan' : 'text-slate-500'}">#${idx + 1}</span>
                     ${s.swapped ? '<span class="absolute top-1 right-1 px-1 py-0.2 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase leading-tight">SW</span>' : ''}
                     <div class="w-8 h-8 sm:w-9 sm:h-9 mt-2.5 rounded-lg overflow-hidden border ${s.swapped ? 'border-hexCyan' : 'border-hexGold/60'} bg-cardLight shrink-0">
                       ${renderItemImg(s.item)}
                     </div>
                     <div class="text-[10px] font-extrabold text-champagne leading-tight line-clamp-2 w-full">${escapeHtml(s.item)}</div>
-                    ${s.swapped ? `<div class="text-[8.5px] text-hexCyan leading-tight line-clamp-2 w-full">${escapeHtml(s.reason)}</div>` : ''}
+                    ${itemWhy(s.why)}
                   </button>
                 `).join('')}
 
-                <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" class="rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${res.bootSwapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightBoot ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
+                <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" data-slot="boots" class="rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${res.bootSwapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightBoot ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
                   <span class="absolute top-1 left-1.5 text-[8.5px] font-black ${res.bootSwapped ? 'text-hexCyan' : 'text-hexGold'}">T3</span>
                   ${res.bootSwapped ? '<span class="absolute top-1 right-1 px-1 py-0.2 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase leading-tight">SW</span>' : ''}
                   <div class="w-8 h-8 sm:w-9 sm:h-9 mt-2.5 rounded-lg overflow-hidden border ${res.bootSwapped ? 'border-hexCyan' : 'border-hexGold/60'} bg-cardLight shrink-0">
@@ -8773,6 +8977,7 @@
                   </div>
                   <div class="text-[10px] font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-tight line-clamp-2 w-full">${escapeHtml(res.bootT3)}</div>
                   <div class="text-[8.5px] text-slate-400 truncate w-full">${escapeHtml(res.bootT2)}</div>
+                  ${itemWhy(res.bootWhy)}
                 </button>
               </div>
               ${Array.isArray(res.spareItems) && res.spareItems.length ? `
@@ -8829,7 +9034,7 @@
                         </div>
                         <button type="button" data-action="exclude-counter-pick" data-champ-name="${escapeHtml(p.champ.name)}" title="Taken / Banned — hide &amp; promote next counter" class="w-7 h-7 rounded-lg bg-threatRed/15 border border-threatRed/45 text-rose-300 hover:bg-threatRed/35 hover:text-white flex items-center justify-center text-xs font-black shrink-0 transition">✕</button>
                       </div>
-                      <p class="text-[10.5px] text-slate-400 mt-0.5 leading-tight line-clamp-2">${escapeHtml(p.reason)}</p>
+                      ${whyLine(p)}
                     </div>
                   </div>
                 `;
@@ -8898,7 +9103,7 @@
             <div id="draft-logic-section" class="rounded-xl p-2.5 sm:p-3 bg-obsidian/90 border border-hexCyan/35 space-y-1.5">
               <div class="text-[11px] font-extrabold uppercase text-hexCyan">Applied Counter Logic (Items + Boots + Runes + Spells)</div>
               ${res.notes.length
-                ? `<ul class="space-y-1 text-xs text-champagne">${res.notes.map(n => `<li>• ${escapeHtml(n)}</li>`).join('')}</ul>`
+                ? `<ul class="space-y-1 text-xs text-champagne">${res.notes.map(n => `<li>${sourceDot(res.measuredNotes.includes(n) ? 'games' : 'estimate')} ${escapeHtml(n)}</li>`).join('')}</ul>`
                 : `<p class="text-xs text-slate-300">Standard Patch ${escapeHtml(DB.patch)} core build &amp; runes are optimal against this comp.</p>`}
             </div>
       `;
@@ -8935,10 +9140,10 @@
                     ${res.directLaneOpp ? `<span class="px-2.5 py-0.5 rounded-full bg-threatRed/15 border border-threatRed/50 text-rose-200 text-[10px] font-extrabold">⚔️ vs ${escapeHtml(res.directLaneOpp.name)}${res.botPartnerOpp ? ' + ' + escapeHtml(res.botPartnerOpp.name) : ''} (${escapeHtml(state.myRole)})</span>` : ''}
                     ${res.allyPartner ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-300 text-[10px] font-extrabold">🤝 Duo: ${escapeHtml(res.allyPartner.name)}${res.allyPartnerSpell ? ' (' + escapeHtml(res.allyPartnerSpell) + ')' : ''}${res.duoSynergyInfo?.styleTag ? ' • ' + escapeHtml(res.duoSynergyInfo.styleTag) : ''}</span>` : ''}
                   </div>
-                  ${res.activeCounterMeta ? `<p class="text-xs text-slate-300 font-medium mt-1 leading-snug">⚡ ${escapeHtml(res.activeCounterMeta.reason)}</p>` : ''}
                   <p class="text-xs text-sustainGreen font-semibold mt-0.5">♥ ${escapeHtml(res.sustainText)}</p>
                 </div>
               </div>
+              ${res.activeCounterMeta ? whyBox(res.activeCounterMeta, state.whyOpen) : ''}
               <div class="flex flex-wrap gap-2 shrink-0">
                 <button type="button" data-action="send-analysis-hud" class="btn-hex-shimmer min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-hexGold to-amber-500 text-obsidian font-black text-xs hover:brightness-110 transition shadow-goldGlow">
                   📌 Pin to HUD
@@ -10496,6 +10701,8 @@
       // =======================================================================
       // 10. FLOATING HUD & ANDROID OVERLAY BRIDGE
       // =======================================================================
+      const itemTip = (hint, why) => [hint, why?.answers.replace(/\.$/, ''), reasonLine(why?.basis)].filter(Boolean).join(' • ');
+
       function buildAndroidOverlayPayload(payload) {
         if (!payload || !payload.champion) return null;
         const c = CHAMPS_BY_NAME[payload.champion];
@@ -10547,10 +10754,10 @@
           };
         };
         const swappedFlags = Array.isArray(payload.swappedItems) ? payload.swappedItems : [];
-        const slots = (payload.items || []).slice(0, 5).map((n, i) => makeSlot(n, false, Boolean(swappedFlags[i])));
+        const slots = (payload.items || []).slice(0, 5).map((n, i) => makeSlot(n, false, Boolean(swappedFlags[i]), itemTip(getRushHint(n), payload.itemWhy?.[i])));
         if (payload.bootT3) {
           const bootFromTip = payload.bootT2 ? `From ${payload.bootT2}` : (c?.build?.bootT2 ? `From ${c.build.bootT2}` : '');
-          slots.push(makeSlot(payload.bootT3, true, Boolean(payload.bootSwapped), bootFromTip));
+          slots.push(makeSlot(payload.bootT3, true, Boolean(payload.bootSwapped), itemTip(bootFromTip, payload.bootWhy)));
         }
         const spareSlots = Array.isArray(payload.spareItems)
           ? payload.spareItems.slice(0, 2).map(sp => makeSlot(sp.item, false, false, `${sp.tag}: ${sp.reason} (⇄ #${sp.targetIdx + 1} ${sp.replaceItem})`))
@@ -10613,6 +10820,8 @@
           tag: res.activeTag,
           items: res.items.map(x => x.item),
           swappedItems: res.items.map(x => x.swapped),
+          itemWhy: res.items.map(x => x.why),
+          bootWhy: res.bootWhy,
           spareItems: Array.isArray(res.spareItems) ? res.spareItems : [],
           bootT2: res.bootT2 || bObj?.bootT2 || res.champ.build.bootT2 || '',
           bootT3: res.bootT3,
@@ -10822,8 +11031,8 @@
         } catch (_) {}
 
         document.getElementById('db-loading').classList.add('hidden');
-        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.9.0</span>`;
-        document.title = `Wild Rift Fire Companion v4.9.0 • Patch ${DB.patch}`;
+        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.10.0</span>`;
+        document.title = `Wild Rift Fire Companion v4.10.0 • Patch ${DB.patch}`;
         document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
         const splashSub = document.getElementById('splash-sub');
         if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;
@@ -11542,7 +11751,8 @@
             renderChampionGrid();
           } else if (action === 'inspect-item') {
             e.stopPropagation();
-            openItemModal(el.dataset.item);
+            const { slot } = el.dataset, shown = state.lastAnalysis;
+            openItemModal(el.dataset.item, slot && shown ? (slot === 'boots' ? shown.bootWhy : shown.items[slot]?.why) : null);
           } else if (action === 'inspect-rune') {
             e.stopPropagation();
             openRuneModal(el.dataset.rune);
@@ -11677,10 +11887,11 @@
               }
               const targetIdx = forcedHit ? forcedHit.idx : sp.targetIdx;
               const prevSlot = cur.items[targetIdx];
-              const nextItems = cur.items.map((s, i) => i === targetIdx
-                ? { item: sp.item, origItem: s.origItem, swapped: true, locked: true, reason: `${sp.tag}: ${sp.reason}` }
+              const swappedItems = cur.items.map((s, i) => i === targetIdx
+                ? { item: sp.item, origItem: s.origItem, swapped: true, locked: true, byPlayer: true, reason: `${sp.tag}: ${sp.reason}` }
                 : s
               );
+              const nextItems = explainItems(swappedItems, cur.champ, cur.activeBuildObj, state.myRole);
               const nextItemNames = nextItems.map(s => s.item);
               const nextHasActive = nextItemNames.some(isWrfActiveItem);
               const nextHasAntiHeal = nextItemNames.some(isWrfAntiHeal);
@@ -11717,6 +11928,7 @@
               const nextRes = {
                 ...cur,
                 items: nextItems,
+                buildConfidence: rateBuild(nextItems, cur.bootWhy, cur.runeWhy),
                 spareItems: nextSpares,
                 activeSpareSwap: { item: sp.item, prevItem: prevSlot.item, targetIdx }
               };
@@ -11755,6 +11967,9 @@
             state.draftSetupCollapsed = !state.draftSetupCollapsed;
             renderDraftBoard();
             requestAnimationFrame(updateDraftQuickNavVisibility);
+          } else if (action === 'toggle-why') {
+            state.whyOpen = !state.whyOpen;
+            if (state.lastAnalysis) renderAnalyzerOutput(state.lastAnalysis, { scroll: false });
           } else if (action === 'toggle-draft-runes') {
             state.draftRunesCollapsed = !state.draftRunesCollapsed;
             if (state.lastAnalysis) renderAnalyzerOutput(state.lastAnalysis, { scroll: false });

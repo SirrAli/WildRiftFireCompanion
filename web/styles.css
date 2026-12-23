@@ -874,3 +874,39 @@ body.overlay-compact .picker-lane-pulse { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* ================= WHY A PICK OR AN ITEM IS RECOMMENDED ================= */
+/* The dot is full for real games, half for a guide and empty for an estimate, so it reads without color. */
+.src-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+.src-dot.src-games { background: currentColor; }
+.src-dot.src-guide { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.src-dot.src-player { border-radius: 2px; background: currentColor; }
+.src-games { color: #4ADE9C; } .src-guide { color: #F2C14E; } .src-estimate { color: #A9B6CC; } .src-player { color: #56B4FF; }
+.src-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+
+.conf { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 2px 7px; border-radius: 7px; font-size: 11px; font-weight: 900; white-space: nowrap; border: 1px solid currentColor; background: rgba(11, 17, 32, 0.72); }
+.conf-high { color: #4ADE9C; } .conf-medium { color: #F2C14E; } .conf-low { color: #A9B6CC; }
+.conf-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+.conf-bars i { width: 3px; border-radius: 1px; background: currentColor; opacity: 0.28; }
+.conf-bars i:nth-child(1) { height: 4px; opacity: 1; } .conf-bars i:nth-child(2) { height: 7px; } .conf-bars i:nth-child(3) { height: 10px; }
+.conf-medium .conf-bars i:nth-child(2), .conf-high .conf-bars i { opacity: 1; }
+
+.why-box { position: relative; display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(11, 17, 32, 0.82); }
+.why-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.why-basis { font-size: 11px; font-weight: 700; color: #CBD5E1; }
+.why-more { margin-left: auto; font-size: 11px; font-weight: 900; color: #56B4FF; white-space: nowrap; }
+.why-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; }
+.why-text { font-size: 12.5px; font-weight: 700; line-height: 1.3; color: #F0E6D2; min-width: 0; }
+div.why-text::first-letter { text-transform: uppercase; }
+.why-against .why-text { color: #FDA4AF; }
+.why-legend { display: block; margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.2); font-size: 11px; line-height: 1.4; font-weight: 500; color: #A9B6CC; }
+.why-line { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; margin-top: 3px; }
+.why-line .conf { padding: 0 5px; font-size: 10.5px; }
+.why-line-text { display: inline-flex; align-items: flex-start; gap: 4px; min-width: 0; font-size: 11px; font-weight: 700; line-height: 1.25; color: #E2E8F0; }
+.why-line-text .src-dot { margin-top: 3px; }
+.why-line-text.why-against { color: #FDA4AF; }
+.build-conf { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; }
+.item-answers { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 10.5px; font-weight: 800; line-height: 1.15; color: #FFD98A; }
+.item-basis { font-size: 10.5px; font-weight: 700; line-height: 1.15; color: #E2E8F0; }
+.item-basis.why-against { color: #FDA4AF; }
+.item-basis .src-dot { width: 7px; height: 7px; margin-right: 4px; }
