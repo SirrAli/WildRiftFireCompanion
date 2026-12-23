@@ -35,6 +35,35 @@ Builds, against the guide's build, in the lanes where both could be measured:
 | First three items changed: better / worse | 15 / 0 | 20 / 0 |
 | Gain where changed, in win % points | 2.6 | 1.6 |
 
+### Losing starts
+
+A start (the first three items) is called losing when it won at least half a point less than the
+champion's average start. The average is the yardstick, not 50%, because a weak champion can be below 50%
+with its best build. In 6,000 random drafts, on the weeks the engine had not seen:
+
+| | 25 Nov - 1 Dec | 16 - 22 Dec |
+|---|---|---|
+| Losing starts, engine 4.10.0 | 11.0% | 10.9% |
+| Losing starts, engine 4.11.0 | 4.2% | 1.7% |
+| Win % points above the average start, 4.10.0 | 0.99 | 0.89 |
+| Win % points above the average start, 4.11.0 | 1.28 | 1.29 |
+| Drafts with another start that could be compared: better / worse | 273 / 0 | 323 / 0 |
+
+These drafts are not independent: they come from about 20 champions. In 99 and 122 more drafts the new
+start was too rare that week to be scored.
+
+- **Most came from the counter rules.** Against healing they put Mortal Reminder third, in place of the
+  penetration item. On 23 December that start was measured in 142 of 3,342 drafts and lost in 125.
+  A counter item that costs the start more than 1 point now comes fourth or fifth behind another measured
+  start, or stays out and is named first among the items to swap in. Limits from 0 to 1 point scored alike;
+  2 and 3 left more losing starts.
+- **A few were the guide's own.** The best measured start may now share one item with a losing guide start
+  instead of two. That changed 4 champion lanes in the first week and 6 in the second, and all 10 won more
+  than the start they replaced, by 0.7 to 4.7 points. They are only 6 different champions.
+- Where no start clearly beats a losing one, it stays and the app says so (Ezreal Mid and Morgana Support
+  on 23 December).
+- A counter item whose start was never measured is still used, since nothing speaks against it.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better

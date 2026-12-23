@@ -3,17 +3,6 @@
 const byPlayer = (text, short) => ({ source: 'player', text, short });
 const OWN_RULE = { source: 'estimate', text: 'our own rule, not measured', short: 'Estimate' };
 
-// Real games only back a choice that keeps up with the average one.
-const BACKED_MAX_LOSS = 0.5;
-
-/** The row of a measured choice, with the average of all choices; null when it is too rare. */
-function findMeasured(rows, names) {
-  if (!rows?.length || names.some(n => !n)) return null;
-  const { average, choices } = trustedChoices(rows);
-  const row = choices.find(c => c.weight >= CHOICE_MIN_WEIGHT && sameNames(c.names, names));
-  return row ? { win: row.win, average, losing: row.win < average - BACKED_MAX_LOSS } : null;
-}
-
 /** What the unchanged parts of this build rest on: the player, the guide, or a guide for another lane. */
 function buildOrigin(champObj, build, lane) {
   if (build.isCustom) return byPlayer('from your saved build', 'Your build');
@@ -31,12 +20,14 @@ function explainItems(items, champObj, build, lane) {
   const core = findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
   const origin = buildOrigin(champObj, build, lane);
   const guideCore = getBaseDefaultBuild(champObj, lane === champObj.lanes?.[0] ? 'primary' : lane, lane)?.core || [];
+  // The engine looked for a better start and found none; a start the player or a counter changed is another matter.
+  const kept = core?.losing && !build.isCustom && !items.slice(0, 3).some(x => x.swapped || x.byPlayer);
   return items.map((slot, i) => {
     let basis = origin;
     if (slot.byPlayer) basis = byPlayer('you swapped it in', 'Your swap');
     else if (core && i < 3) {
-      basis = { source: 'games', text: `the first three items together won ${core.win.toFixed(1)}% in Diamond+ games, an average start ${core.average.toFixed(1)}%`, short: `Core wins ${core.win.toFixed(1)}%`, losing: core.losing };
-    } else if (slot.swapped) basis = OWN_RULE;
+      basis = { source: 'games', text: `the first three items together won ${core.win.toFixed(1)}% in Diamond+ games, this champion's average start ${core.average.toFixed(1)}%${kept ? '. No start that fits this build has clearly won more, so it stays' : ''}`, short: `Core wins ${core.win.toFixed(1)}%`, losing: core.losing, kept };
+    } else if (slot.swapped || !build.core.includes(slot.item)) basis = OWN_RULE;
     else if (!build.isCustom && !guideCore.includes(slot.item)) {
       basis = { source: 'games', thin: true, text: 'comes from three items that won more in Diamond+ games', short: 'Strong core' };
     }
@@ -61,7 +52,10 @@ function rateBuild(items, bootWhy, runeWhy) {
   const backed = (b) => b.source === 'games' && !b.thin && !b.losing;
   const core = items.slice(0, 3).every(x => backed(x.why.basis)), runes = backed(runeWhy);
   const known = parts.filter(b => b.source !== 'estimate' && !b.losing).length / parts.length;
-  if (known < MEDIUM_KNOWN_SHARE) return { confidence: 'low', basis: items[0].why.basis.losing ? 'This start wins less than average' : 'Mostly our own rules' };
+  const confidence = known < MEDIUM_KNOWN_SHARE ? 'low' : core && runes ? 'high' : 'medium';
+  const start = items[0].why.basis;
+  if (start.losing) return { confidence, basis: `Start wins less than average${start.kept ? ', none is clearly better' : ''}` };
+  if (confidence === 'low') return { confidence, basis: 'Mostly our own rules' };
   const seen = [core && 'Core', runes && 'runes'].filter(Boolean).join(' and ');
-  return { confidence: core && runes ? 'high' : 'medium', basis: seen ? `${seen[0].toUpperCase()}${seen.slice(1)} from real games` : 'Mostly from the guide' };
+  return { confidence, basis: seen ? `${seen[0].toUpperCase()}${seen.slice(1)} from real games` : 'Mostly from the guide' };
 }

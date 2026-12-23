@@ -73,6 +73,44 @@ test('a measured core leads the build and the guide fills the rest', () => {
   assert.deepEqual(build.core, [...better, "Serylda's Grudge", 'Guardian Angel']);
 });
 
+test('a losing guide start gives way to a more different one, a good one does not', () => {
+  const guide = ['Muramana', 'Trinity Force', "Serylda's Grudge"];
+  const other = ['Muramana', 'Essence Reaver', 'Infinity Edge'];
+  const first = (guideWin) => recommended(ezreal({ cores: [[guide, guideWin, 300], [other, 54, 300]] })).core.slice(0, 3);
+  assert.deepEqual(first(50), other);
+  assert.deepEqual(first(53.5), guide);
+});
+
+/** Ezreal's build against healing, where the rules want Mortal Reminder instead of Serylda's Grudge. */
+const vsHealing = (cores) => {
+  const e = ezreal({ cores });
+  return e.applyThreatsToBuild(e.CHAMPS().Ezreal, new Set(['healing']), 'Dragon');
+};
+const names = (build) => build.items.map(x => x.item);
+const EZREAL_START = ['Muramana', 'Trinity Force', "Serylda's Grudge"];
+const REMINDER_START = ['Muramana', 'Trinity Force', 'Mortal Reminder'];
+
+test('a counter item that loses as the third item is bought later', () => {
+  const build = vsHealing([[EZREAL_START, 53, 300], [REMINDER_START, 49, 300], [['Muramana', 'Trinity Force', 'Blade of the Ruined King'], 53, 300]]);
+  assert.deepEqual(names(build), ['Muramana', 'Trinity Force', 'Blade of the Ruined King', 'Mortal Reminder', 'Guardian Angel']);
+  assert.equal(build.items[3].origItem, "Serylda's Grudge");
+  assert.ok(build.notes.some(n => n.includes('Mortal Reminder (Slot #4')), build.notes.join('\n'));
+});
+
+test('without another good start the counter item is left out, and the app says so', () => {
+  const build = vsHealing([[EZREAL_START, 53, 300], [REMINDER_START, 49, 300]]);
+  assert.deepEqual(names(build).slice(0, 3), EZREAL_START);
+  assert.ok(!names(build).includes('Mortal Reminder'));
+  assert.ok(build.measuredNotes.some(n => /with Mortal Reminder there, this start won 4\.0 points less/.test(n)));
+  assert.equal(build.spareItems[0].item, 'Mortal Reminder');
+});
+
+test('a counter item still comes third when that costs little or is not measured', () => {
+  for (const cores of [[[EZREAL_START, 53, 300], [REMINDER_START, 52.5, 300]], [[EZREAL_START, 53, 300]], [[EZREAL_START, 53, 300], [REMINDER_START, 40, 5]]]) {
+    assert.deepEqual(names(vsHealing(cores)).slice(0, 3), REMINDER_START);
+  }
+});
+
 test('without measured results the guide build is used as it is', () => {
   const engine = ezreal({});
   assert.equal(recommended(engine), engine.CHAMPS().Ezreal.build);
@@ -121,10 +159,12 @@ test('items say what they rest on, and a losing core does not count as proof', (
   const good = build({ cores: [[guide, 54, 300], [other, 50, 300]], runes: [[PAGE_A, 53, 300], [PAGE_B, 50, 300]] });
   assert.deepEqual(sources(good), ['games', 'games', 'games', 'guide', 'guide']);
   assert.equal(good.buildConfidence.confidence, 'high');
-  // The other core shares one item with the guide, so the engine keeps the guide's losing one.
+  // The other core shares no item with the guide, so the engine keeps the guide's losing one.
   const rest = ['Infinity Edge', 'Essence Reaver', 'Bloodthirster'];
   const losing = build({ cores: [[guide, 47, 300], [rest, 54, 300]] });
   assert.equal(losing.items[0].why.basis.losing, true);
+  assert.match(losing.items[0].why.basis.text, /average start 50\.5%\. No start that fits this build has clearly won more/);
+  assert.equal(losing.buildConfidence.basis, 'Start wins less than average, none is clearly better');
   assert.notEqual(losing.buildConfidence.confidence, 'high');
   assert.deepEqual(new Set(sources(build({}))), new Set(['guide']));
 });

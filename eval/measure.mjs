@@ -12,8 +12,12 @@
 // Builds: for every champion and lane, how much more the rune page or the first three items won than
 // the champion's average, for the guide's build and for the engine's.
 //
+// Starts in drafts: the same for the first three items after the counter rules changed them, in random
+// drafts. A losing start won at least half a point less than the champion's average.
+//
 // The server leaves rare choices out, so not everything can be scored. "Measured" says how much was.
 import { loadEngine, readDatabase } from '../scripts/load_engine.mjs';
+import { draftBuild, items, random, randomDraft } from '../tests/helpers.mjs';
 
 const [databaseFile, resultsFile] = process.argv.slice(2);
 const engine = loadEngine(readDatabase(databaseFile));
@@ -97,6 +101,24 @@ function printBuilds() {
   }
 }
 
+const DRAFTS = 6000;
+const LOSING_MARGIN = 0.5;
+
+function printDraftStarts() {
+  const pick = random(5);
+  const drafts = Array.from({ length: DRAFTS }, () => randomDraft(engine, pick))
+    .filter(d => results[d.champ.name]?.[d.lane]?.cores?.length);
+  const gains = drafts
+    .map(d => gain(results[d.champ.name][d.lane].cores, items(draftBuild(engine, d)).slice(0, 3)))
+    .filter(g => g !== null);
+  const losing = gains.filter(g => g < -LOSING_MARGIN).length;
+  console.log(`\nFirst three items in ${DRAFTS} random drafts, after the counter rules:\n`);
+  console.log('| Choice | Drafts measured | Losing starts | Gain over the average start |');
+  console.log('|---|---|---|---|');
+  console.log(`| start in a draft | ${gains.length} of ${drafts.length} | ${(losing / gains.length * 100).toFixed(1)}% | ${mean(gains).toFixed(2)} |`);
+}
+
 printPicks('Counter picks, win % of the pick, all opponents:', matchups);
 printPicks('Only opponents where every pick was measured:', matchups.filter(r => Object.values(r.wins).every(w => w !== null)));
 printBuilds();
+printDraftStarts();

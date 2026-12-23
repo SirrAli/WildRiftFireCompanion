@@ -1,5 +1,8 @@
 // Points a counter rune may cost on average, since it is picked for the games it suits.
 const COUNTER_RUNE_MAX_LOSS = 0.5;
+// The same for the first three items. Counter items are also bought in games that already go badly,
+// which makes them look worse than they are, so they may cost more (see eval/README.md).
+const COUNTER_START_MAX_LOSS = 1;
 
 /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
 function addSwapTools(ctx) {
@@ -41,6 +44,20 @@ function addSwapTools(ctx) {
     }
   }
 
+  const cores = champObj.measured?.[activeLane]?.cores;
+  const measuredStarts = cores?.length ? mergeCoreOrders(cores) : null;
+  /** Points the build's first three items lose with `third` as the last of them; null when not measured. */
+  const startLoss = (third) => {
+    const start = items.slice(0, 3).map(x => x.item);
+    return measuredLoss(measuredStarts, start, [...start.slice(0, 2), third]);
+  };
+  const losesStart = (third) => startLoss(third) > COUNTER_START_MAX_LOSS;
+  /** The later slot whose item makes the best measured third item, or -1 when none is good enough. */
+  const findBetterThird = () => [3, 4]
+    .map(idx => ({ idx, loss: items[idx] ? startLoss(items[idx].item) : null }))
+    .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
+    .sort((a, b) => a.loss - b.loss)[0]?.idx ?? -1;
+
   const placeCounterItem = (itemName, reason, candidateIndices, { protectIE = false, allowCritBreak = false, nonCritOnly = false } = {}) => {
     const existingIdx = items.findIndex(x => x.item === itemName);
     if (existingIdx !== -1) {
@@ -70,6 +87,7 @@ function addSwapTools(ctx) {
       effectiveIndices = [...effectiveIndices.filter(i => i > 2), ...effectiveIndices.filter(i => i === 2)];
     }
     let blockedByCritFloor = false;
+    let heldBack = false;
     const tryPick = (respectProtect, preferNonCritSlot) => {
       for (const idx of effectiveIndices) {
         if (idx < 0 || idx >= items.length) continue;
@@ -96,15 +114,24 @@ function addSwapTools(ctx) {
           blockedByCritFloor = true;
           continue;
         }
-        const old = slot.item;
-        items[idx] = {
+        // A third item that measurably loses comes later in the build, or not at all.
+        let target = idx;
+        if (idx === 2 && losesStart(itemName)) {
+          target = findBetterThird();
+          if (target === -1) {
+            heldBack = true;
+            continue;
+          }
+          items[2] = items[target];
+        }
+        items[target] = {
           item: itemName,
           origItem: slot.origItem,
           swapped: itemName !== slot.origItem,
           locked: true,
           reason
         };
-        return { status: 'swapped', idx, oldItem: old };
+        return { status: 'swapped', idx: target, oldItem: slot.item };
       }
       return null;
     };
@@ -113,6 +140,10 @@ function addSwapTools(ctx) {
       ? (tryPick(true, true) || tryPick(true, false))
       : tryPick(true, false);
     if (picked) return picked;
+    if (heldBack) {
+      ctx.heldBack.push(itemName);
+      return { status: 'losing_start', idx: -1, oldItem: null };
+    }
     if (blockedByCritFloor) return { status: 'crit_floor', idx: -1, oldItem: null };
     return { status: 'full', idx: -1, oldItem: null };
   };
@@ -195,7 +226,7 @@ function addSwapTools(ctx) {
   }
 
   Object.assign(ctx, {
-    hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, placeCounterItem, setCounterBoots,
+    hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, losesStart, setCounterBoots,
     applyCounterRune, applyCounterSpell
   });
 }
