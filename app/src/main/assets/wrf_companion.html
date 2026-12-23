@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.7.0 -->
+<!-- OTA_ENGINE_VER: 4.7.1 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
@@ -716,7 +716,7 @@
                 WRF <span class="text-hexCyan">COMPANION</span>
               </h1>
               <span id="patch-badge" class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-hexGold/15 text-hexGold border border-hexGold/45">
-                v4.7.0 • Patch 7.3h
+                v4.7.1 • Patch 7.3h
               </span>
               <span id="live-sync-dot" title="Live WildRiftFire Sync Status" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             </div>
@@ -2574,7 +2574,7 @@
             }
             return 0;
           };
-          const CURRENT_OTA_ENGINE_VER = '4.7.0';
+          const CURRENT_OTA_ENGINE_VER = '4.7.1';
           const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
           let htmlNewer = false;
           try {
@@ -7287,6 +7287,31 @@
         }).join('');
       }
 
+      // Win rates are fractions of a point apart, so each point above/below 50% is worth 4 score
+      // points (capped at ±16): enough to outweigh a tier step or a soft threat bonus, never a
+      // listed counter to your own lane opponent (+38).
+      const WIN_RATE_POINT_VALUE = 4;
+      const WIN_RATE_SCORE_CAP = 16;
+      const WEAK_WIN_RATE = 49;
+      const NO_WIN_DATA_SCORE = -3;
+
+      function getCounterWinSignal(champObj, role) {
+        const info = resolveChampRankStats(champObj, role);
+        const win = info && !info.isFallbackLane ? Number(info.win) : NaN;
+        // No numbers for this lane (rarely played there). Another lane's win rate says little about
+        // this one, so stay near neutral and let proven picks win close calls.
+        if (!(win > 0)) return { win: null, score: NO_WIN_DATA_SCORE, weak: false, tierLabel: '' };
+        // Low pick rates are mostly specialists, so trust those win rates less.
+        const play = Math.max(0, Number(info.play) || 0);
+        const raw = (win - 50) * (play / (play + 1)) * WIN_RATE_POINT_VALUE;
+        return {
+          win,
+          score: Math.max(-WIN_RATE_SCORE_CAP, Math.min(WIN_RATE_SCORE_CAP, raw)),
+          weak: win < WEAK_WIN_RATE,
+          tierLabel: info.tierLabel
+        };
+      }
+
       function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null) {
         const enemyNames = new Set(enemies.map(e => e.name));
         const slottedEnemies = Array.isArray(enemySlots)
@@ -7323,6 +7348,9 @@
           const tier = c.tierByLane[role] || c.tier;
           let score = TIER_BASE[tier] || 18;
           if (c.build.verified) score += 2;
+          const winSignal = getCounterWinSignal(c, role);
+          score += winSignal.score;
+          let countersLaneOpp = false;
           const reasons = [];
 
           // Slot-aware matchup counter bonus:
@@ -7335,6 +7363,7 @@
               ? ((role === 'Dragon' && slotLane === 'Support') || (role === 'Support' && slotLane === 'Dragon'))
               : (!isDirectMirror && (e.lanes || []).some(r => sameLaneRoles.has(r)));
             if ((e.counteredBy || []).includes(c.name)) {
+              if (isDirectMirror || isBotPartnerOpp) countersLaneOpp = true;
               if (isDirectMirror) {
                 score += 38;
                 reasons.unshift(`Direct ${role} counter vs ${e.name}`);
@@ -7412,13 +7441,19 @@
             reasons.unshift(syn.reason);
           }
 
-          const reason = reasons.length
+          const winText = winSignal.win === null ? '' : `${winSignal.win.toFixed(1)}% win rate (${winSignal.tierLabel}). `;
+          const reason = winText + (reasons.length
             ? reasons.slice(0, 2).join(' • ') + '.'
-            : `${tier}-Tier ${role} meta pick (${c.archetype}) in Patch ${DB.patch}.`;
-          return { champ: c, score, tier, reason };
+            : `${tier}-Tier ${role} meta pick (${c.archetype}) in Patch ${DB.patch}.`);
+          return { champ: c, score, tier, reason, win: winSignal.win, weakWithoutMatchup: winSignal.weak && !countersLaneOpp };
         });
 
         scored.sort((a, b) => (b.score - a.score) || a.champ.name.localeCompare(b.champ.name));
+        // A losing champion may only lead the list when it counters an opponent in your own lane.
+        if (scored.length && scored[0].weakWithoutMatchup) {
+          const leadIdx = scored.findIndex(s => !s.weakWithoutMatchup);
+          if (leadIdx > 0) scored.unshift(scored.splice(leadIdx, 1)[0]);
+        }
         return scored.slice(0, 4).map((entry, idx) => ({ ...entry, rank: idx + 1 }));
       }
 
@@ -9029,7 +9064,7 @@
         }
         if (stats.touched) {
           const badge = document.getElementById('patch-badge');
-          if (badge) badge.textContent = `v4.7.0 • Patch ${DB.patch} • Live`;
+          if (badge) badge.textContent = `v4.7.1 • Patch ${DB.patch} • Live`;
         }
         return stats;
       }
@@ -10020,8 +10055,8 @@
         } catch (_) {}
 
         document.getElementById('db-loading').classList.add('hidden');
-        document.getElementById('patch-badge').textContent = `v4.7.0 • Patch ${DB.patch} • DB ${DB.schemaVersion}`;
-        document.title = `Wild Rift Fire Companion v4.7.0 • Patch ${DB.patch}`;
+        document.getElementById('patch-badge').textContent = `v4.7.1 • Patch ${DB.patch} • DB ${DB.schemaVersion}`;
+        document.title = `Wild Rift Fire Companion v4.7.1 • Patch ${DB.patch}`;
         document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
         const splashSub = document.getElementById('splash-sub');
         if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;
