@@ -35,6 +35,9 @@ Builds, against the guide's build, in the lanes where both could be measured:
 | First three items changed: better / worse | 15 / 0 | 20 / 0 |
 | Gain where changed, in win % points | 2.6 | 1.6 |
 
+Since engine 4.13.0 these choices are used only in counter builds and in lanes the site has no guide for.
+The Base build is exactly the guide on WildRiftFire, because players compare the two.
+
 ### Losing starts
 
 A start (the first three items) is called losing when it won at least half a point less than the

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.12.0 -->
+<!-- OTA_ENGINE_VER: 4.13.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.12.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.13.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -3052,7 +3052,7 @@
             }
             return 0;
           };
-          const CURRENT_OTA_ENGINE_VER = '4.12.0';
+          const CURRENT_OTA_ENGINE_VER = '4.13.0';
           const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
           let htmlNewer = false;
           try {
@@ -4161,16 +4161,31 @@
         return champObj.build;
       }
 
-      /** The build shown when the player has no custom one: the guide's, with better measured choices in it. */
+      /** Whether the site has a guide for this champion in this lane. */
+      function hasLaneGuide(champObj, lane) {
+        return !lane || lane === champObj?.lanes?.[0] || isUsableLaneBuild(champObj?.altBuilds?.[lane]);
+      }
+
+      /** What counter builds start from: the guide's build, with better measured choices in it. */
       function getRecommendedBuild(champObj, roleKey, targetLane = '') {
         const lane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj?.lanes?.[0] || ''));
         return withMeasuredChoices(getBaseDefaultBuild(champObj, roleKey, targetLane), champObj, lane);
       }
 
-      /** The build in use: the player's active one, or with loadoutMode 'base' the app's own whatever is active. */
-      function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '') {
+      /** The build shown as Base: exactly the site's guide. Only a lane without a guide gets measured choices. */
+      function getBaseBuild(champObj, roleKey, targetLane = '') {
+        const lane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : '');
+        return hasLaneGuide(champObj, lane)
+          ? getBaseDefaultBuild(champObj, roleKey, targetLane)
+          : getRecommendedBuild(champObj, roleKey, targetLane);
+      }
+
+      /**
+       * The build in use: the player's active one, or with loadoutMode 'base' the app's own whatever is active.
+       * `base` is the app's own build, for a caller that starts from another one than the Base build.
+       */
+      function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '', base = getBaseBuild(champObj, roleKey, targetLane)) {
         if (!champObj) return null;
-        const base = getRecommendedBuild(champObj, roleKey, targetLane);
         const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
         const slots = getCustomSlotsFor(champObj.name, resolvedLane);
         const hasCustom = Object.keys(slots).length > 0;
@@ -4308,8 +4323,7 @@
       function buildOrigin(champObj, build, lane) {
         if (build.isCustom) return byPlayer('from your saved build', 'Your build');
         if (!build.verified) return { source: 'estimate', text: 'our own template, there is no guide', short: 'Template' };
-        const mainLane = champObj.lanes?.[0];
-        if (lane && lane !== mainLane && !isUsableLaneBuild(champObj.altBuilds?.[lane])) {
+        if (!hasLaneGuide(champObj, lane)) {
           return { source: 'estimate', text: `the guide has no ${lane} build, so this is adapted from another lane`, short: 'Other lane' };
         }
         return { source: 'guide', text: 'part of the guide build', short: 'Guide' };
@@ -4321,8 +4335,8 @@
         const core = findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
         const origin = buildOrigin(champObj, build, lane);
         const guideCore = getBaseDefaultBuild(champObj, lane === champObj.lanes?.[0] ? 'primary' : lane, lane)?.core || [];
-        // The engine looked for a better start and found none; a start the player or a counter changed is another matter.
-        const kept = core?.losing && !build.isCustom && !items.slice(0, 3).some(x => x.swapped || x.byPlayer);
+        // No better start was found; a start the player or a counter changed is another matter.
+        const kept = core?.losing && !build.isCustom && !pickMeasuredCore(build.core, measured.cores) && !items.slice(0, 3).some(x => x.swapped || x.byPlayer);
         return items.map((slot, i) => {
           let basis = origin;
           if (slot.byPlayer) basis = byPlayer('you swapped it in', 'Your swap');
@@ -4367,7 +4381,10 @@
         const activeLane = (draftCtx && draftCtx.myRole)
           ? draftCtx.myRole
           : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
-        const b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode);
+        // Without anything to counter this is the Base build, which stays exactly as the site has it.
+        const isCounter = threatSet.size > 0 || draftCtx?.enemies?.length > 0;
+        const base = (isCounter ? getRecommendedBuild : getBaseBuild)(champObj, roleKey, activeLane);
+        const b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode, base);
         const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
         const effArchetype = buildProfile.archetype;
         const group = buildProfile.group;
@@ -6298,6 +6315,8 @@
         if (b.measuredNotes) notes.push(...b.measuredNotes);
         const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
         return {
+          // The build before any counter, which the reasons compare with.
+          activeBuildObj: b,
           items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
           bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
           keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
@@ -6896,7 +6915,7 @@
         const slotId = CUSTOM_SLOT_IDS.includes(String(requestedSlot))
           ? String(requestedSlot)
           : (activeMode !== 'base' ? activeMode : '1');
-        const baseForEdit = getRecommendedBuild(c, roleKey, resolvedLane);
+        const baseForEdit = getBaseBuild(c, roleKey, resolvedLane);
         const savedCustom = getCustomBuildSlot(c, resolvedLane, slotId);
         const eff = savedCustom ? {
           ...baseForEdit,
@@ -8521,7 +8540,6 @@
           fedEnemies: state.fedEnemies
         };
         const buildRes = applyThreatsToBuild(champObj, threats, roleKey, draftCtx);
-        const activeBuildObj = getEffectiveBuild(champObj, roleKey, state.myRole);
         const activeTag = threats.size
           ? Array.from(threats).slice(0, 2).map(t => t.toUpperCase()).join(' + ')
           : (allyPartner ? `${state.myRole} + ${allyPartner.name}` : `${state.myRole} ${DB.patch}`);
@@ -8541,8 +8559,7 @@
           ...buildRes,
           activeTag,
           enemyNames: enemies.map(e => e.name),
-          threats: Array.from(threats),
-          activeBuildObj
+          threats: Array.from(threats)
         };
       }
 
@@ -11107,8 +11124,8 @@
         } catch (_) {}
 
         document.getElementById('db-loading').classList.add('hidden');
-        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.12.0</span>`;
-        document.title = `Wild Rift Fire Companion v4.12.0 • Patch ${DB.patch}`;
+        document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v4.13.0</span>`;
+        document.title = `Wild Rift Fire Companion v4.13.0 • Patch ${DB.patch}`;
         document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
         const splashSub = document.getElementById('splash-sub');
         if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;
@@ -12547,7 +12564,7 @@
               const ed = state.editor;
               const c = CHAMPS_BY_NAME[ed.champName];
               if (c) {
-                const base = getRecommendedBuild(c, ed.roleKey, ed.lane);
+                const base = getBaseBuild(c, ed.roleKey, ed.lane);
                 ed.core = base.core.slice(0, 5);
                 ed.bootT2 = base.bootT2;
                 ed.bootT3 = base.bootT3;

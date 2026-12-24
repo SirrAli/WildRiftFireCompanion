@@ -171,7 +171,7 @@ test('items say what they rest on, and a losing core does not count as proof', (
 
 test('the Base button gives the app\'s build even while the player\'s own build is active', () => {
   const engine = engineWith(() => {});
-  const vayne = engine.CHAMPS().Vayne, app = engine.getRecommendedBuild(vayne, 'primary', 'Dragon');
+  const vayne = engine.CHAMPS().Vayne, app = engine.getBaseBuild(vayne, 'primary', 'Dragon');
   const own = { ...app, name: 'Mine', core: [...app.core].reverse() };
   Object.assign(engine.state, { customBuilds: { 'Vayne|Dragon': { slots: { 1: own } } }, loadoutModes: { 'Vayne|Dragon': '1' } });
   const pinned = (loadoutMode) => engine.applyThreatsToBuild(vayne, new Set(), 'primary', {
@@ -179,4 +179,35 @@ test('the Base button gives the app\'s build even while the player\'s own build 
   }).items.map(x => x.item);
   assert.deepEqual(pinned('base'), app.core);
   assert.deepEqual(pinned(''), own.core);
+});
+
+test('a better measured choice changes the counter build, never the Base build', () => {
+  const engine = ezreal({ runes: [[PAGE_A, 50, 300], [PAGE_B, 53, 300]] });
+  const runes = (threats) => {
+    const b = engine.applyThreatsToBuild(engine.CHAMPS().Ezreal, new Set(threats), 'primary');
+    return [b.keystone, ...b.primaryRunesObj.map(r => r.orig)];
+  };
+  assert.deepEqual(runes([]), PAGE_A.slice(0, 4));
+  assert.deepEqual(runes(['healing']), PAGE_B.slice(0, 4));
+});
+
+test('the Base build is exactly the guide wherever the site has one', () => {
+  const page = (r) => [r.keystone, ...r.primary, r.secondary];
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const champs = Object.values(engine.CHAMPS());
+  let checked = 0;
+  for (const c of champs) {
+    for (const lane of c.lanes) {
+      const main = lane === c.lanes[0], guide = main ? c.build : c.altBuilds?.[lane];
+      if (!main && !engine.isUsableLaneBuild(guide)) continue;
+      const base = engine.applyThreatsToBuild(c, new Set(), main ? 'primary' : lane);
+      const label = `${c.name} ${lane}`;
+      assert.deepEqual(names(base), guide.core, label);
+      assert.deepEqual([base.bootT2, base.bootT3], [guide.bootT2, guide.bootT3], label);
+      assert.deepEqual([base.keystone, ...base.primaryRunesObj.map(r => r.name), base.secondaryRuneObj.name], page(guide.runes), label);
+      assert.deepEqual(base.spellsObj.map(s => s.name), guide.spells, label);
+      checked++;
+    }
+  }
+  assert.ok(checked >= champs.length);
 });

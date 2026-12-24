@@ -7,8 +7,7 @@ const OWN_RULE = { source: 'estimate', text: 'our own rule, not measured', short
 function buildOrigin(champObj, build, lane) {
   if (build.isCustom) return byPlayer('from your saved build', 'Your build');
   if (!build.verified) return { source: 'estimate', text: 'our own template, there is no guide', short: 'Template' };
-  const mainLane = champObj.lanes?.[0];
-  if (lane && lane !== mainLane && !isUsableLaneBuild(champObj.altBuilds?.[lane])) {
+  if (!hasLaneGuide(champObj, lane)) {
     return { source: 'estimate', text: `the guide has no ${lane} build, so this is adapted from another lane`, short: 'Other lane' };
   }
   return { source: 'guide', text: 'part of the guide build', short: 'Guide' };
@@ -20,8 +19,8 @@ function explainItems(items, champObj, build, lane) {
   const core = findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
   const origin = buildOrigin(champObj, build, lane);
   const guideCore = getBaseDefaultBuild(champObj, lane === champObj.lanes?.[0] ? 'primary' : lane, lane)?.core || [];
-  // The engine looked for a better start and found none; a start the player or a counter changed is another matter.
-  const kept = core?.losing && !build.isCustom && !items.slice(0, 3).some(x => x.swapped || x.byPlayer);
+  // No better start was found; a start the player or a counter changed is another matter.
+  const kept = core?.losing && !build.isCustom && !pickMeasuredCore(build.core, measured.cores) && !items.slice(0, 3).some(x => x.swapped || x.byPlayer);
   return items.map((slot, i) => {
     let basis = origin;
     if (slot.byPlayer) basis = byPlayer('you swapped it in', 'Your swap');

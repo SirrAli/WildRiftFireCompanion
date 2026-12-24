@@ -29,7 +29,7 @@ function openBuildEditor(champName, lane, requestedSlot = null) {
   const slotId = CUSTOM_SLOT_IDS.includes(String(requestedSlot))
     ? String(requestedSlot)
     : (activeMode !== 'base' ? activeMode : '1');
-  const baseForEdit = getRecommendedBuild(c, roleKey, resolvedLane);
+  const baseForEdit = getBaseBuild(c, roleKey, resolvedLane);
   const savedCustom = getCustomBuildSlot(c, resolvedLane, slotId);
   const eff = savedCustom ? {
     ...baseForEdit,

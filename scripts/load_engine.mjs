@@ -11,7 +11,7 @@ export const DATABASE = path.join(ROOT, 'app/src/main/assets/master_wr_7.3g.json
 const EXPORTS = [
   'ALL_ROLES', 'ENEMY_SLOT_LANES', 'state', 'CHAMPS', 'ITEMS', 'useDatabase',
   'computeLocalAnalysis', 'computeTop3Counters', 'computeBestBotPartners', 'computeSmartBans',
-  'applyThreatsToBuild', 'getCombinedThreats', 'getBaseDefaultBuild', 'getRecommendedBuild', 'getCounteredBy',
+  'applyThreatsToBuild', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
   'findWrfExclusiveConflict', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
 ];
 
