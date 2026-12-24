@@ -56,10 +56,12 @@ test('new data on GitHub is downloaded, an older database is not', async () => {
   assert.equal(await older.context.checkForAppUpdate(), 'current');
 });
 
-test('without a connection the button says so, still syncs, and the next check is not delayed', async () => {
+test('when the check fails the button downloads anyway, and says so if that fails too', async () => {
   const { context, seen, store } = phone({ offline: true, syncing: true });
   await context.runManualLiveSync();
-  assert.match(seen.toasts.at(-1), /Could not check/);
+  assert.equal(seen.downloads.length, 1);
+  context.onOtaSyncComplete(false, 'OTA sync error');
+  assert.match(seen.toasts.at(-1), /did not download/);
   assert.equal(store.has('wrf_ota_last_check'), false);
 });
 

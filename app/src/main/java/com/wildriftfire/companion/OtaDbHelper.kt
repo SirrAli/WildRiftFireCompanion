@@ -1,7 +1,9 @@
 package com.wildriftfire.companion
 
 import android.content.Context
+import android.net.Uri
 import android.webkit.WebResourceResponse
+import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -52,6 +54,21 @@ object OtaDbHelper {
             if (va != vb) return va.compareTo(vb)
         }
         return 0
+    }
+
+    /**
+     * The downloaded copy of one of the app's own files, if there is one. Only the app's own address
+     * counts: the update check asks GitHub for files with the same names and needs GitHub's answer.
+     */
+    fun openSavedFile(context: Context, url: Uri): WebResourceResponse? {
+        if (url.host != WebViewAssetLoader.DEFAULT_DOMAIN) return null
+        val path = url.path.orEmpty()
+        return when {
+            path.endsWith("/wrf_companion.html") -> openPreferredLiveHtml(context)
+            path.endsWith("/master_wr_7.3g.json") -> openPreferredLiveDatabase(context)
+            path.endsWith("/wrf_live_overlay.json") -> openLiveOverlayJson(context)
+            else -> null
+        }
     }
 
     fun openPreferredLiveDatabase(context: Context): WebResourceResponse? {

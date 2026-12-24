@@ -61,9 +61,13 @@ async function downloadUpdateFile(url) {
   }
 }
 
-async function findAppUpdate() {
+function updateUrl() {
   const saved = (localStorage.getItem('wrf_ota_url') || '').trim();
-  const url = saved.startsWith('https://') ? saved : OTA_BASE_URL + OTA_DB_FILE;
+  return saved.startsWith('https://') ? saved : OTA_BASE_URL + OTA_DB_FILE;
+}
+
+async function findAppUpdate() {
+  const url = updateUrl();
   const htmlUrl = (url.endsWith(OTA_DB_FILE) ? url.slice(0, -OTA_DB_FILE.length) : OTA_BASE_URL) + 'wrf_companion.html';
   const [html, json] = await Promise.all([fetchUpdateFile(htmlUrl), fetchUpdateFile(url)]);
   const remote = JSON.parse(json);
@@ -100,6 +104,16 @@ function checkForAppUpdate() {
   return _otaCheck;
 }
 
+// APKs up to 4.11.0 answer the page's request for GitHub's files with the copy saved on the phone, so the
+// check above fails there after the first update. Their Android side can still download the real files.
+function downloadWithoutCheck() {
+  if (!(window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function')) return false;
+  _otaCheck = Promise.resolve('updating');
+  showToast('⬇ Downloading the latest version...', 15000);
+  window.AndroidBridge.syncOtaDatabase(updateUrl());
+  return true;
+}
+
 async function silentDailyOtaCheck(force = false) {
   if (IS_OVERLAY_MODE) return;
   if (!force) {
@@ -126,7 +140,7 @@ async function runManualLiveSync() {
   } finally {
     state.isCheckingAppUpdate = false;
   }
-  if (result === 'updating') {
+  if (result === 'updating' || (result === 'failed' && downloadWithoutCheck())) {
     localStorage.setItem('wrf_sync_after_update', '1');
     return;
   }

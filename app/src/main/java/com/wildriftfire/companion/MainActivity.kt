@@ -105,16 +105,7 @@ class MainActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    val path = request.url?.path.orEmpty()
-                    if (path.endsWith("/wrf_companion.html")) {
-                        OtaDbHelper.openPreferredLiveHtml(this@MainActivity)?.let { return it }
-                    }
-                    if (path.endsWith("/master_wr_7.3g.json")) {
-                        OtaDbHelper.openPreferredLiveDatabase(this@MainActivity)?.let { return it }
-                    }
-                    if (path.endsWith("/wrf_live_overlay.json")) {
-                        return OtaDbHelper.openLiveOverlayJson(this@MainActivity)
-                    }
+                    OtaDbHelper.openSavedFile(this@MainActivity, request.url)?.let { return it }
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
 
