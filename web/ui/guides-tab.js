@@ -87,7 +87,7 @@ function renderChampionGrid() {
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-1">
-              <h3 class="text-base font-black text-champagne group-hover:text-hexCyan transition truncate flex items-center gap-1.5"><span>${escapeHtml(c.name)}</span>${isCustomCard ? `<span class="px-1.5 py-0.2 rounded bg-hexCyan/20 border border-hexCyan/60 text-hexCyan text-[8px] font-black uppercase shrink-0">★ C${escapeHtml(b.activeSlot || '1')}</span>` : ''}</h3>
+              <h3 class="text-base font-black text-champagne group-hover:text-hexCyan transition truncate flex items-center gap-1.5"><span>${escapeHtml(c.name)}</span></h3>
               <div class="flex items-center gap-1 shrink-0">
                 <button type="button" data-action="toggle-favorite" data-champ="${escapeHtml(c.name)}" title="${state.favorites.has(c.name) ? 'Remove from ★ Favorites' : 'Add to ★ Favorites'}" class="w-6 h-6 rounded-lg flex items-center justify-center text-xs leading-none border transition ${state.favorites.has(c.name) ? 'bg-hexGold/20 border-hexGold/65 text-hexGold' : 'bg-obsidian/85 border-slate-700/75 text-slate-500 hover:text-hexGold hover:border-hexGold'}">${state.favorites.has(c.name) ? '★' : '☆'}</button>
                 <span class="tier-chip">${displayTier}</span>
@@ -99,6 +99,11 @@ function renderChampionGrid() {
           </div>
         </div>
 
+        ${isCustomCard ? `
+        <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
+          <span class="text-[11px] font-bold text-hexCyan truncate">★ Your saved build: ${escapeHtml(b.activeSlotLabel)}</span>
+          <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" title="Show the WildRiftFire build. Your saved build is kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
+        </div>` : ''}
         <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
           <span class="w-4 h-4 rounded-full overflow-hidden border border-hexGold/70 bg-obsidian shrink-0 inline-block">${renderRuneImg(b.runes.keystone)}</span>
           <span class="truncate"><span class="text-hexCyan font-bold">${escapeHtml(b.runes.keystone)}</span> • ${escapeHtml(b.sustain)}</span>

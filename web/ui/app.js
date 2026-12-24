@@ -204,7 +204,7 @@ async function initApp() {
   });
 
   window.addEventListener('storage', (e) => {
-    if (!e.key || e.key === 'wrf_custom_builds_v1' || e.key === 'wrf_fav_champs_v1') {
+    if (!e.key || ['wrf_custom_builds_v1', 'wrf_loadout_modes_v1', 'wrf_fav_champs_v1'].includes(e.key)) {
       if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
     }
   });
