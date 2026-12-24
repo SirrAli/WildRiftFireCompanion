@@ -32,11 +32,28 @@ function isNewerDatabase(remote, loaded) {
     || Boolean(remote.syncedAt && remote.syncedAt !== loaded.syncedAt);
 }
 
+// Some networks cannot reach raw.githubusercontent.com. api.github.com serves the same files, but allows
+// only 60 requests an hour from one network, so it is used only when the first address fails.
+function backupUpdateUrl(url) {
+  const m = url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
+  return m ? `https://api.github.com/repos/${m[1]}/${m[2]}/contents/${m[4]}?ref=${m[3]}` : '';
+}
+
 async function fetchUpdateFile(url) {
+  try {
+    return await downloadUpdateFile(url);
+  } catch (error) {
+    const backup = backupUpdateUrl(url);
+    if (!backup) throw error;
+    return downloadUpdateFile(backup);
+  }
+}
+
+async function downloadUpdateFile(url) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), OTA_CHECK_TIMEOUT_MS);
   try {
-    const resp = await fetch(url, { cache: 'no-store', signal: abort.signal });
+    const resp = await fetch(url, { cache: 'no-store', signal: abort.signal, headers: { Accept: 'application/vnd.github.raw, */*' } });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     return await resp.text();
   } finally {
@@ -44,9 +61,13 @@ async function fetchUpdateFile(url) {
   }
 }
 
-async function findAppUpdate() {
+function updateUrl() {
   const saved = (localStorage.getItem('wrf_ota_url') || '').trim();
-  const url = saved.startsWith('https://') ? saved : OTA_BASE_URL + OTA_DB_FILE;
+  return saved.startsWith('https://') ? saved : OTA_BASE_URL + OTA_DB_FILE;
+}
+
+async function findAppUpdate() {
+  const url = updateUrl();
   const htmlUrl = (url.endsWith(OTA_DB_FILE) ? url.slice(0, -OTA_DB_FILE.length) : OTA_BASE_URL) + 'wrf_companion.html';
   const [html, json] = await Promise.all([fetchUpdateFile(htmlUrl), fetchUpdateFile(url)]);
   const remote = JSON.parse(json);
@@ -83,6 +104,16 @@ function checkForAppUpdate() {
   return _otaCheck;
 }
 
+// APKs up to 4.11.0 answer the page's request for GitHub's files with the copy saved on the phone, so the
+// check above fails there after the first update. Their Android side can still download the real files.
+function downloadWithoutCheck() {
+  if (!(window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function')) return false;
+  _otaCheck = Promise.resolve('updating');
+  showToast('⬇ Downloading the latest version...', 15000);
+  window.AndroidBridge.syncOtaDatabase(updateUrl());
+  return true;
+}
+
 async function silentDailyOtaCheck(force = false) {
   if (IS_OVERLAY_MODE) return;
   if (!force) {
@@ -109,7 +140,7 @@ async function runManualLiveSync() {
   } finally {
     state.isCheckingAppUpdate = false;
   }
-  if (result === 'updating') {
+  if (result === 'updating' || (result === 'failed' && downloadWithoutCheck())) {
     localStorage.setItem('wrf_sync_after_update', '1');
     return;
   }
