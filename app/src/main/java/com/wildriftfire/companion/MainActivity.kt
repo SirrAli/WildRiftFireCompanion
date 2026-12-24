@@ -1340,87 +1340,67 @@ class MainActivity : AppCompatActivity() {
                         notifyOtaResult(false, "OTA URL must start with https://")
                         return@launch
                     }
-                    val req = Request.Builder()
-                        .url(targetUrl)
-                        .header("User-Agent", "WildRiftFireCompanion/4.0")
-                        .get()
-                        .build()
-                    httpClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            notifyOtaResult(false, "OTA download failed (HTTP ${resp.code}).")
-                            return@launch
+                    val body = OtaFetch.text(httpClient, targetUrl, "WildRiftFireCompanion/4.0")
+                    if (body.length > 10 * 1024 * 1024) {
+                        notifyOtaResult(false, "OTA file exceeds 10MB safety limit.")
+                        return@launch
+                    }
+                    val parsed = JSONObject(body)
+                    val items = parsed.optJSONArray("items")
+                    val champs = parsed.optJSONArray("champions")
+                    val patch = parsed.optString("patch", "")
+                    if (items == null || champs == null || items.length() < 50 || champs.length() < 50) {
+                        notifyOtaResult(false, "Invalid OTA JSON schema (missing items/champions).")
+                        return@launch
+                    }
+                    val remoteSchema = parsed.optString("schemaVersion", "")
+                    val bundledSchema = OtaDbHelper.readAssetSchemaVersion(this@MainActivity)
+                    var jsonUpdated = false
+                    if (bundledSchema.isEmpty() || remoteSchema.isEmpty() || OtaDbHelper.compareSemver(remoteSchema, bundledSchema) >= 0) {
+                        val tmp = File(filesDir, "master_wr_live.tmp")
+                        val dst = File(filesDir, "master_wr_live.json")
+                        tmp.writeText(body, Charsets.UTF_8)
+                        if (!tmp.renameTo(dst)) {
+                            dst.delete()
+                            tmp.renameTo(dst)
                         }
-                        val body = resp.body?.string().orEmpty()
-                        if (body.length > 10 * 1024 * 1024) {
-                            notifyOtaResult(false, "OTA file exceeds 10MB safety limit.")
-                            return@launch
-                        }
-                        val parsed = JSONObject(body)
-                        val items = parsed.optJSONArray("items")
-                        val champs = parsed.optJSONArray("champions")
-                        val patch = parsed.optString("patch", "")
-                        if (items == null || champs == null || items.length() < 50 || champs.length() < 50) {
-                            notifyOtaResult(false, "Invalid OTA JSON schema (missing items/champions).")
-                            return@launch
-                        }
-                        val remoteSchema = parsed.optString("schemaVersion", "")
-                        val bundledSchema = OtaDbHelper.readAssetSchemaVersion(this@MainActivity)
-                        var jsonUpdated = false
-                        if (bundledSchema.isEmpty() || remoteSchema.isEmpty() || OtaDbHelper.compareSemver(remoteSchema, bundledSchema) >= 0) {
-                            val tmp = File(filesDir, "master_wr_live.tmp")
-                            val dst = File(filesDir, "master_wr_live.json")
-                            tmp.writeText(body, Charsets.UTF_8)
-                            if (!tmp.renameTo(dst)) {
-                                dst.delete()
-                                tmp.renameTo(dst)
-                            }
-                            jsonUpdated = true
-                        }
-                        // Also check sibling Hot-OTA HTML Engine (wrf_companion.html) — zero APK rebuild needed!
-                        var engineUpdVer = ""
-                        try {
-                            val htmlUrl = if (targetUrl.endsWith("master_wr_7.3g.json")) {
-                                targetUrl.substring(0, targetUrl.length - "master_wr_7.3g.json".length) + "wrf_companion.html"
-                            } else {
-                                "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/wrf_companion.html"
-                            }
-                            val hReq = Request.Builder()
-                                .url(htmlUrl)
-                                .header("User-Agent", "WildRiftFireCompanion/4.6")
-                                .get()
-                                .build()
-                            httpClient.newCall(hReq).execute().use { hResp ->
-                                if (hResp.isSuccessful) {
-                                    val hBody = hResp.body?.string().orEmpty()
-                                    if (hBody.length in 150_000..3_000_000 &&
-                                        hBody.trimStart().startsWith("<!DOCTYPE html>", ignoreCase = true) &&
-                                        hBody.contains("</html>", ignoreCase = true) &&
-                                        hBody.contains("applyThreatsToBuild")
-                                    ) {
-                                        val remVer = OtaDbHelper.extractHtmlEngineVersion(hBody.take(1024))
-                                        val curVer = OtaDbHelper.getEffectiveHtmlEngineVersion(this@MainActivity)
-                                        if (remVer.isNotEmpty() && (curVer.isEmpty() || OtaDbHelper.compareSemver(remVer, curVer) > 0)) {
-                                            val hTmp = File(filesDir, "wrf_companion_live.tmp")
-                                            val hDst = File(filesDir, "wrf_companion_live.html")
-                                            hTmp.writeText(hBody, Charsets.UTF_8)
-                                            if (!hTmp.renameTo(hDst)) {
-                                                hDst.delete()
-                                                hTmp.renameTo(hDst)
-                                            }
-                                            engineUpdVer = remVer
-                                        }
-                                    }
-                                }
-                            }
-                        } catch (_: Exception) {
-                        }
-                        val engSuffix = if (engineUpdVer.isNotEmpty()) " + Hot-OTA Engine v$engineUpdVer!" else "!"
-                        if (jsonUpdated || engineUpdVer.isNotEmpty()) {
-                            notifyRunningOverlayRefresh(fullReload = true)
-                    notifyOtaResult(true, "Synced Patch $patch (${champs.length()} champs, ${items.length()} items)$engSuffix")
+                        jsonUpdated = true
+                    }
+                    // Also check sibling Hot-OTA HTML Engine (wrf_companion.html) — zero APK rebuild needed!
+                    var engineUpdVer = ""
+                    try {
+                        val htmlUrl = if (targetUrl.endsWith("master_wr_7.3g.json")) {
+                            targetUrl.substring(0, targetUrl.length - "master_wr_7.3g.json".length) + "wrf_companion.html"
                         } else {
-                            notifyOtaResult(true, "Bundled v$bundledSchema is already newer than GitHub OTA.")
+                            "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/wrf_companion.html"
                         }
+                        val hBody = OtaFetch.text(httpClient, htmlUrl, "WildRiftFireCompanion/4.6")
+                        if (hBody.length in 150_000..3_000_000 &&
+                            hBody.trimStart().startsWith("<!DOCTYPE html>", ignoreCase = true) &&
+                            hBody.contains("</html>", ignoreCase = true) &&
+                            hBody.contains("applyThreatsToBuild")
+                        ) {
+                            val remVer = OtaDbHelper.extractHtmlEngineVersion(hBody.take(1024))
+                            val curVer = OtaDbHelper.getEffectiveHtmlEngineVersion(this@MainActivity)
+                            if (remVer.isNotEmpty() && (curVer.isEmpty() || OtaDbHelper.compareSemver(remVer, curVer) > 0)) {
+                                val hTmp = File(filesDir, "wrf_companion_live.tmp")
+                                val hDst = File(filesDir, "wrf_companion_live.html")
+                                hTmp.writeText(hBody, Charsets.UTF_8)
+                                if (!hTmp.renameTo(hDst)) {
+                                    hDst.delete()
+                                    hTmp.renameTo(hDst)
+                                }
+                                engineUpdVer = remVer
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                    val engSuffix = if (engineUpdVer.isNotEmpty()) " + Hot-OTA Engine v$engineUpdVer!" else "!"
+                    if (jsonUpdated || engineUpdVer.isNotEmpty()) {
+                        notifyRunningOverlayRefresh(fullReload = true)
+                notifyOtaResult(true, "Synced Patch $patch (${champs.length()} champs, ${items.length()} items)$engSuffix")
+                    } else {
+                        notifyOtaResult(true, "Bundled v$bundledSchema is already newer than GitHub OTA.")
                     }
                 } catch (e: Exception) {
                     notifyOtaResult(false, "OTA sync error: ${e.message ?: "unknown"}")

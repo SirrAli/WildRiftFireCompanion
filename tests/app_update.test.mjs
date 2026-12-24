@@ -9,9 +9,9 @@ import { ROOT } from './helpers.mjs';
 const source = readFileSync(path.join(ROOT, 'web/ui/ota-check.js'), 'utf8').replaceAll('{{ENGINE_VERSION}}', '4.14.0');
 const DATABASE = { schemaVersion: '4.7.0', patch: '7.3h', statsDate: '2026-12-22', syncedAt: 'a', champions: [] };
 
-function phone({ published = '4.14.0', remote = DATABASE, offline = false, stored = {}, syncing = false } = {}) {
+function phone({ published = '4.14.0', remote = DATABASE, offline = false, rawBlocked = false, stored = {}, syncing = false } = {}) {
   const store = new Map(Object.entries(stored));
-  const seen = { toasts: [], downloads: [], syncs: 0 };
+  const seen = { toasts: [], downloads: [], fetched: [], syncs: 0 };
   const context = vm.createContext({
     AbortController, setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout,
     IS_OVERLAY_MODE: false,
@@ -19,8 +19,9 @@ function phone({ published = '4.14.0', remote = DATABASE, offline = false, store
     state: { autoSync: true, isSyncingWrfLive: false, isBatchSyncingGuides: syncing },
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
     fetch: async (url) => {
-      if (offline) throw new TypeError('Failed to fetch');
-      return { ok: true, text: async () => (url.endsWith('.html') ? `<!DOCTYPE html>\n<!-- OTA_ENGINE_VER: ${published} -->` : JSON.stringify(remote)) };
+      seen.fetched.push(url);
+      if (offline || (rawBlocked && url.startsWith('https://raw.'))) throw new TypeError('Failed to fetch');
+      return { ok: true, text: async () => (url.includes('.html') ? `<!DOCTYPE html>\n<!-- OTA_ENGINE_VER: ${published} -->` : JSON.stringify(remote)) };
     },
     showToast: msg => seen.toasts.push(msg),
     setHeaderSyncSpinning: () => {},
@@ -60,6 +61,15 @@ test('without a connection the button says so, still syncs, and the next check i
   await context.runManualLiveSync();
   assert.match(seen.toasts.at(-1), /Could not check/);
   assert.equal(store.has('wrf_ota_last_check'), false);
+});
+
+test('a network that cannot reach the first address still finds the update', async () => {
+  const { context, seen } = phone({ published: '4.15.0', rawBlocked: true });
+  assert.equal(await context.checkForAppUpdate(), 'updating');
+  assert.ok(seen.fetched.includes('https://api.github.com/repos/SirrAli/WildRiftFireCompanion/contents/app/src/main/assets/wrf_companion.html?ref=main'));
+  const reachable = phone();
+  await reachable.context.checkForAppUpdate();
+  assert.ok(reachable.seen.fetched.every(url => url.startsWith('https://raw.')));
 });
 
 test('a failed download is reported and the next press tries again', async () => {

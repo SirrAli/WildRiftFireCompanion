@@ -32,11 +32,28 @@ function isNewerDatabase(remote, loaded) {
     || Boolean(remote.syncedAt && remote.syncedAt !== loaded.syncedAt);
 }
 
+// Some networks cannot reach raw.githubusercontent.com. api.github.com serves the same files, but allows
+// only 60 requests an hour from one network, so it is used only when the first address fails.
+function backupUpdateUrl(url) {
+  const m = url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
+  return m ? `https://api.github.com/repos/${m[1]}/${m[2]}/contents/${m[4]}?ref=${m[3]}` : '';
+}
+
 async function fetchUpdateFile(url) {
+  try {
+    return await downloadUpdateFile(url);
+  } catch (error) {
+    const backup = backupUpdateUrl(url);
+    if (!backup) throw error;
+    return downloadUpdateFile(backup);
+  }
+}
+
+async function downloadUpdateFile(url) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), OTA_CHECK_TIMEOUT_MS);
   try {
-    const resp = await fetch(url, { cache: 'no-store', signal: abort.signal });
+    const resp = await fetch(url, { cache: 'no-store', signal: abort.signal, headers: { Accept: 'application/vnd.github.raw, */*' } });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     return await resp.text();
   } finally {
