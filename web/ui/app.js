@@ -6,6 +6,7 @@ async function initApp() {
     const resp = await fetch('master_wr_7.3g.json', { cache: 'no-store' });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     DB = await resp.json();
+    rememberLoadedDatabase(DB);
   } catch (err) {
     document.getElementById('db-loading').innerHTML = `<div class="text-threatRed font-bold text-sm">Failed to load master_wr_7.3g.json (${escapeHtml(err.message)})</div>`;
     return;
@@ -24,8 +25,7 @@ async function initApp() {
   } catch (_) {}
 
   document.getElementById('db-loading').classList.add('hidden');
-  document.getElementById('patch-badge').innerHTML = `Patch ${escapeHtml(DB.patch)}<span class="hidden min-[440px]:inline"> • v{{ENGINE_VERSION}}</span>`;
-  document.title = `Wild Rift Fire Companion v{{ENGINE_VERSION}} • Patch ${DB.patch}`;
+  renderAppVersion();
   document.getElementById('header-subtitle').textContent = `${DB.champions.length} Champions • ${DB.items.length} Items • All 5 Lanes & Live Draft HUD`;
   const splashSub = document.getElementById('splash-sub');
   if (splashSub) splashSub.textContent = `HEXTECH COMPANION • PATCH ${String(DB.patch || '7.3h').toUpperCase()}`;
@@ -47,7 +47,6 @@ async function initApp() {
       setTimeout(dismissSplash, 1450);
     }
   }
-  document.getElementById('ota-status-label').textContent = `Patch ${DB.patch} (${DB.statsDate || DB.rosterCutoff} • Schema v${DB.schemaVersion})`;
 
   try {
     const ota = localStorage.getItem('wrf_ota_url');
@@ -82,6 +81,7 @@ async function initApp() {
     setTimeout(() => silentDailyRankStatsCheck(false), bootDelayMs + 900);
     setTimeout(() => silentDailyOtaCheck(false), bootDelayMs + 1500);
   };
+  reportAppUpdateOnStart();
   window.onAppResumeInstantSync(700);
 
   // Start with an empty HUD (no pre-pinned Caitlyn) until user picks/computes a Counter Hero!
@@ -1439,7 +1439,7 @@ async function initApp() {
       const c = CHAMPS_BY_NAME[el.dataset.champ];
       if (c) triggerChampionGuideLiveSync(c, false);
     } else if (action === 'sync-wrf-live') {
-      triggerWrfLiveSync(false);
+      runManualLiveSync();
     } else if (action === 'refresh-live-stats') {
       triggerLiveRankStatsSync(false);
     } else if (action === 'sync-ota') {
@@ -1675,6 +1675,7 @@ async function initApp() {
       }
     } else if (action === 'reset-ota') {
       if (window.AndroidBridge && typeof window.AndroidBridge.resetOtaDatabase === 'function') {
+        localStorage.removeItem('wrf_ota_last_check');
         window.AndroidBridge.resetOtaDatabase();
       } else {
         showToast('Already using bundled Patch 7.3h database.');

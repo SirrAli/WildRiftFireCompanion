@@ -218,11 +218,6 @@ window.onAndroidOverlayStatus = function (msg) {
   if (msg) showToast(msg, 3000);
 };
 
-window.onOtaSyncComplete = function (success, msg) {
-  showToast(msg || (success ? 'OTA Database updated! Reloading...' : 'OTA sync failed.'), 3200);
-  if (success) setTimeout(() => window.location.reload(), 900);
-};
-
 window.onLiveRankStatsSynced = function (success, payloadOrMsg, silent) {
   if (!success) {
     if (!silent) showToast(`Live stats refresh failed (${payloadOrMsg || 'offline'}) — using bundled stats.`, 2800);
