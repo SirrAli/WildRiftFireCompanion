@@ -29,7 +29,6 @@ function computeLocalAnalysis() {
     fedEnemies: state.fedEnemies
   };
   const buildRes = applyThreatsToBuild(champObj, threats, roleKey, draftCtx);
-  const activeBuildObj = getEffectiveBuild(champObj, roleKey, state.myRole);
   const activeTag = threats.size
     ? Array.from(threats).slice(0, 2).map(t => t.toUpperCase()).join(' + ')
     : (allyPartner ? `${state.myRole} + ${allyPartner.name}` : `${state.myRole} ${DB.patch}`);
@@ -49,7 +48,6 @@ function computeLocalAnalysis() {
     ...buildRes,
     activeTag,
     enemyNames: enemies.map(e => e.name),
-    threats: Array.from(threats),
-    activeBuildObj
+    threats: Array.from(threats)
   };
 }

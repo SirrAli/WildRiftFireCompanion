@@ -1464,7 +1464,7 @@ async function initApp() {
         const ed = state.editor;
         const c = CHAMPS_BY_NAME[ed.champName];
         if (c) {
-          const base = getRecommendedBuild(c, ed.roleKey, ed.lane);
+          const base = getBaseBuild(c, ed.roleKey, ed.lane);
           ed.core = base.core.slice(0, 5);
           ed.bootT2 = base.bootT2;
           ed.bootT3 = base.bootT3;

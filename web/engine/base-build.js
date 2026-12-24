@@ -76,16 +76,31 @@ function getBaseDefaultBuild(champObj, roleKey, targetLane = '') {
   return champObj.build;
 }
 
-/** The build shown when the player has no custom one: the guide's, with better measured choices in it. */
+/** Whether the site has a guide for this champion in this lane. */
+function hasLaneGuide(champObj, lane) {
+  return !lane || lane === champObj?.lanes?.[0] || isUsableLaneBuild(champObj?.altBuilds?.[lane]);
+}
+
+/** What counter builds start from: the guide's build, with better measured choices in it. */
 function getRecommendedBuild(champObj, roleKey, targetLane = '') {
   const lane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj?.lanes?.[0] || ''));
   return withMeasuredChoices(getBaseDefaultBuild(champObj, roleKey, targetLane), champObj, lane);
 }
 
-/** The build in use: the player's active one, or with loadoutMode 'base' the app's own whatever is active. */
-function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '') {
+/** The build shown as Base: exactly the site's guide. Only a lane without a guide gets measured choices. */
+function getBaseBuild(champObj, roleKey, targetLane = '') {
+  const lane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : '');
+  return hasLaneGuide(champObj, lane)
+    ? getBaseDefaultBuild(champObj, roleKey, targetLane)
+    : getRecommendedBuild(champObj, roleKey, targetLane);
+}
+
+/**
+ * The build in use: the player's active one, or with loadoutMode 'base' the app's own whatever is active.
+ * `base` is the app's own build, for a caller that starts from another one than the Base build.
+ */
+function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '', base = getBaseBuild(champObj, roleKey, targetLane)) {
   if (!champObj) return null;
-  const base = getRecommendedBuild(champObj, roleKey, targetLane);
   const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
   const slots = getCustomSlotsFor(champObj.name, resolvedLane);
   const hasCustom = Object.keys(slots).length > 0;
