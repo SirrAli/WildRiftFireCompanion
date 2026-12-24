@@ -1,53 +1,170 @@
-// === SILENT DAILY AUTO-OTA PATCH CHECK ===
+// === APP UPDATE CHECK: newer page or database on GitHub ===
+const CURRENT_OTA_ENGINE_VER = '{{ENGINE_VERSION}}';
+const OTA_DB_FILE = 'master_wr_7.3g.json';
+const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
+const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
+const OTA_CHECK_TIMEOUT_MS = 20 * 1000;
+
+// What the loaded database said before the live overlay renamed its patch. Comparing GitHub with the
+// renamed patch would report an update on every check until the daily sync catches up.
+let _loadedDbStamp = {};
+let _otaCheck = null;
+
+function rememberLoadedDatabase(db) {
+  _loadedDbStamp = { schemaVersion: db.schemaVersion, patch: db.patch, statsDate: db.statsDate, syncedAt: db.syncedAt };
+}
+
+function compareVersions(a, b) {
+  const pa = String(a || '').split('.').map(x => parseInt(x, 10) || 0);
+  const pb = String(b || '').split('.').map(x => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+function isNewerDatabase(remote, loaded) {
+  const schemaCmp = (remote.schemaVersion && loaded.schemaVersion) ? compareVersions(remote.schemaVersion, loaded.schemaVersion) : 0;
+  if (schemaCmp !== 0) return schemaCmp > 0;
+  return remote.patch !== loaded.patch
+    || Boolean(remote.statsDate && remote.statsDate !== loaded.statsDate)
+    || Boolean(remote.syncedAt && remote.syncedAt !== loaded.syncedAt);
+}
+
+async function fetchUpdateFile(url) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), OTA_CHECK_TIMEOUT_MS);
+  try {
+    const resp = await fetch(url, { cache: 'no-store', signal: abort.signal });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function findAppUpdate() {
+  const saved = (localStorage.getItem('wrf_ota_url') || '').trim();
+  const url = saved.startsWith('https://') ? saved : OTA_BASE_URL + OTA_DB_FILE;
+  const htmlUrl = (url.endsWith(OTA_DB_FILE) ? url.slice(0, -OTA_DB_FILE.length) : OTA_BASE_URL) + 'wrf_companion.html';
+  const [html, json] = await Promise.all([fetchUpdateFile(htmlUrl), fetchUpdateFile(url)]);
+  const remote = JSON.parse(json);
+  if (!remote || !remote.patch || !Array.isArray(remote.champions)) throw new Error('Unexpected database');
+  const pageVer = html.slice(0, 600).match(/OTA_ENGINE_VER\s*:\s*([0-9]+(?:\.[0-9]+)*)/)?.[1] || '';
+  return {
+    url,
+    patch: remote.patch,
+    pageVer: pageVer && compareVersions(pageVer, CURRENT_OTA_ENGINE_VER) > 0 ? pageVer : '',
+    dbNewer: isNewerDatabase(remote, _loadedDbStamp)
+  };
+}
+
+// Resolves to 'updating' (the phone is downloading it and the page will reload), 'current' or 'failed'.
+function checkForAppUpdate() {
+  if (!_otaCheck) {
+    _otaCheck = (async () => {
+      try {
+        const found = await findAppUpdate();
+        localStorage.setItem('wrf_ota_last_check', String(Date.now()));
+        if (!found.pageVer && !found.dbNewer) return 'current';
+        if (!(window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function')) return 'current';
+        if (found.pageVer) localStorage.setItem('wrf_update_target', found.pageVer);
+        showToast(found.pageVer ? `⬇ Updating app to v${found.pageVer}...` : `⬇ Updating Patch ${found.patch} data...`, 15000);
+        window.AndroidBridge.syncOtaDatabase(found.url);
+        return 'updating';
+      } catch (_) {
+        return 'failed';
+      }
+    })();
+    // While the phone downloads, further checks get the same answer; onOtaSyncComplete ends that.
+    _otaCheck.then(result => { if (result !== 'updating') _otaCheck = null; });
+  }
+  return _otaCheck;
+}
+
 async function silentDailyOtaCheck(force = false) {
   if (IS_OVERLAY_MODE) return;
-  try {
-    if (!force && !state.autoSync) return;
-    const url = (localStorage.getItem('wrf_ota_url') || '').trim() || 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/master_wr_7.3g.json';
-    if (!url.startsWith('https://')) return;
+  if (!force) {
+    if (!state.autoSync) return;
     const last = Number(localStorage.getItem('wrf_ota_last_check') || '0');
-    if (!force && Date.now() - last < 60 * 60 * 1000) return;
-    localStorage.setItem('wrf_ota_last_check', String(Date.now()));
-    const resp = await fetch(url, { cache: 'no-store' });
-    if (!resp.ok) return;
-    const remote = await resp.json();
-    if (!remote || !remote.patch || !Array.isArray(remote.champions)) return;
-    const cmpSem = (a, b) => {
-      const pa = String(a || '').split('.').map(x => parseInt(x, 10) || 0);
-      const pb = String(b || '').split('.').map(x => parseInt(x, 10) || 0);
-      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        const d = (pa[i] || 0) - (pb[i] || 0);
-        if (d !== 0) return d;
-      }
-      return 0;
-    };
-    const CURRENT_OTA_ENGINE_VER = '{{ENGINE_VERSION}}';
-    const schemaCmp = (remote.schemaVersion && DB.schemaVersion) ? cmpSem(remote.schemaVersion, DB.schemaVersion) : 0;
-    let htmlNewer = false;
-    try {
-      const htmlUrl = url.endsWith('master_wr_7.3g.json')
-        ? url.slice(0, -'master_wr_7.3g.json'.length) + 'wrf_companion.html'
-        : 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/wrf_companion.html';
-      const hResp = await fetch(htmlUrl, { cache: 'no-store' });
-      if (hResp.ok) {
-        const hHead = (await hResp.text()).slice(0, 600);
-        const hm = hHead.match(/OTA_ENGINE_VER\s*:\s*([0-9]+(?:\.[0-9]+)*)/);
-        if (hm && cmpSem(hm[1], CURRENT_OTA_ENGINE_VER) > 0) htmlNewer = true;
-      }
-    } catch (_) {}
-    const dbNewer = schemaCmp >= 0 && (
-      schemaCmp > 0
-      || remote.patch !== DB.patch
-      || (remote.statsDate && remote.statsDate !== DB.statsDate)
-      || (remote.syncedAt && remote.syncedAt !== DB.syncedAt)
-    );
-    if (dbNewer || htmlNewer) {
-      if (window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function') {
-        showToast(htmlNewer ? '⚡ New Hot-OTA Engine & Patch found — updating...' : `New Patch ${remote.patch} found — auto-syncing...`, 3500);
-        window.AndroidBridge.syncOtaDatabase(url);
-      } else {
-        showToast(`New Patch ${remote.patch} available on GitHub! Tap Sync Live JSON in Meta tab.`, 4200);
-      }
-    }
-  } catch (_) {}
+    if (Date.now() - last < OTA_CHECK_EVERY_MS) return;
+  }
+  await checkForAppUpdate();
+}
+
+// The Live Sync button: the app itself first, then tiers and builds. The update check must not wait for
+// a sync that is already running, because opening the app starts one.
+async function runManualLiveSync() {
+  if (state.isCheckingAppUpdate) {
+    showToast('🔄 Still checking for a new version...');
+    return;
+  }
+  state.isCheckingAppUpdate = true;
+  setHeaderSyncSpinning(true, 'Check');
+  showToast(`🔄 Checking for a new version (you have v${CURRENT_OTA_ENGINE_VER})...`, OTA_CHECK_TIMEOUT_MS);
+  let result = 'failed';
+  try {
+    result = await checkForAppUpdate();
+  } finally {
+    state.isCheckingAppUpdate = false;
+  }
+  if (result === 'updating') {
+    localStorage.setItem('wrf_sync_after_update', '1');
+    return;
+  }
+  const versionNote = result === 'current'
+    ? `✓ App v${CURRENT_OTA_ENGINE_VER} is the latest`
+    : `⚠ Could not check for a new version (you have v${CURRENT_OTA_ENGINE_VER})`;
+  syncDataAfterUpdateCheck(versionNote);
+}
+
+function syncDataAfterUpdateCheck(versionNote) {
+  if (state.isSyncingWrfLive || state.isBatchSyncingGuides) {
+    setHeaderSyncSpinning(true, '');
+    showToast(`${versionNote} • builds are already syncing...`, 4000);
+    return;
+  }
+  setHeaderSyncSpinning(false, '');
+  triggerWrfLiveSync(false, versionNote);
+}
+
+window.onOtaSyncComplete = function (success, msg) {
+  _otaCheck = null;
+  if (success) {
+    showToast(localStorage.getItem('wrf_update_target') ? '✓ Update downloaded — reopening...' : (msg || 'OTA Database updated! Reloading...'), 3200);
+    setTimeout(() => window.location.reload(), 900);
+    return;
+  }
+  const manual = localStorage.getItem('wrf_sync_after_update');
+  localStorage.removeItem('wrf_update_target');
+  localStorage.removeItem('wrf_sync_after_update');
+  if (manual) syncDataAfterUpdateCheck('⚠ The update did not download');
+  else showToast(msg || 'OTA sync failed.', 3200);
+};
+
+// After a reload: say which version is running now, and finish the sync the button was pressed for.
+function reportAppUpdateOnStart() {
+  if (IS_OVERLAY_MODE) return;
+  const previous = localStorage.getItem('wrf_page_version');
+  const target = localStorage.getItem('wrf_update_target');
+  const manual = localStorage.getItem('wrf_sync_after_update');
+  localStorage.removeItem('wrf_update_target');
+  localStorage.removeItem('wrf_sync_after_update');
+  localStorage.setItem('wrf_page_version', CURRENT_OTA_ENGINE_VER);
+  // Pages before 4.14.0 did not store their version, but they did store when they last checked.
+  const updated = previous ? previous !== CURRENT_OTA_ENGINE_VER : Boolean(localStorage.getItem('wrf_ota_last_check'));
+  let note = '';
+  if (target && compareVersions(CURRENT_OTA_ENGINE_VER, target) < 0) note = `⚠ Still on v${CURRENT_OTA_ENGINE_VER} — v${target} did not install`;
+  else if (updated) note = `✓ App updated to v${CURRENT_OTA_ENGINE_VER}`;
+  if (manual) syncDataAfterUpdateCheck(note || `✓ App v${CURRENT_OTA_ENGINE_VER} is the latest`);
+  else if (note) showToast(note, 5000);
+}
+
+function renderAppVersion() {
+  const badge = document.getElementById('patch-badge');
+  if (badge) badge.textContent = `${DB.patch} • v${CURRENT_OTA_ENGINE_VER}`;
+  document.title = `Wild Rift Fire Companion v${CURRENT_OTA_ENGINE_VER} • Patch ${DB.patch}`;
+  const label = document.getElementById('ota-status-label');
+  if (label) label.textContent = `App v${CURRENT_OTA_ENGINE_VER} • Patch ${DB.patch} • Stats ${DB.statsDate || DB.rosterCutoff}`;
 }

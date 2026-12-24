@@ -375,8 +375,7 @@ function applyWrfLiveOverlay(ov) {
     }
   }
   if (stats.touched) {
-    const badge = document.getElementById('patch-badge');
-    if (badge) badge.textContent = `Patch ${DB.patch} • Live`;
+    renderAppVersion();
   }
   return stats;
 }
@@ -790,7 +789,7 @@ window.onWrfBatchGuideProgress = function (done, total, batchJson, finished, sil
   }
 };
 
-function triggerWrfLiveSync(silent = false) {
+function triggerWrfLiveSync(silent = false, note = '🔄 Live Sync') {
   if (state.isSyncingWrfLive || state.isBatchSyncingGuides) {
     if (!silent) showToast('🔄 WildRiftFire full sync is already running...');
     return;
@@ -806,8 +805,7 @@ function triggerWrfLiveSync(silent = false) {
       }
     }, 25000);
     if (!silent) {
-      showToast('🔄 Syncing All 144 Champions, Item/Rune Tiers & Live Stats...', 3000);
-      silentDailyOtaCheck(true);
+      showToast(`${note} • syncing tiers, builds & live stats...`, 5000);
       triggerLiveRankStatsSync(true);
     }
     window.AndroidBridge.syncWildRiftFireLive(Boolean(silent));
