@@ -62,6 +62,31 @@ abstract class OverlayBehaviorTest(private val app: OverlayApp) {
     }
 
     @Test
+    fun `after Android stops the app to free memory, the pinned build comes back`() {
+        window.start(OverlayService.ACTION_OPEN_DRAFT)
+        window.bridge().pinToOverlay(build)
+        window.settle()
+        val restarted = OverlayHarness(app)
+        restarted.service.onStartCommand(null, 0, 1)
+        restarted.settle()
+        assertTrue("Sample" in restarted.texts())
+    }
+
+    @Test
+    fun `losing the page's process closes the draft and keeps the bar`() {
+        window.start(OverlayService.ACTION_OPEN_DRAFT)
+        window.bridge().pinToOverlay(build)
+        window.settle()
+        window.start(OverlayService.ACTION_OPEN_DRAFT)
+        val lost = window.page()
+        assertTrue(shadowOf(lost).webViewClient.onRenderProcessGone(lost, null))
+        window.settle()
+        assertTrue("Sample" in window.texts())
+        window.start(OverlayService.ACTION_OPEN_DRAFT)
+        assertFalse(window.page() === lost)
+    }
+
+    @Test
     fun `the notification carries the app's name`() {
         window.start(OverlayService.ACTION_SHOW_OR_UPDATE)
         val title = shadowOf(window.service).lastForegroundNotification.extras.getString("android.title")
