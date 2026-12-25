@@ -1,3 +1,16 @@
+// What each of these items is swapped in for. Once all five enemies are known, it is no spare unless at
+// least one of them causes that need. Items that are not here help against any team.
+const SPARE_NEEDS = {
+  'Maw of Malmortius': ['ap'], "Wit's End": ['ap'], 'Force of Nature': ['ap'], 'Kaenic Rookern': ['ap'],
+  "Banshee's Veil": ['ap', 'cc'],
+  'Mercurial Scimitar': ['cc'], 'Edge of Night': ['cc'], "Mikael's Blessing": ['cc'],
+  'Mortal Reminder': ['healing'], 'Chempunk Chainsword': ['healing'], Morellonomicon: ['healing'], Thornmail: ['healing'],
+  "Serpent's Fang": ['shields'], "Oceanid's Trident": ['shields'],
+  "Lord Dominik's Regard": ['tanks'], Terminus: ['tanks'], 'Black Cleaver': ['tanks'], 'Void Staff': ['tanks'],
+  "Liandry's Torment": ['tanks'],
+  "Randuin's Omen": ['crit']
+};
+
 /** Up to three items to swap in later in the game. */
 function suggestSpares(ctx) {
   const {
@@ -19,11 +32,20 @@ function suggestSpares(ctx) {
     const spAdBurstCnt = draftAdBurstCount;
     const spApBurstCnt = draftApBurstCount;
     const spCcCnt = enList.filter(e => (e.tags || []).includes('cc')).length;
-    const spHealCnt = enList.filter(e => (e.tags || []).includes('healing')).length;
-    const spShieldCnt = enList.filter(e => (e.tags || []).includes('shields')).length;
-    const spTankCnt = enList.filter(e => e.archetype === 'Tank' || e.archetype === 'Engage Support' || (e.tags || []).includes('tanks')).length;
-    const spCritCnt = enList.filter(e => isCritEnemyChamp(e)).length;
     const spPokeCnt = enList.filter(e => (e.tags || []).includes('poke')).length;
+
+    const behind = {
+      ap: enList.filter(dealsMagicDamage),
+      cc: enList.filter(hasAnswerableCc),
+      healing: enList.filter(healsInFights),
+      shields: enList.filter(shieldsInFights),
+      tanks: enList.filter(e => e.archetype === 'Tank' || e.archetype === 'Engage Support' || (e.tags || []).includes('tanks')),
+      crit: enList.filter(isCritEnemyChamp),
+      burst: enList.filter(e => (e.tags || []).includes('burst') || /Assassin/.test(e.archetype))
+    };
+    const isCaused = (need) => behind[need].length > 0 || Boolean(draftCtx?.manualThreats?.has(need));
+    const isTeamKnown = enList.length >= 5;
+    const isPointless = (name) => isTeamKnown && SPARE_NEEDS[name] && !SPARE_NEEDS[name].some(isCaused);
 
     const isProtectedSpareTarget = (idx) => {
       if (idx === 0) return true;
@@ -61,7 +83,7 @@ function suggestSpares(ctx) {
 
     const cands = [];
     const addSpare = (prio, name, tag, reason) => {
-      if (!name || !ITEMS_BY_NAME[name] || blacklistSet.has(name) || curSet.has(name)) return;
+      if (!name || !ITEMS_BY_NAME[name] || blacklistSet.has(name) || curSet.has(name) || isPointless(name)) return;
       if (cands.some(c => c.item === name)) return;
       const tIdx = pickSpareTargetSlot(name);
       if (tIdx === -1) return;
@@ -76,18 +98,19 @@ function suggestSpares(ctx) {
     };
 
     // 1) AP / Magic Defense (key in Mixed AP+AD games like Kai'Sa vs 3 AP + Master Yi!)
-    if (spApCnt >= 2 || threatSet.has('ap') || spApBurstCnt >= 1) {
-      const p = (spApCnt >= 3 || threatSet.has('ap')) ? 96 : 80;
+    if (behind.ap.length >= 1 || threatSet.has('ap') || spApBurstCnt >= 1) {
+      const p = (spApCnt >= 3 || threatSet.has('ap')) ? 96 : (spApCnt >= 1 ? 80 : 71);
+      const ifFed = spApCnt === 0 && behind.ap.length ? `If ${behind.ap.map(e => e.name).join(' or ')} gets fed` : `If AP fed (${spApCnt || 2}+ AP)`;
       if (group === 'ADC') {
         if (effArchetype === 'On-Hit') {
-          addSpare(p, "Wit's End", 'VS AP', `If AP fed (${spApCnt || 2}+ AP): +45 MR, +50% AS & 20% Tenacity`);
+          addSpare(p, "Wit's End", 'VS AP', `${ifFed}: +45 MR, +50% AS & 20% Tenacity`);
           addSpare(p - 8, "Amaranth's Twinguard", 'MIXED DEF', 'Late-game Armor + MR + 20% Tenacity vs mixed burst');
         } else {
-          addSpare(p, 'Maw of Malmortius', 'VS AP', `If AP fed (${spApCnt || 2}+ AP): +45 MR & Magic Lifeline Shield`);
+          addSpare(p, 'Maw of Malmortius', 'VS AP', `${ifFed}: +45 MR & Magic Lifeline Shield`);
           addSpare(p - 10, "Wit's End", 'VS AP', 'If AP fed & Lifeline taken: +45 MR, +50% AS & Tenacity');
         }
       } else if (group === 'AD_MELEE') {
-        addSpare(p, 'Maw of Malmortius', 'VS AP', `If AP fed (${spApCnt || 2}+ AP): +45 MR & Magic Lifeline Shield`);
+        addSpare(p, 'Maw of Malmortius', 'VS AP', `${ifFed}: +45 MR & Magic Lifeline Shield`);
         addSpare(p - 8, 'Force of Nature', 'VS AP', 'High MR + Move Speed if AP dominates late fights');
       } else if (group === 'AP') {
         addSpare(p, "Banshee's Veil", 'VS AP/CC', 'Spell Shield + 40 MR blocks AP catch & burst');
@@ -102,7 +125,7 @@ function suggestSpares(ctx) {
     }
 
     // 2) AD Burst / Dive / Assassin Survival
-    if (spAdBurstCnt >= 1 || threatSet.has('burst') || spCritCnt >= 1) {
+    if (spAdBurstCnt >= 1 || threatSet.has('burst') || behind.crit.length >= 1) {
       const p = (spAdBurstCnt >= 1 || threatSet.has('burst')) ? 92 : 74;
       if (group === 'ADC') {
         addSpare(p, 'Guardian Angel', 'VS DIVE', 'If AD assassin/diver fed: +40 Armor & Revive Stasis');
@@ -117,19 +140,19 @@ function suggestSpares(ctx) {
         addSpare(p - 5, 'Guardian Angel', 'REVIVE', 'Late-game Revive Stasis vs heavy burst');
         addSpare(p - 8, "Sterak's Gage", 'VS BURST', 'Lifeline Shield + 20% Tenacity when engaging');
       } else if (group === 'TANK') {
-        if (spCritCnt >= 1 || threatSet.has('crit')) addSpare(p + 2, "Randuin's Omen", 'VS CRIT', '-30% Crit Damage taken + 75 Armor vs crit carries');
+        if (behind.crit.length >= 1 || threatSet.has('crit')) addSpare(p + 2, "Randuin's Omen", 'VS CRIT', '-30% Crit Damage taken + 75 Armor vs crit carries');
         addSpare(p - 4, 'Gargoyle Stoneplate', 'VS BURST', 'Huge Active Shield absorbs engage burst');
         addSpare(p - 8, 'Frozen Heart', 'VS AS', 'Cuts enemy ADC/On-Hit Attack Speed aura');
       } else if (group === 'ENCHANTER') {
         addSpare(p, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & redirects 12% of carry damage (non-active)');
         addSpare(p - 4, "Zhonya's Hourglass", 'VS DIVE', '2.5s Stasis survives assassin dive');
         addSpare(p - 6, 'Locket of the Iron Solari', 'TEAM SHIELD', 'Team-wide Anti-Burst Shield');
-        if (spCritCnt >= 1 || threatSet.has('crit')) addSpare(p - 8, 'Frozen Heart', 'VS CRIT/AS', '+80 Armor + 20 AH & -25% enemy Attack Speed aura');
+        if (behind.crit.length >= 1 || threatSet.has('crit')) addSpare(p - 8, 'Frozen Heart', 'VS CRIT/AS', '+80 Armor + 20 AH & -25% enemy Attack Speed aura');
       }
     }
 
     // 3) Hard CC / Suppression
-    if (hasSuppressionEnemy || spCcCnt >= 1 || threatSet.has('cc')) {
+    if (hasSuppressionEnemy || behind.cc.length >= 1 || threatSet.has('cc')) {
       const p = hasSuppressionEnemy ? 98 : ((spCcCnt >= 2 || threatSet.has('cc')) ? 86 : 70);
       if (group === 'ADC') {
         addSpare(p, 'Mercurial Scimitar', 'QSS CLEANSE', hasSuppressionEnemy ? 'Rush QSS (1100g) to break Suppression!' : 'Rush QSS (1100g) if CC locks you down');
@@ -147,10 +170,10 @@ function suggestSpares(ctx) {
     }
 
     // 4) Healing / Sustain
-    const healers = enList.filter(healsInFights);
+    const healers = behind.healing;
     // Always offered when the build has no room for it, and against one fed enemy who heals.
     const needsAntiHeal = threatSet.has('healing') || healers.some(e => draftCtx?.fedEnemies?.has(e.name));
-    if (spHealCnt >= 1 || needsAntiHeal) {
+    if (healers.length >= 1 || needsAntiHeal) {
       const p = threatSet.has('healing') ? 90 : 78;
       const who = healers.length ? ` vs ${healers.map(e => e.name).join(', ')}` : '';
       if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
@@ -165,14 +188,14 @@ function suggestSpares(ctx) {
     }
 
     // 5) Shields
-    if (spShieldCnt >= 1 || threatSet.has('shields')) {
+    if (behind.shields.length >= 1 || threatSet.has('shields')) {
       const p = threatSet.has('shields') ? 85 : 72;
       if (group === 'ADC' || group === 'AD_MELEE') addSpare(p, "Serpent's Fang", 'ANTI-SHIELD', 'If enemy shields feel unbreakable: cuts shields up to 60% Melee / 45% Ranged');
       else if (group === 'AP' || group === 'ENCHANTER') addSpare(p, "Oceanid's Trident", 'ANTI-SHIELD', 'If enemy shields dominate fights: cuts shields up to 60% Single / 45% AoE');
     }
 
     // 6) Tanks / Frontline Shred
-    if (spTankCnt >= 1 || threatSet.has('tanks')) {
+    if (behind.tanks.length >= 1 || threatSet.has('tanks')) {
       const p = threatSet.has('tanks') ? 88 : 73;
       const hasMortalForHeal = curSet.has('Mortal Reminder') && threatSet.has('healing');
       const altPenPrio = hasMortalForHeal ? Math.min(62, p - 26) : p;
@@ -248,7 +271,19 @@ function suggestSpares(ctx) {
     // An item this draft asks for but the build has no room for comes first.
     const isHeldBack = (c) => heldBack.includes(c.item) || overLimit.includes(c.item);
     cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);
-    const spares = cands.slice(0, 3);
+    // Even one enemy is worth a spare, so a need nothing answers yet goes before a second answer to another.
+    const isAnswer = (need, name) => (need === 'burst'
+      ? BURST_ITEMS.has(name)
+      : ANSWERS_LEFT[need].isAnswer(name, ITEMS_BY_NAME[name]?.stats || ''));
+    const open = new Set(Object.keys(behind).filter(need => isCaused(need) && !curNames.some(name => isAnswer(need, name))));
+    const spares = [];
+    for (const c of cands) {
+      const answered = [...open].filter(need => (SPARE_NEEDS[c.item] ? SPARE_NEEDS[c.item].includes(need) : isAnswer(need, c.item)));
+      if (spares.length >= 3 || !answered.length) continue;
+      answered.forEach(need => open.delete(need));
+      spares.push(c);
+    }
+    spares.push(...cands.filter(c => !spares.includes(c)).slice(0, 3 - spares.length));
     if (needsAntiHeal && !spares.some(c => isWrfAntiHeal(c.item))) {
       const antiHeal = cands.find(c => isWrfAntiHeal(c.item));
       if (antiHeal) spares[2] = antiHeal;

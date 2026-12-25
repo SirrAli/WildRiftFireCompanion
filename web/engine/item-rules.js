@@ -177,6 +177,18 @@ const HEAVY_LOCKDOWN_CC = new Set([
   'Galio', 'Alistar', 'Braum', 'Rell', 'Rakan', 'Pantheon',
   'Shen', 'Kennen', 'Warwick', 'Skarner', 'Lulu'
 ]);
+// Not tagged as magic damage dealers, but by their ability texts at least as much magic as physical damage.
+const ALSO_MAGIC_DAMAGE = new Set([
+  'Alistar', 'Blitzcrank', 'Braum', "Cho'Gath", 'Dr. Mundo', 'Ezreal', 'Hecarim', 'Irelia', 'Janna', 'Jax', 'Jayce',
+  "Kai'Sa", 'Karma', 'Leona', 'Lulu', 'Maokai', 'Milio', 'Nami', 'Nasus', 'Nautilus', 'Nunu & Willump', 'Ornn',
+  'Rakan', 'Rammus', 'Rell', 'Shen', 'Shyvana', 'Sion', 'Smolder', 'Sona', 'Soraka', 'Thresh', 'Tristana', 'Varus',
+  'Warwick', 'Yone', 'Yunara', 'Yuumi', 'Zeri'
+]);
+/** Deals magic damage worth a magic resist item when this enemy gets fed. */
+function dealsMagicDamage(champObj) {
+  return (champObj.tags || []).includes('ap') || String(champObj.archetype || '').startsWith('AP')
+    || ALSO_MAGIC_DAMAGE.has(champObj.name);
+}
 const AD_THREAT_ARCHETYPES = new Set([
   'Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin'
 ]);
