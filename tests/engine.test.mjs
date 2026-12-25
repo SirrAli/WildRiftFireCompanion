@@ -303,3 +303,18 @@ test('offensive boots stay against an ordinary team and give way when magic dama
   }
   assert.ok(checked > 30);
 });
+
+test('the danger with the most enemies behind it decides the boots, and tenacity wins a tie', () => {
+  const engine = loadEngine(readDatabase());
+  const boots = (name, lane, enemies, options) => buildAgainst(engine, name, lane, enemies, options).bootT2;
+  // Four physical enemies, three of the five with lockdown.
+  const physical = ['Darius', 'Pantheon', 'Zed', 'Ashe', 'Leona'];
+  // The same number of each: four physical, four with crowd control.
+  const tied = ['Renekton', 'Pantheon', 'Yasuo', 'Ashe', 'Leona'];
+  for (const [name, lane] of [['Malphite', 'Baron'], ['Ahri', 'Mid']]) {
+    assert.equal(boots(name, lane, physical), 'Plated Steelcaps', name);
+    assert.equal(boots(name, lane, tied), "Mercury's Treads", name);
+    assert.equal(boots(name, lane, tied, { fed: ['Yasuo'] }), 'Plated Steelcaps', name);
+    assert.equal(boots(name, lane, physical, { manual: ['cc'] }), "Mercury's Treads", name);
+  }
+});
