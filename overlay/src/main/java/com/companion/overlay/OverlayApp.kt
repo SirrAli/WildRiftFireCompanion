@@ -45,6 +45,10 @@ interface OverlayApp {
     val spellSizeAlone: Int
     fun runeLook(index: Int, rune: HudSlot): RuneLook
 
+    /** How many spare items stand next to the build, if the page sends that many and the screen is wide enough. */
+    val sparesShown: Int
+        get() = 1
+
     /** File name of the app's page in the assets folder. */
     val page: String
 

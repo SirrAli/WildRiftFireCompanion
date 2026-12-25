@@ -12,7 +12,10 @@ data class HudSlot(
     val isWr: Boolean,
     val isBoot: Boolean,
     val isSwapped: Boolean = false,
-    val rushTip: String = ""
+    val rushTip: String = "",
+    /** Spare items only: what it is for, such as HEAL, and the item of the build that makes room for it. */
+    val badge: String = "",
+    val swapSlot: Int = -1
 )
 
 data class HudPayload(
@@ -76,7 +79,9 @@ data class HudPayload(
                         isWr = s.optBoolean("isWr", false),
                         isBoot = s.optBoolean("isBoot", false),
                         isSwapped = s.optBoolean("isSwapped", false),
-                        rushTip = s.optString("rushTip", "")
+                        rushTip = s.optString("rushTip", ""),
+                        badge = s.optString("badge", ""),
+                        swapSlot = s.optInt("swapSlot", -1)
                     )
                 )
             }

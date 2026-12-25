@@ -2,6 +2,8 @@ package com.companion.overlay
 
 import android.app.NotificationManager
 import android.content.Context
+import android.view.ViewGroup
+import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,5 +76,29 @@ abstract class OverlayBehaviorTest(private val app: OverlayApp) {
         window.start(OverlayService.ACTION_SHOW_OR_UPDATE)
         window.start(OverlayService.ACTION_STOP)
         assertTrue(shadowOf(window.service).isStoppedBySelf)
+    }
+
+    @Test
+    fun `spares say what they are for, and a tap marks the item that makes room`() {
+        val spares = listOf("HEAL" to 1, "MAGIC" to 0, "TANKS" to 1, "BOOTS" to 0, "FLEX" to 0)
+        window.start(
+            OverlayService.ACTION_SHOW_OR_UPDATE,
+            """{"champion": "Sample",
+                "slots": [{"name": "First", "initials": "FI"}, {"name": "Second", "initials": "SE"}],
+                "spareSlots": [${spares.joinToString { (badge, slot) ->
+                """{"name": "Spare $badge", "initials": "SP", "badge": "$badge", "swapSlot": $slot, "rushTip": "Swap out"}"""
+            }}]}"""
+        )
+        if ("⚡" in window.texts()) window.tap("⚡")
+        assertEquals(spares.take(app.sparesShown).map { it.first }, window.texts().filter { it in spares.toMap() })
+
+        window.tap("HEAL")
+        assertTrue(window.texts().any { it == "HEAL SPARE • Spare HEAL  •  ⚡ Swap out" })
+        fun marked() = window.visible().filterIsInstance<ViewGroup>()
+            .filter { box -> box.foreground != null && box.isLongClickable }
+            .map { box -> window.visible(box).filterIsInstance<TextView>().first().text.toString() }
+        assertEquals(listOf("SE"), marked())
+        window.tap("SE")
+        assertTrue(marked().isEmpty())
     }
 }
