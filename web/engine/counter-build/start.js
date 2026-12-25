@@ -1,6 +1,6 @@
 /** The base build with everything the lane itself changes: support starter, Smite and lane spells. */
 function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
-  const ctx = { champObj, threatSet, draftCtx, heldBack: [] };
+  const ctx = { champObj, threatSet, draftCtx, heldBack: [], overLimit: [] };
   const activeLane = (draftCtx && draftCtx.myRole)
     ? draftCtx.myRole
     : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));

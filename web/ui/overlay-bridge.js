@@ -3,6 +3,16 @@
 // =======================================================================
 const itemTip = (hint, why) => [hint, why?.answers.replace(/\.$/, ''), reasonLine(why?.basis)].filter(Boolean).join(' • ');
 
+/** What a spare is for, short enough for the corner of its icon in the floating bar. */
+const SPARE_BADGES = {
+  'ANTI-HEAL': 'HEAL', 'ANTI-SHIELD': 'SHIELD',
+  'VS AP': 'MAGIC', 'VS AP/CC': 'MAGIC', 'FLEX MR': 'MAGIC', 'FLEX MR/AS': 'MAGIC',
+  'QSS CLEANSE': 'CC', 'CLEANSE ALLY': 'CC', 'SPELL SHIELD': 'CC', TENACITY: 'CC', 'FLEX TENACITY': 'CC',
+  'ARMOR PEN': 'TANKS', 'MAGIC PEN': 'TANKS', 'TANK SHRED': 'TANKS', 'ARMOR SHRED': 'TANKS', '%HP SHRED': 'TANKS', '%HP BURN': 'TANKS',
+  'VS DIVE': 'BURST', 'VS BURST': 'BURST', 'VS AD': 'BURST', SURVIVE: 'BURST', REVIVE: 'BURST',
+  'VS CRIT': 'CRIT', 'VS CRIT/AS': 'CRIT'
+};
+
 function buildAndroidOverlayPayload(payload) {
   if (!payload || !payload.champion) return null;
   const c = CHAMPS_BY_NAME[payload.champion];
@@ -60,7 +70,11 @@ function buildAndroidOverlayPayload(payload) {
     slots.push(makeSlot(payload.bootT3, true, Boolean(payload.bootSwapped), itemTip(bootFromTip, payload.bootWhy)));
   }
   const spareSlots = Array.isArray(payload.spareItems)
-    ? payload.spareItems.slice(0, 2).map(sp => makeSlot(sp.item, false, false, `${sp.tag}: ${sp.reason} (⇄ #${sp.targetIdx + 1} ${sp.replaceItem})`))
+    ? payload.spareItems.slice(0, 3).map(sp => ({
+        ...makeSlot(sp.item, false, false, `${sp.tag}: ${sp.reason} (⇄ #${sp.targetIdx + 1} ${sp.replaceItem})`),
+        badge: SPARE_BADGES[sp.tag] || 'FLEX',
+        swapSlot: sp.targetIdx
+      }))
     : [];
   const runes = Array.isArray(payload.runes) ? payload.runes.map(makeRuneSlot) : [];
   const spells = Array.isArray(payload.spells) ? payload.spells.map(makeSpellSlot) : [];

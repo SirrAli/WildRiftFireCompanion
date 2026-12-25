@@ -8,12 +8,14 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
   addSwapTools(ctx);
   counterHealing(ctx);
   lockPenVsTanks(ctx);
-  counterShields(ctx);
+  const shieldsLater = shieldsCanWait(ctx);
+  if (!shieldsLater) counterShields(ctx);
   counterCrit(ctx);
   readEnemyDamage(ctx);
   counterCcAndBurst(ctx);
   chooseBoots(ctx);
   counterTanks(ctx);
+  if (shieldsLater) counterShields(ctx);
   counterShieldsAsMarksman(ctx);
   addSustain(ctx);
   adaptToDraft(ctx);
