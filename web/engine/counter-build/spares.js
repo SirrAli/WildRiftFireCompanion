@@ -268,6 +268,11 @@ function suggestSpares(ctx) {
       more.forEach(([name, tag, reason], i) => addSpare(40 - i, name, tag, reason));
     }
 
+    // A core lifeline item, such as Immortal Shieldbow, rules Sterak's Gage out. The spell shield is left then.
+    if (group === 'AD_MELEE' && behind.cc.length && !cands.some(c => c.item === "Sterak's Gage")) {
+      addSpare(38, 'Edge of Night', 'SPELL SHIELD', 'Spell Shield blocks key engage CC');
+    }
+
     // An item this draft asks for but the build has no room for comes first.
     const isHeldBack = (c) => heldBack.includes(c.item) || overLimit.includes(c.item);
     cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);

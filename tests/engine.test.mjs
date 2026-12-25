@@ -325,6 +325,27 @@ test('the danger with the most enemies behind it decides the boots, and tenacity
   }
 });
 
+test('boots answer what the finished items leave open, also after a swap against poke', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  // The swap against poke takes out the only armor, and four of the five enemies deal physical damage.
+  const drafts = [
+    ['Janna', ['Smolder', 'Twitch', 'Veigar', 'Ezreal', 'Pyke'], 'Veigar'],
+    ['Karma', ['Kayle', 'Zed', 'Jayce', 'Ezreal', 'Ashe'], ''],
+  ];
+  for (const [name, enemies, fed] of drafts) {
+    const build = buildAgainst(engine, name, 'Support', enemies, { fed: fed ? [fed] : [] });
+    assert.ok(!names(build).some(n => /\+\d+ Armor(?! Pen)/.test(engine.ITEMS()[n].stats)), name);
+    assert.equal(build.bootT2, 'Plated Steelcaps', name);
+  }
+});
+
+test('a fighter who cannot buy Sterak\'s Gage still gets a spare against crowd control', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const enemies = ['Kennen', 'Shyvana', 'Katarina', 'Kalista', 'Malphite'];
+  const build = buildAgainst(engine, 'Yone', 'Jungle', enemies, { fed: ['Malphite'] });
+  assert.ok(build.spareItems.some(x => x.item === 'Edge of Night'), build.spareItems.map(x => x.item).join());
+});
+
 test('anti-heal enters the build behind an item of its own when it would make a losing third item', () => {
   const engine = loadEngine(readDatabase(FROZEN_DATABASE));
   // Healing and crowd control both pass their limits here.
