@@ -12,22 +12,24 @@ function shieldsCanWait({ threatSet, draftCtx }) {
 
 /** Anti-shield items for everyone but marksmen. */
 function counterShields(ctx) {
-  const { threatSet, group, placeCounterItem, notes, items, isCritMeleeBuild } = ctx;
+  const { threatSet, group, placeCounterItem, answerThreat, notes, items, isCritMeleeBuild, b } = ctx;
 
   // 2. vs Heavy Shields (Non-ADC runs immediately; ADC Serpent's Fang deferred after CC/Burst/Tanks so survival & core always win!)
   if (threatSet.has('shields') && group !== 'ADC') {
-    if (group === 'AP' || group === 'ENCHANTER') {
+    if (group === 'AP' || group === 'ENCHANTER' || (group === 'TANK' && b.situational?.shields)) {
       const shieldOrder = group === 'ENCHANTER' ? [4, 3, 2] : [4, 3, 2, 1];
-      const r = placeCounterItem("Oceanid's Trident", 'Cuts enemy shields up to 60% (Single) / 45% (AoE).', shieldOrder);
+      const pick = answerThreat('shields', "Oceanid's Trident", 'Cuts enemy shields up to 60% (Single) / 45% (AoE).', shieldOrder);
+      const r = placeCounterItem(pick.item, pick.reason, pick.order);
       if (r.status === 'swapped') {
-        notes.push(`vs Shields: Swapped ${r.oldItem} → Oceanid's Trident in Slot #${r.idx + 1}.`);
+        notes.push(`vs Shields: Swapped ${r.oldItem} → ${pick.item} in Slot #${r.idx + 1}.`);
       } else if (r.status === 'kept') {
         items[r.idx].locked = true;
-        notes.push(`vs Shields: Kept Oceanid's Trident in Slot #${r.idx + 1}.`);
+        notes.push(`vs Shields: Kept ${pick.item} in Slot #${r.idx + 1}.`);
       }
     } else if (group === 'AD_MELEE') {
       const meleeShieldOrder = isCritMeleeBuild ? [4, 3] : [3, 4, 2, 1];
-      const r = placeCounterItem("Serpent's Fang", 'Cuts enemy shields up to 60% Melee / 45% Ranged.', meleeShieldOrder, { protectIE: isCritMeleeBuild, nonCritOnly: isCritMeleeBuild });
+      const { order } = answerThreat('shields', "Serpent's Fang", '', meleeShieldOrder);
+      const r = placeCounterItem("Serpent's Fang", 'Cuts enemy shields up to 60% Melee / 45% Ranged.', order, { protectIE: isCritMeleeBuild, nonCritOnly: isCritMeleeBuild });
       if (r.status === 'swapped') {
         notes.push(`vs Shields: Swapped ${r.oldItem} → Serpent's Fang in Slot #${r.idx + 1}.`);
       } else if (r.status === 'kept') {

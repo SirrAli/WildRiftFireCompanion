@@ -155,8 +155,8 @@ function suggestSpares(ctx) {
       const who = healers.length ? ` vs ${healers.map(e => e.name).join(', ')}` : '';
       if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
       else if (group === 'AD_MELEE') {
-        addSpare(p, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);
-        addSpare(p - 4, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
+        addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
+        addSpare(p - 4, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);
       } else if (group === 'AP' || group === 'ENCHANTER') {
         addSpare(p, 'Morellonomicon', 'ANTI-HEAL', `50% Grievous Wounds${who || ' vs enemy healers'} (2550g)`);
       } else if (group === 'TANK') {

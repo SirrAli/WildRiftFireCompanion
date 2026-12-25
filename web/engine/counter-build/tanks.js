@@ -26,7 +26,7 @@ function lockPenVsTanks(ctx) {
 function counterTanks(ctx) {
   const {
     threatSet, group, items, placeCounterItem, effArchetype, applyCounterRune, notes, isCritMeleeBuild,
-    draftEnemyList
+    draftEnemyList, answerThreat, b
   } = ctx;
 
   // 4. vs Heavy Tanks (Never overwrites locked slots!)
@@ -38,8 +38,9 @@ function counterTanks(ctx) {
         items[existingPen].locked = true;
         parts.push(`Kept ${items[existingPen].item} for Magic Pen`);
       } else {
-        const rPen = placeCounterItem('Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
-        if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → Void Staff (Slot #${rPen.idx + 1})`);
+        const pick = answerThreat('tanks', 'Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
+        const rPen = placeCounterItem(pick.item, pick.reason, pick.order);
+        if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → ${pick.item} (Slot #${rPen.idx + 1})`);
       }
       if (effArchetype !== 'AP Assassin') {
         const rBurn = placeCounterItem("Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]);
@@ -66,8 +67,9 @@ function counterTanks(ctx) {
         const r = placeCounterItem("Serylda's Grudge", '+35% Armor Pen + Slow vs armored targets.', [3, 4, 2]);
         if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Serylda's Grudge (Slot #${r.idx + 1})`);
       } else {
-        const r = placeCounterItem('Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
-        if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Black Cleaver (Slot #${r.idx + 1})`);
+        const pick = answerThreat('tanks', 'Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
+        const r = placeCounterItem(pick.item, pick.reason, pick.order);
+        if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1})`);
       }
       const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs high-HP frontline.');
       if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);

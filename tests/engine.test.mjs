@@ -254,3 +254,52 @@ test('the Base build is exactly the guide wherever the site has one', () => {
   }
   assert.ok(checked >= champs.length);
 });
+
+/** A counter build for one champion against five named enemies. */
+function buildAgainst(engine, name, lane, enemyNames, { manual = [], fed = [] } = {}) {
+  const champ = engine.CHAMPS()[name], enemies = enemyNames.map(n => engine.CHAMPS()[n]);
+  const draft = { myRole: lane, enemies, allyPartner: null, manualThreats: new Set(manual), fedEnemies: new Set(fed) };
+  Object.assign(engine.state, draft);
+  return engine.applyThreatsToBuild(champ, engine.getCombinedThreats(), lane === champ.lanes[0] ? 'primary' : lane, draft);
+}
+const second = (build) => build.spellsObj.find(s => s.name !== 'Flash').name;
+const LOCKDOWN = ['Shen', 'Amumu', 'Twisted Fate', 'Varus', 'Morgana'];
+const KNOCK_UPS = ['Malphite', 'Xin Zhao', 'Orianna', 'Tristana', 'Janna'];
+
+test('a champion\'s own guide decides which item answers a threat and which one leaves', () => {
+  const engine = loadEngine(readDatabase());
+  const swap = { cc: ['Bloodthirster', 'Mercurial Scimitar'], burst: ['Bloodthirster', 'Guardian Angel'] };
+  const jinx = engine.CHAMPS().Jinx;
+  Object.assign(jinx.build, { core: ['Kraken Slayer', "Runaan's Hurricane", 'Infinity Edge', 'Bloodthirster', "Lord Dominik's Regard"], situational: swap });
+  jinx.measured = {};
+  for (const [threat, [from, to]] of Object.entries(swap)) {
+    const got = names(engine.applyThreatsToBuild(jinx, new Set([threat]), 'primary'));
+    assert.deepEqual(got, jinx.build.core.map(n => (n === from ? to : n)), threat);
+  }
+});
+
+test('Cleanse and Quicksilver are not suggested against knock-ups', () => {
+  const engine = loadEngine(readDatabase());
+  assert.equal(second(buildAgainst(engine, 'Jinx', 'Dragon', LOCKDOWN)), 'Cleanse');
+  const build = buildAgainst(engine, 'Jinx', 'Dragon', KNOCK_UPS);
+  assert.notEqual(second(build), 'Cleanse');
+  assert.ok(!names(build).includes('Mercurial Scimitar'));
+});
+
+test('offensive boots stay against an ordinary team and give way when magic damage has no other answer', () => {
+  const engine = loadEngine(readDatabase());
+  const ordinary = ['Jax', 'Lee Sin', 'Ahri', 'Caitlyn', 'Karma'];
+  assert.equal(buildAgainst(engine, 'Jinx', 'Dragon', ordinary).bootSwapped, false);
+  assert.equal(buildAgainst(engine, 'Jinx', 'Dragon', ordinary, { manual: ['cc'] }).bootT2, "Mercury's Treads");
+  const pick = random(12);
+  let checked = 0;
+  for (let i = 0; i < 700; i++) {
+    const draft = randomDraft(engine, pick);
+    if (draft.enemies.filter(e => e?.tags.includes('ap')).length < 3) continue;
+    const build = draftBuild(engine, draft);
+    const gear = [...names(build), build.bootT2].map(n => engine.ITEMS()[n].stats);
+    assert.ok(gear.some(stats => /\d+ MR/.test(stats)), `${draft.champ.name} ${draft.lane}: ${names(build)}`);
+    checked++;
+  }
+  assert.ok(checked > 30);
+});
