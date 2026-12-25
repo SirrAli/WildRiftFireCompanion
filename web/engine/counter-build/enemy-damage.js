@@ -1,6 +1,6 @@
 /** What kind of burst the enemies deal, and the defensive item that fits a marksman. */
 function readEnemyDamage(ctx) {
-  const { draftCtx, threatSet, group, effArchetype, items } = ctx;
+  const { draftCtx, threatSet, group, effArchetype, items, b } = ctx;
 
   // 3. vs Hard CC / Heavy AP / Burst (Items + Boots + Runes + Summoner Spells!)
   const draftEnemyList = (draftCtx && Array.isArray(draftCtx.enemies)) ? draftCtx.enemies.filter(Boolean) : [];
@@ -18,7 +18,7 @@ function readEnemyDamage(ctx) {
   const isPureAdBurst = (draftAdBurstCount >= 2 && draftApBurstCount === 0)
     || (draftAdBurstCount >= 1 && draftApBurstCount === 0 && !threatSet.has('ap'));
   const isCritAdc = group === 'ADC' && effArchetype === 'Crit';
-  // Uses top-level SUPPRESSION_CHAMPS (Warwick, Skarner, Mordekaiser, Vi, Sett)
+  // Uses top-level SUPPRESSION_CHAMPS (Warwick, Skarner, Sett, Ambessa)
   const hasSuppressionEnemy = draftEnemyList.some(e => SUPPRESSION_CHAMPS.has(e.name));
   const hasMilioAlly = Boolean(draftCtx && draftCtx.allyPartner && draftCtx.allyPartner.name === 'Milio');
 
@@ -77,6 +77,12 @@ function readEnemyDamage(ctx) {
       };
     }
     const sbIdx = items.findIndex(x => x.item === 'Immortal Shieldbow');
+    if (sbIdx === -1 && !b.isCustom && b.situational?.burst?.[1] === 'Guardian Angel') {
+      return {
+        item: 'Guardian Angel',
+        reason: `+40 Armor + Revive Stasis vs mixed Burst${ccSuffix}.`
+      };
+    }
     if (sbIdx !== -1) {
       items[sbIdx].locked = true;
       return {

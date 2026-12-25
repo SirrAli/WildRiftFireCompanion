@@ -15,6 +15,12 @@ LANE_BY_LABEL = {
 # Spellings on the site that differ from the database.
 ALIASES = {"eyeballcollector": "Eyeball Collection", "staffofflowingwater": "Staff of Flowing Waters"}
 MIN_COUNTERS = 3
+# The site's headings for its situational swaps, and the engine's names for the same threats.
+SITUATIONS = {
+    "vshealing": "healing", "vstankshealing": "healing", "vsshielding": "shields",
+    "vscrowdcontrol": "cc", "vsburstdamage": "burst", "vsabilitypower": "ap", "vstanks": "tanks",
+    "vscriticalstrikedamage": "crit", "vscritialstrikedamage": "crit",
+}
 
 
 def norm(s):
@@ -64,6 +70,19 @@ def _skill_order(block):
     return " > ".join(order) if sorted(filter(None, order)) == ["E", "Q", "W"] else ""
 
 
+def _situational(blocks, known):
+    """{threat: [item given up, item bought]} from the guide's situational swaps, without boots and runes."""
+    swaps = {}
+    for section in blocks.select(".section.situation"):
+        title = section.select_one("span.situation")
+        threat = SITUATIONS.get(norm(title.get_text())) if title else None
+        pair = [known.items.get(norm(e.get_text(" ", strip=True))) for e in section.select(".name")]
+        is_boot = any(n in known.t2_to_t3 or n in known.t3_to_t2 for n in pair)
+        if threat and len(pair) == 2 and all(pair) and not is_boot:
+            swaps.setdefault(threat, pair)
+    return swaps
+
+
 def _build(blocks, known):
     """The guide's build, or None when any part is missing or unknown to the app."""
     core, boots, unknown = [], "", []
@@ -101,6 +120,7 @@ def _build(blocks, known):
         "bootT3": known.t2_to_t3[boots],
         "runes": {"keystone": keystone, "primary": minors[:3], "secondary": minors[3]},
         "spells": spells,
+        "situational": _situational(blocks, known),
     }
     skill_order = _skill_order(blocks)
     if skill_order:

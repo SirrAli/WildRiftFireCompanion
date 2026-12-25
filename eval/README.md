@@ -67,6 +67,25 @@ start was too rare that week to be scored.
   on 23 December).
 - A counter item whose start was never measured is still used, since nothing speaks against it.
 
+### Boots, spells and situational swaps, engine 4.19.0
+
+The answers to one threat were compared with the situational swaps in WildRiftFire's guides (about 370, all
+champions, 25 December), and 3,000 random drafts with five enemies counted how often an answer appears:
+
+| | 4.18.0 | 4.19.0 |
+|---|---|---|
+| The guide's item enters the build in the slot the guide gives up | 71% | 93% |
+| Offensive boots replaced by defensive ones | 74% | 26% |
+| Cleanse on a Dragon Lane champion | 85% | 23% |
+
+- The first row is no test of the new engine: it now reads those swaps, so it only shows how many fit its rules.
+- **Boots.** None of the 104 champions whose guide starts from offensive boots has a swap to defensive ones;
+  all 40 with defensive boots do. The limits in `boots.js` for an extreme team are judgement.
+- **Cleanse** starts no guide on the site. Two enemies with lockdown as the line is judgement.
+- **Chempunk Chainsword** was measured in six champion lanes and lost in all of them, by 2.6 to 8.6 points
+  against the champion's average start. Fighters now buy Mortal Reminder, as the guides do.
+- Losing starts on the two unseen weeks: 4.1 -> 4.6% and 1.8 -> 1.9%.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better

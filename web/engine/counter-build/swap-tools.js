@@ -6,6 +6,26 @@ const COUNTER_START_MAX_LOSS = 1;
 // The rest stays the champion's own build, or it survives longer but does its job worse.
 const MAX_COUNTER_ITEMS = 2;
 
+// Why a guide's own swap helps, where it differs from the engine's usual item for the class.
+const GUIDE_SWAP_REASONS = {
+  "Banshee's Veil": 'Spell Shield blocks engage CC + 105 AP + 40 MR.',
+  'Blade of the Ruined King': '+12% LS + damage from the target\'s current HP, against high-HP tanks.',
+  "Bloodletter's Curse": 'Magic Penetration against MR stackers.',
+  'Edge of Night': 'Spell Shield blocks engage CC + 50 AD + 250 HP.',
+  'Guardian Angel': '+40 Armor + Revive Stasis against dive and burst.',
+  "Lord Dominik's Regard": '+35% Armor Pen + Giant Slayer.',
+  'Maw of Malmortius': '+45 MR + Magic Lifeline Shield + 10% Omni.',
+  'Mercurial Scimitar': 'Active QSS removes stuns, roots and suppression (not knock-ups) + 40 MR.',
+  Morellonomicon: '50% Grievous Wounds vs Healing (2550g).',
+  'Mortal Reminder': '50% Grievous Wounds + 30% Armor Pen.',
+  "Oceanid's Trident": 'Cuts enemy shields up to 60% (Single) / 45% (AoE).',
+  "Randuin's Omen": '-30% Crit Damage taken + 75 Armor + 400 HP.',
+  "Serpent's Fang": 'Cuts enemy shields up to 60% Melee / 45% Ranged.',
+  Thornmail: '50% Grievous Wounds + 75 Armor.',
+  'Void Staff': '40% Magic Penetration vs MR stackers.',
+  "Zhonya's Hourglass": '2.5s Stasis + 40 Armor denies dive combos.'
+};
+
 /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
 function addSwapTools(ctx) {
   const {
@@ -161,6 +181,23 @@ function addSwapTools(ctx) {
     return { status: 'full', idx: -1, oldItem: null };
   };
 
+  /**
+   * The answer to a threat: the item the champion's own guide swaps in and the slot it gives up, or
+   * else the engine's item for the class. A guide's item that would break up the core is left out.
+   */
+  const answerThreat = (threat, item, reason, order) => {
+    const [from, to] = (!b.isCustom && b.situational?.[threat]) || [];
+    if (!to || !ITEMS_BY_NAME[to]) return { item, reason, order };
+    const conflict = findWrfExclusiveConflictIdx(to, items.map(x => x.item));
+    if (conflict === 0 || conflict === 1) return { item, reason, order };
+    const fromIdx = items.findIndex(x => x.item === from);
+    return {
+      item: to,
+      reason: to === item ? reason : (GUIDE_SWAP_REASONS[to] || ITEMS_BY_NAME[to].stats),
+      order: fromIdx > 1 ? [fromIdx, ...order.filter(i => i !== fromIdx)] : order
+    };
+  };
+
   const setCounterBoots = (newT2, newT3, reason) => {
     ctx.bootT2 = newT2;
     ctx.bootT3 = newT3;
@@ -239,7 +276,7 @@ function addSwapTools(ctx) {
   }
 
   Object.assign(ctx, {
-    hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, losesStart, setCounterBoots,
+    hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, answerThreat, losesStart, setCounterBoots,
     applyCounterRune, applyCounterSpell
   });
 }

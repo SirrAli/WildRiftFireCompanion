@@ -5,9 +5,13 @@ const SUSTAIN_CORE_ITEMS = new Set([
   'Blade of the Ruined King', 'Bloodthirster', 'Sundered Sky', 'Riftmaker',
   'Divine Sunderer', 'Redemption', 'Harmonic Echo', 'Goredrinker', 'Diadem of Songs'
 ]);
+// Their basic abilities or passive heal a lot, as the ability texts say, though the tag is missing.
+const KIT_HEALERS = new Set(['Fiddlesticks', 'Kayle', 'Master Yi', 'Nidalee', 'Viego']);
+
 /** Heals by kit, or through lifesteal and healing items in the champion's usual build. */
 function healsInFights(champObj) {
   return (champObj.tags || []).includes('healing')
+    || KIT_HEALERS.has(champObj.name)
     || champObj.archetype === 'Enchanter'
     || (champObj.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it));
 }
@@ -54,7 +58,8 @@ function getCombinedThreats() {
   }
   if (counts.tanks >= 2) set.add('tanks');
   if (counts.burst >= 2) set.add('burst');
-  if (counts.cc >= 2 || enemies.some(e => HEAVY_LOCKDOWN_CC.has(e.name))) set.add('cc');
+  // Almost half of all champions have some crowd control, so two of them is an ordinary team.
+  if (enemies.filter(hasAnswerableCc).length >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
   if (counts.ap >= 2) set.add('ap');
   if (counts.poke >= 2) set.add('poke');
   const critEnemyCount = enemies.filter(isCritEnemyChamp).length;
@@ -70,7 +75,7 @@ function getCombinedThreats() {
     if (tags.includes('healing') || strongHealers.has(e.name)) set.add('healing');
     if (tags.includes('shields') || (e.build?.core || []).some(it => HEAVY_SHIELD_ITEMS.has(it))) set.add('shields');
     if (tags.includes('tanks')) set.add('tanks');
-    if (tags.includes('cc') || HEAVY_LOCKDOWN_CC.has(e.name)) set.add('cc');
+    if (hasAnswerableCc(e)) set.add('cc');
   });
   return set;
 }

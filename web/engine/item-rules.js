@@ -160,7 +160,16 @@ const HP_STACKER_TANKS = new Set([
   'Darius', 'Garen', 'Mordekaiser', 'Nunu & Willump', 'Olaf'
 ]);
 const CC_IMMUNE_CHAMPS = new Set(['Olaf', 'Sivir', 'Morgana', 'Dr. Mundo', 'Milio']);
-const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Mordekaiser', 'Vi', 'Sett']);
+// As their ability texts say. Vi's ultimate is a knock-up, and Mordekaiser's is not called a suppression.
+const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Sett', 'Ambessa']);
+// Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
+// shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
+const AIRBORNE_ONLY_CC = new Set(['Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Orianna', 'Vi', 'Wukong', 'Xin Zhao']);
+/** Crowd control that tenacity, Cleanse or Quicksilver can answer. */
+function hasAnswerableCc(champObj) {
+  return HEAVY_LOCKDOWN_CC.has(champObj.name)
+    || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name));
+}
 const HEAVY_LOCKDOWN_CC = new Set([
   'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
   'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',

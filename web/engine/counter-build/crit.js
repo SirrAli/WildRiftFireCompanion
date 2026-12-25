@@ -1,7 +1,7 @@
 /** Armor against critical strikes and fast attackers. */
 function counterCrit(ctx) {
   const {
-    draftCtx, threatSet, group, placeCounterItem, items, notes, effArchetype, champObj, applyCounterSpell
+    draftCtx, threatSet, group, placeCounterItem, items, notes, effArchetype, champObj, applyCounterSpell, answerThreat
   } = ctx;
 
   // 2B. vs Heavy Crit (Randuin's Omen) & High-AS / On-Hit Carries (Frozen Heart)
@@ -16,7 +16,7 @@ function counterCrit(ctx) {
     const critTag = critNames ? ` (${critNames})` : '';
     if (group === 'TANK') {
       const parts = [];
-      const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP + Countercurrent MS.', [3, 4, 2, 1]);
+      const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP + Countercurrent MS.', answerThreat('crit', "Randuin's Omen", '', [3, 4, 2, 1]).order);
       if (r.status === 'swapped') {
         parts.push(`Swapped ${r.oldItem} → Randuin's Omen (Slot #${r.idx + 1}, -30% Crit Dmg)`);
       } else if (r.status === 'kept') {
@@ -35,7 +35,7 @@ function counterCrit(ctx) {
       }
       notes.push(`vs Heavy Crit${critTag}: ${parts.join('; ')}.`);
     } else if (group === 'AD_MELEE' && effArchetype === 'AD Bruiser' && !isCritEnemyChamp(champObj)) {
-      const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP.', [4, 3, 2]);
+      const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP.', answerThreat('crit', "Randuin's Omen", '', [4, 3, 2]).order);
       if (r.status === 'swapped') {
         notes.push(`vs Heavy Crit${critTag}: Swapped ${r.oldItem} → Randuin's Omen (Slot #${r.idx + 1}, -30% Crit Dmg).`);
       } else if (r.status === 'kept') {

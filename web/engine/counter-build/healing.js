@@ -1,7 +1,7 @@
 /** Anti-heal items, runes and Ignite. */
 function counterHealing(ctx) {
   const {
-    threatSet, items, group, placeCounterItem, effArchetype, isSupportRole, applyCounterSpell, notes
+    threatSet, items, group, placeCounterItem, answerThreat, effArchetype, isSupportRole, applyCounterSpell, notes
   } = ctx;
 
   // 1. vs Healing (Anti-Heal / Grievous Wounds + Support Ignite Swap — never doubles existing Anti-Heal e.g. Urgot Thornmail)
@@ -12,20 +12,26 @@ function counterHealing(ctx) {
       items[existingGwIdx].locked = true;
       parts.push(`Kept ${items[existingGwIdx].item} (Slot #${existingGwIdx + 1}, 50% Grievous Wounds — no duplicate Anti-Heal)`);
     } else if (group === 'AP' || group === 'ENCHANTER') {
-      const r = placeCounterItem('Morellonomicon', '50% Grievous Wounds vs Healing (2550g).', [3, 2, 4, 1]);
+      const pick = answerThreat('healing', 'Morellonomicon', '50% Grievous Wounds vs Healing (2550g).', [3, 2, 4, 1]);
+      const component = pick.item === 'Morellonomicon' ? 'Oblivion Orb 800g' : 'Bramble Vest 1000g';
+      const r = placeCounterItem(pick.item, pick.reason, pick.order);
       if (r.status === 'swapped') {
-        parts.push(`Swapped ${r.oldItem} → Morellonomicon (Slot #${r.idx + 1}, rush Oblivion Orb 800g)`);
+        parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
       } else if (r.status === 'kept') {
         items[r.idx].locked = true;
-        parts.push(`Kept Morellonomicon (Slot #${r.idx + 1}, rush Oblivion Orb 800g)`);
+        parts.push(`Kept ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
       }
     } else if (group === 'TANK') {
-      const r = placeCounterItem('Thornmail', '50% Grievous Wounds + 75 Armor.', [2, 3, 4, 1]);
+      const pick = answerThreat('healing', 'Thornmail', '50% Grievous Wounds + 75 Armor.', [2, 3, 4, 1]);
+      const component = {
+        Thornmail: 'Bramble Vest 1000g', Morellonomicon: 'Oblivion Orb 800g'
+      }[pick.item] || "Executioner's 800g";
+      const r = placeCounterItem(pick.item, pick.reason, pick.order);
       if (r.status === 'swapped') {
-        parts.push(`Swapped ${r.oldItem} → Thornmail (Slot #${r.idx + 1}, rush Bramble Vest 1000g)`);
+        parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
       } else if (r.status === 'kept') {
         items[r.idx].locked = true;
-        parts.push(`Kept Thornmail (Slot #${r.idx + 1}, rush Bramble Vest 1000g)`);
+        parts.push(`Kept ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
       }
     } else if (group === 'AD_MELEE') {
       const hasGw = items.findIndex(x => x.item === 'Chempunk Chainsword' || x.item === 'Mortal Reminder');
@@ -33,10 +39,17 @@ function counterHealing(ctx) {
         items[hasGw].locked = true;
         parts.push(`Kept ${items[hasGw].item} (Slot #${hasGw + 1}, 50% Grievous Wounds)`);
       } else {
-        const pick = effArchetype === 'AD Bruiser' ? 'Chempunk Chainsword' : 'Mortal Reminder';
-        const r = placeCounterItem(pick, '50% Grievous Wounds vs Healing.', [3, 4, 2, 1]);
+        const pick = answerThreat('healing', 'Mortal Reminder', '50% Grievous Wounds + 30% Armor Pen.', [3, 4, 2, 1]);
+        let r = placeCounterItem(pick.item, pick.reason, pick.order);
+        // Fighters whose penetration is part of the core cannot buy a second one. Starts with
+        // Chempunk Chainsword won less in every lane where it was measured, so it is the last resort.
+        if (r.status !== 'swapped' && effArchetype === 'AD Bruiser') {
+          pick.item = 'Chempunk Chainsword';
+          r = placeCounterItem(pick.item, '50% Grievous Wounds vs Healing.', [3, 4, 2, 1]);
+        }
         if (r.status === 'swapped') {
-          parts.push(`Swapped ${r.oldItem} → ${pick} (Slot #${r.idx + 1}, rush Executioner's 800g)`);
+          const component = pick.item === 'Thornmail' ? 'Bramble Vest 1000g' : "Executioner's 800g";
+          parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
         }
       }
     } else {
@@ -51,8 +64,8 @@ function counterHealing(ctx) {
           parts.push(`Kept protected Slot #${lwIdx + 1} ${items[lwIdx].item} (avoid double % Armor Pen — sit on Executioner's 800g or let team build Anti-Heal)`);
         } else {
           const penIdx = lwIdx;
-          const order = penIdx >= 2 ? [penIdx, 2, 3, 4] : [2, 3, 4];
-          const r = placeCounterItem('Mortal Reminder', '50% Grievous Wounds + 30% Armor Pen.', order, { protectIE: true });
+          const pick = answerThreat('healing', 'Mortal Reminder', '50% Grievous Wounds + 30% Armor Pen.', penIdx >= 2 ? [penIdx, 2, 3, 4] : [2, 3, 4]);
+          const r = placeCounterItem('Mortal Reminder', pick.reason, pick.order, { protectIE: true });
           if (r.status === 'swapped') {
             parts.push(`Swapped ${r.oldItem} → Mortal Reminder (Slot #${r.idx + 1}, rush Executioner's 800g)`);
           }

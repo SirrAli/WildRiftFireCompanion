@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_sync
 import cn_measured
+import wrf_guides
 
 CHAMPIONS = {"1": "Teemo", "2": "Darius"}
 
@@ -119,6 +120,22 @@ class CheckSync(unittest.TestCase):
 
         for change in (unknown, impossible, gone):
             self.assertEqual(len(self.errors_after(change)), 1, change.__name__)
+
+
+class Situational(unittest.TestCase):
+    def test_item_swaps_are_read_and_boots_and_runes_left_out(self):
+        def section(title, *pair):
+            return (f'<div class="section situation"><span class="situation">{title}</span>'
+                    + "".join(f'<div class="name">{n}</div>' for n in pair) + "</div>")
+
+        page = wrf_guides.BeautifulSoup(
+            section("vs Healing", "Lord Dominik's Regard", "Mortal Reminder")
+            + section("vs AP / CC", "Plated Steelcaps", "Mercury's Treads")
+            + section("vs Crowd Control", "Overgrowth", "Perseverance"), "html.parser")
+        items = ["Lord Dominik's Regard", "Mortal Reminder", "Plated Steelcaps", "Mercury's Treads"]
+        known = wrf_guides.Lookups({"items": [{"name": n} for n in items]}, {
+            "Plated Steelcaps": "Armored Advance", "Mercury's Treads": "Chainlaced Crushers"})
+        self.assertEqual(wrf_guides._situational(page, known), {"healing": items[:2]})
 
 
 if __name__ == "__main__":

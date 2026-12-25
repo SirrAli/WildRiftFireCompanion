@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.18.0 -->
+<!-- OTA_ENGINE_VER: 4.19.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.18.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.19.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -3030,7 +3030,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.18.0';
+      const CURRENT_OTA_ENGINE_VER = '4.19.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4049,7 +4049,16 @@
         'Darius', 'Garen', 'Mordekaiser', 'Nunu & Willump', 'Olaf'
       ]);
       const CC_IMMUNE_CHAMPS = new Set(['Olaf', 'Sivir', 'Morgana', 'Dr. Mundo', 'Milio']);
-      const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Mordekaiser', 'Vi', 'Sett']);
+      // As their ability texts say. Vi's ultimate is a knock-up, and Mordekaiser's is not called a suppression.
+      const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Sett', 'Ambessa']);
+      // Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
+      // shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
+      const AIRBORNE_ONLY_CC = new Set(['Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Orianna', 'Vi', 'Wukong', 'Xin Zhao']);
+      /** Crowd control that tenacity, Cleanse or Quicksilver can answer. */
+      function hasAnswerableCc(champObj) {
+        return HEAVY_LOCKDOWN_CC.has(champObj.name)
+          || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name));
+      }
       const HEAVY_LOCKDOWN_CC = new Set([
         'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
         'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',
@@ -4707,6 +4716,26 @@
       // The rest stays the champion's own build, or it survives longer but does its job worse.
       const MAX_COUNTER_ITEMS = 2;
 
+      // Why a guide's own swap helps, where it differs from the engine's usual item for the class.
+      const GUIDE_SWAP_REASONS = {
+        "Banshee's Veil": 'Spell Shield blocks engage CC + 105 AP + 40 MR.',
+        'Blade of the Ruined King': '+12% LS + damage from the target\'s current HP, against high-HP tanks.',
+        "Bloodletter's Curse": 'Magic Penetration against MR stackers.',
+        'Edge of Night': 'Spell Shield blocks engage CC + 50 AD + 250 HP.',
+        'Guardian Angel': '+40 Armor + Revive Stasis against dive and burst.',
+        "Lord Dominik's Regard": '+35% Armor Pen + Giant Slayer.',
+        'Maw of Malmortius': '+45 MR + Magic Lifeline Shield + 10% Omni.',
+        'Mercurial Scimitar': 'Active QSS removes stuns, roots and suppression (not knock-ups) + 40 MR.',
+        Morellonomicon: '50% Grievous Wounds vs Healing (2550g).',
+        'Mortal Reminder': '50% Grievous Wounds + 30% Armor Pen.',
+        "Oceanid's Trident": 'Cuts enemy shields up to 60% (Single) / 45% (AoE).',
+        "Randuin's Omen": '-30% Crit Damage taken + 75 Armor + 400 HP.',
+        "Serpent's Fang": 'Cuts enemy shields up to 60% Melee / 45% Ranged.',
+        Thornmail: '50% Grievous Wounds + 75 Armor.',
+        'Void Staff': '40% Magic Penetration vs MR stackers.',
+        "Zhonya's Hourglass": '2.5s Stasis + 40 Armor denies dive combos.'
+      };
+
       /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
       function addSwapTools(ctx) {
         const {
@@ -4862,6 +4891,23 @@
           return { status: 'full', idx: -1, oldItem: null };
         };
 
+        /**
+         * The answer to a threat: the item the champion's own guide swaps in and the slot it gives up, or
+         * else the engine's item for the class. A guide's item that would break up the core is left out.
+         */
+        const answerThreat = (threat, item, reason, order) => {
+          const [from, to] = (!b.isCustom && b.situational?.[threat]) || [];
+          if (!to || !ITEMS_BY_NAME[to]) return { item, reason, order };
+          const conflict = findWrfExclusiveConflictIdx(to, items.map(x => x.item));
+          if (conflict === 0 || conflict === 1) return { item, reason, order };
+          const fromIdx = items.findIndex(x => x.item === from);
+          return {
+            item: to,
+            reason: to === item ? reason : (GUIDE_SWAP_REASONS[to] || ITEMS_BY_NAME[to].stats),
+            order: fromIdx > 1 ? [fromIdx, ...order.filter(i => i !== fromIdx)] : order
+          };
+        };
+
         const setCounterBoots = (newT2, newT3, reason) => {
           ctx.bootT2 = newT2;
           ctx.bootT3 = newT3;
@@ -4940,7 +4986,7 @@
         }
 
         Object.assign(ctx, {
-          hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, losesStart, setCounterBoots,
+          hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, answerThreat, losesStart, setCounterBoots,
           applyCounterRune, applyCounterSpell
         });
       }
@@ -4948,7 +4994,7 @@
       /** Anti-heal items, runes and Ignite. */
       function counterHealing(ctx) {
         const {
-          threatSet, items, group, placeCounterItem, effArchetype, isSupportRole, applyCounterSpell, notes
+          threatSet, items, group, placeCounterItem, answerThreat, effArchetype, isSupportRole, applyCounterSpell, notes
         } = ctx;
 
         // 1. vs Healing (Anti-Heal / Grievous Wounds + Support Ignite Swap — never doubles existing Anti-Heal e.g. Urgot Thornmail)
@@ -4959,20 +5005,26 @@
             items[existingGwIdx].locked = true;
             parts.push(`Kept ${items[existingGwIdx].item} (Slot #${existingGwIdx + 1}, 50% Grievous Wounds — no duplicate Anti-Heal)`);
           } else if (group === 'AP' || group === 'ENCHANTER') {
-            const r = placeCounterItem('Morellonomicon', '50% Grievous Wounds vs Healing (2550g).', [3, 2, 4, 1]);
+            const pick = answerThreat('healing', 'Morellonomicon', '50% Grievous Wounds vs Healing (2550g).', [3, 2, 4, 1]);
+            const component = pick.item === 'Morellonomicon' ? 'Oblivion Orb 800g' : 'Bramble Vest 1000g';
+            const r = placeCounterItem(pick.item, pick.reason, pick.order);
             if (r.status === 'swapped') {
-              parts.push(`Swapped ${r.oldItem} → Morellonomicon (Slot #${r.idx + 1}, rush Oblivion Orb 800g)`);
+              parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
             } else if (r.status === 'kept') {
               items[r.idx].locked = true;
-              parts.push(`Kept Morellonomicon (Slot #${r.idx + 1}, rush Oblivion Orb 800g)`);
+              parts.push(`Kept ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
             }
           } else if (group === 'TANK') {
-            const r = placeCounterItem('Thornmail', '50% Grievous Wounds + 75 Armor.', [2, 3, 4, 1]);
+            const pick = answerThreat('healing', 'Thornmail', '50% Grievous Wounds + 75 Armor.', [2, 3, 4, 1]);
+            const component = {
+              Thornmail: 'Bramble Vest 1000g', Morellonomicon: 'Oblivion Orb 800g'
+            }[pick.item] || "Executioner's 800g";
+            const r = placeCounterItem(pick.item, pick.reason, pick.order);
             if (r.status === 'swapped') {
-              parts.push(`Swapped ${r.oldItem} → Thornmail (Slot #${r.idx + 1}, rush Bramble Vest 1000g)`);
+              parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
             } else if (r.status === 'kept') {
               items[r.idx].locked = true;
-              parts.push(`Kept Thornmail (Slot #${r.idx + 1}, rush Bramble Vest 1000g)`);
+              parts.push(`Kept ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
             }
           } else if (group === 'AD_MELEE') {
             const hasGw = items.findIndex(x => x.item === 'Chempunk Chainsword' || x.item === 'Mortal Reminder');
@@ -4980,10 +5032,17 @@
               items[hasGw].locked = true;
               parts.push(`Kept ${items[hasGw].item} (Slot #${hasGw + 1}, 50% Grievous Wounds)`);
             } else {
-              const pick = effArchetype === 'AD Bruiser' ? 'Chempunk Chainsword' : 'Mortal Reminder';
-              const r = placeCounterItem(pick, '50% Grievous Wounds vs Healing.', [3, 4, 2, 1]);
+              const pick = answerThreat('healing', 'Mortal Reminder', '50% Grievous Wounds + 30% Armor Pen.', [3, 4, 2, 1]);
+              let r = placeCounterItem(pick.item, pick.reason, pick.order);
+              // Fighters whose penetration is part of the core cannot buy a second one. Starts with
+              // Chempunk Chainsword won less in every lane where it was measured, so it is the last resort.
+              if (r.status !== 'swapped' && effArchetype === 'AD Bruiser') {
+                pick.item = 'Chempunk Chainsword';
+                r = placeCounterItem(pick.item, '50% Grievous Wounds vs Healing.', [3, 4, 2, 1]);
+              }
               if (r.status === 'swapped') {
-                parts.push(`Swapped ${r.oldItem} → ${pick} (Slot #${r.idx + 1}, rush Executioner's 800g)`);
+                const component = pick.item === 'Thornmail' ? 'Bramble Vest 1000g' : "Executioner's 800g";
+                parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1}, rush ${component})`);
               }
             }
           } else {
@@ -4998,8 +5057,8 @@
                 parts.push(`Kept protected Slot #${lwIdx + 1} ${items[lwIdx].item} (avoid double % Armor Pen — sit on Executioner's 800g or let team build Anti-Heal)`);
               } else {
                 const penIdx = lwIdx;
-                const order = penIdx >= 2 ? [penIdx, 2, 3, 4] : [2, 3, 4];
-                const r = placeCounterItem('Mortal Reminder', '50% Grievous Wounds + 30% Armor Pen.', order, { protectIE: true });
+                const pick = answerThreat('healing', 'Mortal Reminder', '50% Grievous Wounds + 30% Armor Pen.', penIdx >= 2 ? [penIdx, 2, 3, 4] : [2, 3, 4]);
+                const r = placeCounterItem('Mortal Reminder', pick.reason, pick.order, { protectIE: true });
                 if (r.status === 'swapped') {
                   parts.push(`Swapped ${r.oldItem} → Mortal Reminder (Slot #${r.idx + 1}, rush Executioner's 800g)`);
                 }
@@ -5044,7 +5103,7 @@
       function counterTanks(ctx) {
         const {
           threatSet, group, items, placeCounterItem, effArchetype, applyCounterRune, notes, isCritMeleeBuild,
-          draftEnemyList
+          draftEnemyList, answerThreat, b
         } = ctx;
 
         // 4. vs Heavy Tanks (Never overwrites locked slots!)
@@ -5056,8 +5115,9 @@
               items[existingPen].locked = true;
               parts.push(`Kept ${items[existingPen].item} for Magic Pen`);
             } else {
-              const rPen = placeCounterItem('Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
-              if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → Void Staff (Slot #${rPen.idx + 1})`);
+              const pick = answerThreat('tanks', 'Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
+              const rPen = placeCounterItem(pick.item, pick.reason, pick.order);
+              if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → ${pick.item} (Slot #${rPen.idx + 1})`);
             }
             if (effArchetype !== 'AP Assassin') {
               const rBurn = placeCounterItem("Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]);
@@ -5084,8 +5144,9 @@
               const r = placeCounterItem("Serylda's Grudge", '+35% Armor Pen + Slow vs armored targets.', [3, 4, 2]);
               if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Serylda's Grudge (Slot #${r.idx + 1})`);
             } else {
-              const r = placeCounterItem('Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
-              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Black Cleaver (Slot #${r.idx + 1})`);
+              const pick = answerThreat('tanks', 'Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
+              const r = placeCounterItem(pick.item, pick.reason, pick.order);
+              if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1})`);
             }
             const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs high-HP frontline.');
             if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
@@ -5149,22 +5210,24 @@
 
       /** Anti-shield items for everyone but marksmen. */
       function counterShields(ctx) {
-        const { threatSet, group, placeCounterItem, notes, items, isCritMeleeBuild } = ctx;
+        const { threatSet, group, placeCounterItem, answerThreat, notes, items, isCritMeleeBuild, b } = ctx;
 
         // 2. vs Heavy Shields (Non-ADC runs immediately; ADC Serpent's Fang deferred after CC/Burst/Tanks so survival & core always win!)
         if (threatSet.has('shields') && group !== 'ADC') {
-          if (group === 'AP' || group === 'ENCHANTER') {
+          if (group === 'AP' || group === 'ENCHANTER' || (group === 'TANK' && b.situational?.shields)) {
             const shieldOrder = group === 'ENCHANTER' ? [4, 3, 2] : [4, 3, 2, 1];
-            const r = placeCounterItem("Oceanid's Trident", 'Cuts enemy shields up to 60% (Single) / 45% (AoE).', shieldOrder);
+            const pick = answerThreat('shields', "Oceanid's Trident", 'Cuts enemy shields up to 60% (Single) / 45% (AoE).', shieldOrder);
+            const r = placeCounterItem(pick.item, pick.reason, pick.order);
             if (r.status === 'swapped') {
-              notes.push(`vs Shields: Swapped ${r.oldItem} → Oceanid's Trident in Slot #${r.idx + 1}.`);
+              notes.push(`vs Shields: Swapped ${r.oldItem} → ${pick.item} in Slot #${r.idx + 1}.`);
             } else if (r.status === 'kept') {
               items[r.idx].locked = true;
-              notes.push(`vs Shields: Kept Oceanid's Trident in Slot #${r.idx + 1}.`);
+              notes.push(`vs Shields: Kept ${pick.item} in Slot #${r.idx + 1}.`);
             }
           } else if (group === 'AD_MELEE') {
             const meleeShieldOrder = isCritMeleeBuild ? [4, 3] : [3, 4, 2, 1];
-            const r = placeCounterItem("Serpent's Fang", 'Cuts enemy shields up to 60% Melee / 45% Ranged.', meleeShieldOrder, { protectIE: isCritMeleeBuild, nonCritOnly: isCritMeleeBuild });
+            const { order } = answerThreat('shields', "Serpent's Fang", '', meleeShieldOrder);
+            const r = placeCounterItem("Serpent's Fang", 'Cuts enemy shields up to 60% Melee / 45% Ranged.', order, { protectIE: isCritMeleeBuild, nonCritOnly: isCritMeleeBuild });
             if (r.status === 'swapped') {
               notes.push(`vs Shields: Swapped ${r.oldItem} → Serpent's Fang in Slot #${r.idx + 1}.`);
             } else if (r.status === 'kept') {
@@ -5205,7 +5268,7 @@
       /** Armor against critical strikes and fast attackers. */
       function counterCrit(ctx) {
         const {
-          draftCtx, threatSet, group, placeCounterItem, items, notes, effArchetype, champObj, applyCounterSpell
+          draftCtx, threatSet, group, placeCounterItem, items, notes, effArchetype, champObj, applyCounterSpell, answerThreat
         } = ctx;
 
         // 2B. vs Heavy Crit (Randuin's Omen) & High-AS / On-Hit Carries (Frozen Heart)
@@ -5220,7 +5283,7 @@
           const critTag = critNames ? ` (${critNames})` : '';
           if (group === 'TANK') {
             const parts = [];
-            const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP + Countercurrent MS.', [3, 4, 2, 1]);
+            const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP + Countercurrent MS.', answerThreat('crit', "Randuin's Omen", '', [3, 4, 2, 1]).order);
             if (r.status === 'swapped') {
               parts.push(`Swapped ${r.oldItem} → Randuin's Omen (Slot #${r.idx + 1}, -30% Crit Dmg)`);
             } else if (r.status === 'kept') {
@@ -5239,7 +5302,7 @@
             }
             notes.push(`vs Heavy Crit${critTag}: ${parts.join('; ')}.`);
           } else if (group === 'AD_MELEE' && effArchetype === 'AD Bruiser' && !isCritEnemyChamp(champObj)) {
-            const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP.', [4, 3, 2]);
+            const r = placeCounterItem("Randuin's Omen", '-30% Crit Damage taken + 75 Armor + 400 HP.', answerThreat('crit', "Randuin's Omen", '', [4, 3, 2]).order);
             if (r.status === 'swapped') {
               notes.push(`vs Heavy Crit${critTag}: Swapped ${r.oldItem} → Randuin's Omen (Slot #${r.idx + 1}, -30% Crit Dmg).`);
             } else if (r.status === 'kept') {
@@ -5289,7 +5352,7 @@
 
       /** What kind of burst the enemies deal, and the defensive item that fits a marksman. */
       function readEnemyDamage(ctx) {
-        const { draftCtx, threatSet, group, effArchetype, items } = ctx;
+        const { draftCtx, threatSet, group, effArchetype, items, b } = ctx;
 
         // 3. vs Hard CC / Heavy AP / Burst (Items + Boots + Runes + Summoner Spells!)
         const draftEnemyList = (draftCtx && Array.isArray(draftCtx.enemies)) ? draftCtx.enemies.filter(Boolean) : [];
@@ -5307,7 +5370,7 @@
         const isPureAdBurst = (draftAdBurstCount >= 2 && draftApBurstCount === 0)
           || (draftAdBurstCount >= 1 && draftApBurstCount === 0 && !threatSet.has('ap'));
         const isCritAdc = group === 'ADC' && effArchetype === 'Crit';
-        // Uses top-level SUPPRESSION_CHAMPS (Warwick, Skarner, Mordekaiser, Vi, Sett)
+        // Uses top-level SUPPRESSION_CHAMPS (Warwick, Skarner, Sett, Ambessa)
         const hasSuppressionEnemy = draftEnemyList.some(e => SUPPRESSION_CHAMPS.has(e.name));
         const hasMilioAlly = Boolean(draftCtx && draftCtx.allyPartner && draftCtx.allyPartner.name === 'Milio');
 
@@ -5366,6 +5429,12 @@
             };
           }
           const sbIdx = items.findIndex(x => x.item === 'Immortal Shieldbow');
+          if (sbIdx === -1 && !b.isCustom && b.situational?.burst?.[1] === 'Guardian Angel') {
+            return {
+              item: 'Guardian Angel',
+              reason: `+40 Armor + Revive Stasis vs mixed Burst${ccSuffix}.`
+            };
+          }
           if (sbIdx !== -1) {
             items[sbIdx].locked = true;
             return {
@@ -5385,18 +5454,24 @@
         });
       }
 
+      // No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown. Two such
+      // enemies are our own line: one is dodged or answered with an item.
+      const CLEANSE_MIN_LOCKDOWN = 2;
+
       /** Tenacity, cleanse and survival against lockdown, magic damage and burst. */
       function counterCcAndBurst(ctx) {
         const {
-          threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
+          draftCtx, threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
           effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
           applyCounterRune, isSupportRole, applyCounterSpell, draftEnemyList, hasFedAp, isPureAdBurst, notes,
-          _critEnemies
+          _critEnemies, answerThreat
         } = ctx;
 
         if (threatSet.has('cc')) {
           const parts = [];
           let itemPick, itemReason;
+          // The guide's own swap is for crowd control alone; answers to a second threat stay the engine's.
+          let guideCanAnswer = !hasSuppressionEnemy || group !== 'AD_MELEE';
           const isApVsAdBurst = group === 'AP' && threatSet.has('burst') && draftAdBurstCount >= 1 && !isPureHeavyApBurst;
           const isAdcBurstOverride = group === 'ADC' && threatSet.has('burst') && !hasSuppressionEnemy;
           const isMeleeCritCarry = group === 'AD_MELEE' && (isCritEnemyChamp(champObj) || items.some(x => x.item === 'Immortal Shieldbow'));
@@ -5405,6 +5480,7 @@
             itemReason = 'Active Cleanse + 150–250 Heal for carry.';
           } else if (group === 'AP') {
             if (isApVsAdBurst) {
+              guideCanAnswer = false;
               itemPick = "Zhonya's Hourglass";
               itemReason = '2.5s Stasis + 40 Armor denies AD burst dive & engage CC.';
             } else {
@@ -5420,6 +5496,7 @@
               itemReason = 'Spell Shield blocks engage CC + 50 AD + 250 HP.';
             } else if (effArchetype === 'AD Bruiser' && !isMeleeCritCarry && !isCritMeleeBuild) {
               if (threatSet.has('ap') && draftApCount >= 3 && !items.some(x => x.item === "Sterak's Gage")) {
+                guideCanAnswer = false;
                 itemPick = 'Maw of Malmortius';
                 itemReason = '+45 MR + Magic Lifeline Shield + 10% Omni vs 3+ AP + CC.';
               } else if (items.some(x => x.item === 'Edge of Night')) {
@@ -5430,6 +5507,7 @@
                 itemReason = '+20% Tenacity + 400 HP + Lifeline Shield vs CC & Burst.';
               }
             } else if (isCritMeleeBuild && threatSet.has('burst') && !hasSuppressionEnemy) {
+              guideCanAnswer = false;
               itemPick = isPureHeavyApBurst ? 'Maw of Malmortius' : 'Guardian Angel';
               itemReason = isPureHeavyApBurst
                 ? '+45 MR + Magic Lifeline Shield vs AP burst (Tenacity/Cleanse cover CC).'
@@ -5441,6 +5519,7 @@
                 : '+10% LS + Active QSS Cleanse (rush QSS 1100g).';
             }
           } else if (isAdcBurstOverride) {
+            guideCanAnswer = false;
             const p = pickAdcDefensiveItem(true);
             itemPick = p.item;
             itemReason = p.reason;
@@ -5448,6 +5527,7 @@
             (champObj.name === 'Sivir' && items.some(x => x.item === 'Bloodthirster' || x.item === 'Guardian Angel' || x.item === 'Immortal Shieldbow' || x.item === "Amaranth's Twinguard"))
             || (hasMilioAlly && items.some(x => x.item === 'Guardian Angel' || x.item === "Amaranth's Twinguard"))
           )) {
+            guideCanAnswer = false;
             const isSivirShield = champObj.name === 'Sivir';
             const keepDef = items.find(x =>
               x.item === 'Guardian Angel' || x.item === "Amaranth's Twinguard"
@@ -5463,7 +5543,12 @@
               ? '+10% LS + Active QSS Cleanse vs Suppression (rush QSS 1100g).'
               : '+10% LS + Active QSS Cleanse (rush QSS 1100g).';
           }
-          const r = placeCounterItem(itemPick, itemReason, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
+          const ccOrder = [4, 3, 2, 1];
+          const ccPick = guideCanAnswer
+            ? answerThreat('cc', itemPick, itemReason, ccOrder)
+            : { item: itemPick, reason: itemReason, order: ccOrder };
+          itemPick = ccPick.item;
+          const r = placeCounterItem(itemPick, ccPick.reason, ccPick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
           if (r.status === 'swapped') {
             const extraTag = itemPick === 'Mercurial Scimitar'
               ? ' (rush QSS 1100g)'
@@ -5496,7 +5581,9 @@
             }
           } else if (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') {
             const suppressors = draftEnemyList.filter(e => SUPPRESSION_CHAMPS.has(e.name)).map(e => e.name);
-            const cleansableCcCnt = draftEnemyList.filter(e => ((e.tags || []).includes('cc') || HEAVY_LOCKDOWN_CC.has(e.name)) && !SUPPRESSION_CHAMPS.has(e.name)).length;
+            const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
+            const isMarked = draftCtx?.manualThreats?.has('cc') || cleansable.some(e => draftCtx?.fedEnemies?.has(e.name));
+            const wantsCleanse = draftEnemyList.length === 0 || cleansable.length >= CLEANSE_MIN_LOCKDOWN || isMarked;
             if (suppressors.length) {
               parts.push(`⚠️ Suppression/Un-cleansable (${suppressors.join(', ')}): Cleanse cannot break Suppression/Knockups — space carefully`);
             }
@@ -5506,12 +5593,12 @@
                 const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs burst (kit covers CC).', ['Ghost', 'Heal']);
                 if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst)`);
               }
-            } else if (cleansableCcCnt >= 1 || draftEnemyList.length === 0) {
+            } else if (wantsCleanse) {
               const sp = applyCounterSpell('Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);
               if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Cleanse`);
             } else if (threatSet.has('burst')) {
-              const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs Burst + Suppression (Cleanse cannot break Suppression).', ['Ghost', 'Heal']);
-              if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst/Suppression)`);
+              const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs Burst (too little lockdown for Cleanse).', ['Ghost', 'Heal']);
+              if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst)`);
             }
           }
           // Secondary Heavy AP MR Pass when BOTH Hard CC and Heavy AP (3+ AP or Fed AP) are active!
@@ -5522,7 +5609,7 @@
               if (rMr.status === 'swapped') parts.push(`+MR: Swapped ${rMr.oldItem} → ${mrPick} (Slot #${rMr.idx + 1})`);
               else if (rMr.status === 'kept') { items[rMr.idx].locked = true; parts.push(`+MR: Kept ${mrPick} (Slot #${rMr.idx + 1})`); }
             } else if (group === 'AD_MELEE') {
-              const alreadyHasMr = items.some(x => x.item === 'Maw of Malmortius' || x.item === 'Force of Nature' || x.item === "Wit's End" || x.item === 'Kaenic Rookern');
+              const alreadyHasMr = items.some(x => x.item === 'Maw of Malmortius' || x.item === 'Mercurial Scimitar' || x.item === 'Force of Nature' || x.item === "Wit's End" || x.item === 'Kaenic Rookern');
               if (!alreadyHasMr) {
                 const mrPick = (effArchetype === 'AD Bruiser' && items.some(x => LIFELINE_ITEMS.has(x.item)))
                   ? 'Force of Nature'
@@ -5562,7 +5649,11 @@
             itemPick = effArchetype === 'On-Hit' ? "Wit's End" : 'Maw of Malmortius';
             itemReason = itemPick === "Wit's End" ? '+45 MR + 50% AS + 20% Tenacity.' : '+45 MR + Magic Lifeline Shield + 10% Omni.';
           }
-          const r = placeCounterItem(itemPick, itemReason, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
+          const pick = apBurstOverride
+            ? { item: itemPick, reason: itemReason, order: [4, 3, 2, 1] }
+            : answerThreat('ap', itemPick, itemReason, [4, 3, 2, 1]);
+          itemPick = pick.item;
+          const r = placeCounterItem(itemPick, pick.reason, pick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
           if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${itemPick} (Slot #${r.idx + 1})`);
           else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`); }
           else if (r.status === 'lifeline_conflict') parts.push(`Kept protected ${r.oldItem} in Slot #${r.idx + 1} (Lifeline unique — skipped ${itemPick})`);
@@ -5626,7 +5717,11 @@
             itemPick = 'Guardian Angel';
             itemReason = '+40 Armor + Revive Stasis vs Assassins & Late-Game Dive.';
           }
-          const r = placeCounterItem(itemPick, itemReason, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
+          const pick = group === 'ADC' || isPureHeavyApBurst
+            ? { item: itemPick, reason: itemReason, order: [4, 3, 2, 1] }
+            : answerThreat('burst', itemPick, itemReason, [4, 3, 2, 1]);
+          itemPick = pick.item;
+          const r = placeCounterItem(itemPick, pick.reason, pick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
           if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${itemPick} (Slot #${r.idx + 1})`);
           else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`); }
           else if (r.status === 'lifeline_conflict') parts.push(`Kept protected ${r.oldItem} in Slot #${r.idx + 1} (Lifeline unique — skipped ${itemPick})`);
@@ -5660,7 +5755,7 @@
       function chooseBoots(ctx) {
         const {
           draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftApCount, draftAdBurstCount,
-          draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies
+          draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies, items
         } = ctx;
 
         // 3B. Smart Realistic Boots Engine (All 144 Champions, All 5 Lanes):
@@ -5686,7 +5781,7 @@
               notes.push(`Boots: ${msg}.`);
             }
           } else {
-            const draftCcCount = draftEnemyList.filter(e => (e.tags || []).includes('cc')).length;
+            const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
             const draftHeavyCcCount = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length;
             const draftAdCount = draftEnemyList.filter(e => AD_THREAT_ARCHETYPES.has(e.archetype)).length;
 
@@ -5724,11 +5819,15 @@
               }
             } else {
               // Offensive / Core-boot champions across ALL lanes (ADC, Mages, Assassins, Enchanters, Fighters)
-              const extremeCc = draftHeavyCcCount >= 2 || draftCcCount >= 4 || draftManual.has('cc');
-              const extremeAp = draftApCount >= 3 || draftApBurstCount >= 2 || draftManual.has('ap') || hasFedAp;
-              const extremeAd = draftAdBurstCount >= 2 || draftAdCount >= 4
+              // None of the site's guides that start from offensive boots ever swaps them, while every guide
+              // with defensive ones does. So only an extreme team, a team the items leave unanswered or the
+              // player's own mark is reason enough.
+              const extremeCc = draftHeavyCcCount >= 3 || draftCcCount >= 4 || draftManual.has('cc');
+              const hasStat = (stat) => items.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
+              const extremeAp = draftApCount >= 4 || (draftApCount >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i)) || draftApBurstCount >= 3 || draftManual.has('ap') || hasFedAp;
+              const extremeAd = draftAdBurstCount >= 3 || draftAdCount >= 5
+                || (draftAdCount >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
                 || draftManual.has('crit') || hasFedCrit || hasFedAdBurst
-                || (_critEnemies.length >= 2 && draftAdCount >= 3)
                 || (draftManual.has('burst') && !(draftApBurstCount >= 2 && draftAdBurstCount === 0));
 
               if (extremeCc || extremeAp) {
@@ -6365,8 +6464,8 @@
             const who = healers.length ? ` vs ${healers.map(e => e.name).join(', ')}` : '';
             if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
             else if (group === 'AD_MELEE') {
-              addSpare(p, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);
-              addSpare(p - 4, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
+              addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
+              addSpare(p - 4, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);
             } else if (group === 'AP' || group === 'ENCHANTER') {
               addSpare(p, 'Morellonomicon', 'ANTI-HEAL', `50% Grievous Wounds${who || ' vs enemy healers'} (2550g)`);
             } else if (group === 'TANK') {
@@ -7550,9 +7649,13 @@
         'Blade of the Ruined King', 'Bloodthirster', 'Sundered Sky', 'Riftmaker',
         'Divine Sunderer', 'Redemption', 'Harmonic Echo', 'Goredrinker', 'Diadem of Songs'
       ]);
+      // Their basic abilities or passive heal a lot, as the ability texts say, though the tag is missing.
+      const KIT_HEALERS = new Set(['Fiddlesticks', 'Kayle', 'Master Yi', 'Nidalee', 'Viego']);
+
       /** Heals by kit, or through lifesteal and healing items in the champion's usual build. */
       function healsInFights(champObj) {
         return (champObj.tags || []).includes('healing')
+          || KIT_HEALERS.has(champObj.name)
           || champObj.archetype === 'Enchanter'
           || (champObj.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it));
       }
@@ -7599,7 +7702,8 @@
         }
         if (counts.tanks >= 2) set.add('tanks');
         if (counts.burst >= 2) set.add('burst');
-        if (counts.cc >= 2 || enemies.some(e => HEAVY_LOCKDOWN_CC.has(e.name))) set.add('cc');
+        // Almost half of all champions have some crowd control, so two of them is an ordinary team.
+        if (enemies.filter(hasAnswerableCc).length >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
         if (counts.ap >= 2) set.add('ap');
         if (counts.poke >= 2) set.add('poke');
         const critEnemyCount = enemies.filter(isCritEnemyChamp).length;
@@ -7615,7 +7719,7 @@
           if (tags.includes('healing') || strongHealers.has(e.name)) set.add('healing');
           if (tags.includes('shields') || (e.build?.core || []).some(it => HEAVY_SHIELD_ITEMS.has(it))) set.add('shields');
           if (tags.includes('tanks')) set.add('tanks');
-          if (tags.includes('cc') || HEAVY_LOCKDOWN_CC.has(e.name)) set.add('cc');
+          if (hasAnswerableCc(e)) set.add('cc');
         });
         return set;
       }

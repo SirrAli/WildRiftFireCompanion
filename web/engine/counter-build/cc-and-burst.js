@@ -1,15 +1,21 @@
+// No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown. Two such
+// enemies are our own line: one is dodged or answered with an item.
+const CLEANSE_MIN_LOCKDOWN = 2;
+
 /** Tenacity, cleanse and survival against lockdown, magic damage and burst. */
 function counterCcAndBurst(ctx) {
   const {
-    threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
+    draftCtx, threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
     effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
     applyCounterRune, isSupportRole, applyCounterSpell, draftEnemyList, hasFedAp, isPureAdBurst, notes,
-    _critEnemies
+    _critEnemies, answerThreat
   } = ctx;
 
   if (threatSet.has('cc')) {
     const parts = [];
     let itemPick, itemReason;
+    // The guide's own swap is for crowd control alone; answers to a second threat stay the engine's.
+    let guideCanAnswer = !hasSuppressionEnemy || group !== 'AD_MELEE';
     const isApVsAdBurst = group === 'AP' && threatSet.has('burst') && draftAdBurstCount >= 1 && !isPureHeavyApBurst;
     const isAdcBurstOverride = group === 'ADC' && threatSet.has('burst') && !hasSuppressionEnemy;
     const isMeleeCritCarry = group === 'AD_MELEE' && (isCritEnemyChamp(champObj) || items.some(x => x.item === 'Immortal Shieldbow'));
@@ -18,6 +24,7 @@ function counterCcAndBurst(ctx) {
       itemReason = 'Active Cleanse + 150–250 Heal for carry.';
     } else if (group === 'AP') {
       if (isApVsAdBurst) {
+        guideCanAnswer = false;
         itemPick = "Zhonya's Hourglass";
         itemReason = '2.5s Stasis + 40 Armor denies AD burst dive & engage CC.';
       } else {
@@ -33,6 +40,7 @@ function counterCcAndBurst(ctx) {
         itemReason = 'Spell Shield blocks engage CC + 50 AD + 250 HP.';
       } else if (effArchetype === 'AD Bruiser' && !isMeleeCritCarry && !isCritMeleeBuild) {
         if (threatSet.has('ap') && draftApCount >= 3 && !items.some(x => x.item === "Sterak's Gage")) {
+          guideCanAnswer = false;
           itemPick = 'Maw of Malmortius';
           itemReason = '+45 MR + Magic Lifeline Shield + 10% Omni vs 3+ AP + CC.';
         } else if (items.some(x => x.item === 'Edge of Night')) {
@@ -43,6 +51,7 @@ function counterCcAndBurst(ctx) {
           itemReason = '+20% Tenacity + 400 HP + Lifeline Shield vs CC & Burst.';
         }
       } else if (isCritMeleeBuild && threatSet.has('burst') && !hasSuppressionEnemy) {
+        guideCanAnswer = false;
         itemPick = isPureHeavyApBurst ? 'Maw of Malmortius' : 'Guardian Angel';
         itemReason = isPureHeavyApBurst
           ? '+45 MR + Magic Lifeline Shield vs AP burst (Tenacity/Cleanse cover CC).'
@@ -54,6 +63,7 @@ function counterCcAndBurst(ctx) {
           : '+10% LS + Active QSS Cleanse (rush QSS 1100g).';
       }
     } else if (isAdcBurstOverride) {
+      guideCanAnswer = false;
       const p = pickAdcDefensiveItem(true);
       itemPick = p.item;
       itemReason = p.reason;
@@ -61,6 +71,7 @@ function counterCcAndBurst(ctx) {
       (champObj.name === 'Sivir' && items.some(x => x.item === 'Bloodthirster' || x.item === 'Guardian Angel' || x.item === 'Immortal Shieldbow' || x.item === "Amaranth's Twinguard"))
       || (hasMilioAlly && items.some(x => x.item === 'Guardian Angel' || x.item === "Amaranth's Twinguard"))
     )) {
+      guideCanAnswer = false;
       const isSivirShield = champObj.name === 'Sivir';
       const keepDef = items.find(x =>
         x.item === 'Guardian Angel' || x.item === "Amaranth's Twinguard"
@@ -76,7 +87,12 @@ function counterCcAndBurst(ctx) {
         ? '+10% LS + Active QSS Cleanse vs Suppression (rush QSS 1100g).'
         : '+10% LS + Active QSS Cleanse (rush QSS 1100g).';
     }
-    const r = placeCounterItem(itemPick, itemReason, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
+    const ccOrder = [4, 3, 2, 1];
+    const ccPick = guideCanAnswer
+      ? answerThreat('cc', itemPick, itemReason, ccOrder)
+      : { item: itemPick, reason: itemReason, order: ccOrder };
+    itemPick = ccPick.item;
+    const r = placeCounterItem(itemPick, ccPick.reason, ccPick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
     if (r.status === 'swapped') {
       const extraTag = itemPick === 'Mercurial Scimitar'
         ? ' (rush QSS 1100g)'
@@ -109,7 +125,9 @@ function counterCcAndBurst(ctx) {
       }
     } else if (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') {
       const suppressors = draftEnemyList.filter(e => SUPPRESSION_CHAMPS.has(e.name)).map(e => e.name);
-      const cleansableCcCnt = draftEnemyList.filter(e => ((e.tags || []).includes('cc') || HEAVY_LOCKDOWN_CC.has(e.name)) && !SUPPRESSION_CHAMPS.has(e.name)).length;
+      const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
+      const isMarked = draftCtx?.manualThreats?.has('cc') || cleansable.some(e => draftCtx?.fedEnemies?.has(e.name));
+      const wantsCleanse = draftEnemyList.length === 0 || cleansable.length >= CLEANSE_MIN_LOCKDOWN || isMarked;
       if (suppressors.length) {
         parts.push(`⚠️ Suppression/Un-cleansable (${suppressors.join(', ')}): Cleanse cannot break Suppression/Knockups — space carefully`);
       }
@@ -119,12 +137,12 @@ function counterCcAndBurst(ctx) {
           const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs burst (kit covers CC).', ['Ghost', 'Heal']);
           if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst)`);
         }
-      } else if (cleansableCcCnt >= 1 || draftEnemyList.length === 0) {
+      } else if (wantsCleanse) {
         const sp = applyCounterSpell('Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);
         if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Cleanse`);
       } else if (threatSet.has('burst')) {
-        const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs Burst + Suppression (Cleanse cannot break Suppression).', ['Ghost', 'Heal']);
-        if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst/Suppression)`);
+        const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs Burst (too little lockdown for Cleanse).', ['Ghost', 'Heal']);
+        if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst)`);
       }
     }
     // Secondary Heavy AP MR Pass when BOTH Hard CC and Heavy AP (3+ AP or Fed AP) are active!
@@ -135,7 +153,7 @@ function counterCcAndBurst(ctx) {
         if (rMr.status === 'swapped') parts.push(`+MR: Swapped ${rMr.oldItem} → ${mrPick} (Slot #${rMr.idx + 1})`);
         else if (rMr.status === 'kept') { items[rMr.idx].locked = true; parts.push(`+MR: Kept ${mrPick} (Slot #${rMr.idx + 1})`); }
       } else if (group === 'AD_MELEE') {
-        const alreadyHasMr = items.some(x => x.item === 'Maw of Malmortius' || x.item === 'Force of Nature' || x.item === "Wit's End" || x.item === 'Kaenic Rookern');
+        const alreadyHasMr = items.some(x => x.item === 'Maw of Malmortius' || x.item === 'Mercurial Scimitar' || x.item === 'Force of Nature' || x.item === "Wit's End" || x.item === 'Kaenic Rookern');
         if (!alreadyHasMr) {
           const mrPick = (effArchetype === 'AD Bruiser' && items.some(x => LIFELINE_ITEMS.has(x.item)))
             ? 'Force of Nature'
@@ -175,7 +193,11 @@ function counterCcAndBurst(ctx) {
       itemPick = effArchetype === 'On-Hit' ? "Wit's End" : 'Maw of Malmortius';
       itemReason = itemPick === "Wit's End" ? '+45 MR + 50% AS + 20% Tenacity.' : '+45 MR + Magic Lifeline Shield + 10% Omni.';
     }
-    const r = placeCounterItem(itemPick, itemReason, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
+    const pick = apBurstOverride
+      ? { item: itemPick, reason: itemReason, order: [4, 3, 2, 1] }
+      : answerThreat('ap', itemPick, itemReason, [4, 3, 2, 1]);
+    itemPick = pick.item;
+    const r = placeCounterItem(itemPick, pick.reason, pick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
     if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${itemPick} (Slot #${r.idx + 1})`);
     else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`); }
     else if (r.status === 'lifeline_conflict') parts.push(`Kept protected ${r.oldItem} in Slot #${r.idx + 1} (Lifeline unique — skipped ${itemPick})`);
@@ -239,7 +261,11 @@ function counterCcAndBurst(ctx) {
       itemPick = 'Guardian Angel';
       itemReason = '+40 Armor + Revive Stasis vs Assassins & Late-Game Dive.';
     }
-    const r = placeCounterItem(itemPick, itemReason, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
+    const pick = group === 'ADC' || isPureHeavyApBurst
+      ? { item: itemPick, reason: itemReason, order: [4, 3, 2, 1] }
+      : answerThreat('burst', itemPick, itemReason, [4, 3, 2, 1]);
+    itemPick = pick.item;
+    const r = placeCounterItem(itemPick, pick.reason, pick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
     if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${itemPick} (Slot #${r.idx + 1})`);
     else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`); }
     else if (r.status === 'lifeline_conflict') parts.push(`Kept protected ${r.oldItem} in Slot #${r.idx + 1} (Lifeline unique — skipped ${itemPick})`);

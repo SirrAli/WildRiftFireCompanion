@@ -3,7 +3,7 @@
   "draft": "Ekko Mid against Pantheon, -, Orianna, Sivir, Shen",
   "picks": "Kassadin, Zed, Zyra, Ekko",
   "items": "Dusk and Dawn, Nashor's Tooth, Rabadon's Deathcap, Banshee's Veil, Oceanid's Trident",
-  "boots": "Chainlaced Crushers",
+  "boots": "Spellslinger's Shoes",
   "runes": "Fleet Footwork, Sudden Impact, Tyrant, Eyeball Collection, Perseverance",
   "spells": "Flash, Cleanse"
  },
@@ -13,14 +13,14 @@
   "items": "Muramana, Trinity Force, Serylda's Grudge, Spear of Shojin, Maw of Malmortius",
   "boots": "Chainlaced Crushers",
   "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "spells": "Flash, Barrier"
  },
  {
   "draft": "Janna Support against Tryndamere, -, Kennen, -, Soraka",
   "picks": "Braum, Thresh, Hwei, Lissandra",
-  "items": "Black Mist Scythe, Ardent Censer, Harmonic Echo, Morellonomicon, Mikael's Blessing",
+  "items": "Black Mist Scythe, Ardent Censer, Harmonic Echo, Morellonomicon, Staff of Flowing Waters",
   "boots": "Crimson Lucidity",
-  "runes": "Aery, Font of Life, Bone Plating, Perseverance, Transcendence",
+  "runes": "Aery, Font of Life, Bone Plating, Revitalize, Transcendence",
   "spells": "Flash, Ignite"
  },
  {
@@ -43,24 +43,24 @@
   "draft": "Kennen Mid against Kalista, Nilah, Diana, Twitch, Soraka",
   "picks": "Brand, Lissandra, Hwei, Galio",
   "items": "Stormsurge, Hextech Rocketbelt, Rabadon's Deathcap, Morellonomicon, Void Staff",
-  "boots": "Armored Advance",
+  "boots": "Spellslinger's Shoes",
   "runes": "Electrocute, Empowered Attack, Chain Assault, Eyeball Collection, Bone Plating",
   "spells": "Flash, Ignite"
  },
  {
   "draft": "Akshan Mid against Swain, Kayn, Orianna, Jinx, -",
   "picks": "Kassadin, Zyra, Hwei, Zed",
-  "items": "The Collector, Stormrazor, Infinity Edge, Mortal Reminder, Mercurial Scimitar",
+  "items": "The Collector, Stormrazor, Infinity Edge, Mortal Reminder, Maw of Malmortius",
   "boots": "Armorcrusher Boots",
-  "runes": "Empowerment, Brutal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Empowerment, Brutal, Cut Down, Legend: Bloodline, Nullifying Orb",
+  "spells": "Flash, Ignite"
  },
  {
   "draft": "Norra Support with Ashe against Urgot, Evelynn, Viktor, Vayne, Janna",
   "picks": "Braum, Hwei, Sona, Brand",
   "items": "Black Mist Scythe, Luden's Echo, Banshee's Veil, Rabadon's Deathcap, Oceanid's Trident",
   "boots": "Spellslinger's Shoes",
-  "runes": "Arcane Comet, Axiom Arcanist, Transcendence, Scorch, Perseverance",
+  "runes": "Arcane Comet, Axiom Arcanist, Transcendence, Scorch, Nullifying Orb",
   "spells": "Flash, Heal"
  },
  {
@@ -68,15 +68,15 @@
   "picks": "Braum, Brand, Sona, Hwei",
   "items": "Bulwark of the Mountain, Iceborn Gauntlet, Mortal Reminder, Stormrazor, Rapid Firecannon",
   "boots": "Armorcrusher Boots",
-  "runes": "Fleet Footwork, Font of Life, Bone Plating, Perseverance, Brutal",
+  "runes": "Fleet Footwork, Font of Life, Nullifying Orb, Perseverance, Brutal",
   "spells": "Flash, Ignite"
  },
  {
   "draft": "Jax Baron against -, Riven, Nasus, Nilah, Lissandra",
   "picks": "Shen, Teemo, K'Sante, Malphite",
-  "items": "Dusk and Dawn, Blade of the Ruined King, Hullbreaker, Chempunk Chainsword, Sterak's Gage",
+  "items": "Dusk and Dawn, Blade of the Ruined King, Hullbreaker, Mortal Reminder, Amaranth's Twinguard",
   "boots": "Armored Advance",
-  "runes": "Grasp of the Undying, Brutal, Last Stand, Legend: Haste, Perseverance",
+  "runes": "Grasp of the Undying, Brutal, Last Stand, Legend: Haste, Second Wind",
   "spells": "Flash, Ignite"
  },
  {
@@ -91,7 +91,7 @@
   "draft": "Xin Zhao Jungle against Malphite, Camille, Vel'Koz, Kog'Maw, -",
   "picks": "Amumu, Shen, Skarner, Rammus",
   "items": "Trinity Force, Serpent's Fang, Mortal Reminder, Death's Dance, Maw of Malmortius",
-  "boots": "Chainlaced Crushers",
+  "boots": "Armorcrusher Boots",
   "runes": "Phase Rush, Triumph, Cut Down, Legend: Haste, Nullifying Orb",
   "spells": "Flash, Smite"
  },
@@ -115,7 +115,7 @@
   "draft": "Ziggs Dragon against Rek'Sai, Fiddlesticks, Irelia, Ashe, -",
   "picks": "Sivir, Ezreal, Xayah, Smolder",
   "items": "Blackfire Torch, Horizon Focus, Rabadon's Deathcap, Morellonomicon, Zhonya's Hourglass",
-  "boots": "Chainlaced Crushers",
+  "boots": "Spellslinger's Shoes",
   "runes": "Arcane Comet, Manaflow Band, Absolute Focus, Gathering Storm, Perseverance",
   "spells": "Flash, Cleanse"
  },
@@ -123,8 +123,8 @@
   "draft": "Heimerdinger Support against Malphite, Nunu & Willump, Kassadin, -, Seraphine",
   "picks": "Braum, Brand, Hwei, Lissandra",
   "items": "Black Mist Scythe, Malignance, Morellonomicon, Rabadon's Deathcap, Banshee's Veil",
-  "boots": "Chainlaced Crushers",
-  "runes": "First Strike, Cheap Shot, Chain Assault, Eyeball Collection, Perseverance",
+  "boots": "Spellslinger's Shoes",
+  "runes": "First Strike, Cheap Shot, Chain Assault, Eyeball Collection, Nullifying Orb",
   "spells": "Flash, Ignite"
  },
  {
@@ -132,7 +132,7 @@
   "picks": "Rammus, Shen, Skarner, Amumu",
   "items": "Essence Reaver, Stormrazor, Mortal Reminder, Infinity Edge, Immortal Shieldbow",
   "boots": "Gunmetal Greaves",
-  "runes": "Conqueror, Brutal, Cut Down, Legend: Alacrity, Perseverance",
+  "runes": "Conqueror, Brutal, Cut Down, Legend: Alacrity, Bone Plating",
   "spells": "Flash, Smite"
  },
  {
@@ -146,33 +146,33 @@
  {
   "draft": "Irelia Baron against Singed, Xin Zhao, Zoe, Smolder, Seraphine",
   "picks": "Shen, Teemo, Olaf, Dr. Mundo",
-  "items": "Blade of the Ruined King, Hullbreaker, Death's Dance, Chempunk Chainsword, Maw of Malmortius",
-  "boots": "Chainlaced Crushers",
+  "items": "Blade of the Ruined King, Hullbreaker, Death's Dance, Mortal Reminder, Maw of Malmortius",
+  "boots": "Immortal Treads",
   "runes": "Conqueror, Brutal, Last Stand, Legend: Bloodline, Perseverance",
   "spells": "Flash, Barrier"
  },
  {
   "draft": "Vayne Dragon against Shen, Taliyah, Orianna, Tristana, Poppy",
   "picks": "Xayah, Smolder, Sivir, Kog'Maw",
-  "items": "Kraken Slayer, Guinsoo's Rageblade, Blade of the Ruined King, Terminus, Mercurial Scimitar",
+  "items": "Kraken Slayer, Guinsoo's Rageblade, Blade of the Ruined King, Terminus, Wit's End",
   "boots": "Gunmetal Greaves",
-  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Nullifying Orb",
+  "spells": "Flash, Ghost"
  },
  {
   "draft": "Varus Dragon with Pyke against Sett, Kha'Zix, Viktor, Nilah, Thresh",
   "picks": "Smolder, Xayah, Kog'Maw, Varus",
-  "items": "Blade of the Ruined King, Guinsoo's Rageblade, Terminus, Serpent's Fang, Mercurial Scimitar",
+  "items": "Blade of the Ruined King, Guinsoo's Rageblade, Terminus, Runaan's Hurricane, Serpent's Fang",
   "boots": "Gunmetal Greaves",
-  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Bone Plating",
+  "spells": "Flash, Ghost"
  },
  {
   "draft": "Jax Baron against -, Fiddlesticks, Ahri, Tristana, Teemo",
   "picks": "Shen, K'Sante, Mordekaiser, Olaf",
   "items": "Dusk and Dawn, Blade of the Ruined King, Hullbreaker, Zhonya's Hourglass, Maw of Malmortius",
   "boots": "Chainlaced Crushers",
-  "runes": "Grasp of the Undying, Brutal, Last Stand, Legend: Haste, Perseverance",
+  "runes": "Grasp of the Undying, Brutal, Last Stand, Legend: Haste, Nullifying Orb",
   "spells": "Flash, Ignite"
  },
  {
@@ -195,15 +195,15 @@
   "draft": "Miss Fortune Support against Sylas, Fizz, -, Smolder, Rakan",
   "picks": "Braum, Janna, Hwei, Senna",
   "items": "Black Mist Scythe, The Collector, Maw of Malmortius, Mortal Reminder, Infinity Edge",
-  "boots": "Chainlaced Crushers",
-  "runes": "Conqueror, Brutal, Cut Down, Legend: Alacrity, Perseverance",
+  "boots": "Armorcrusher Boots",
+  "runes": "Conqueror, Brutal, Cut Down, Legend: Alacrity, Nullifying Orb",
   "spells": "Flash, Ignite"
  },
  {
   "draft": "Lissandra Support against Irelia, Xin Zhao, Yone, Ashe, Maokai",
   "picks": "Braum, Galio, Lissandra, Janna",
   "items": "Black Mist Scythe, Malignance, Morellonomicon, Rabadon's Deathcap, Zhonya's Hourglass",
-  "boots": "Chainlaced Crushers",
+  "boots": "Spellslinger's Shoes",
   "runes": "Electrocute, Axiom Arcanist, Transcendence, Gathering Storm, Perseverance",
   "spells": "Flash, Ignite"
  },
@@ -219,8 +219,8 @@
   "draft": "Zyra Support against Sylas, Twitch, Jayce, Jhin, Nautilus",
   "picks": "Braum, Brand, Rell, Hwei",
   "items": "Black Mist Scythe, Liandry's Torment, Rylai's Crystal Scepter, Morellonomicon, Banshee's Veil",
-  "boots": "Armored Advance",
-  "runes": "Aery, Manaflow Band, Transcendence, Scorch, Perseverance",
+  "boots": "Spellslinger's Shoes",
+  "runes": "Aery, Manaflow Band, Transcendence, Scorch, Second Wind",
   "spells": "Flash, Ignite"
  },
  {
@@ -228,15 +228,15 @@
   "picks": "Brand, Galio, Zyra, Hwei",
   "items": "Lich Bane, Rabadon's Deathcap, Banshee's Veil, Morellonomicon, Oceanid's Trident",
   "boots": "Spellslinger's Shoes",
-  "runes": "Fleet Footwork, Botanist, Transcendence, Nimbus Cloak, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Fleet Footwork, Botanist, Transcendence, Nimbus Cloak, Nullifying Orb",
+  "spells": "Flash, Ignite"
  },
  {
   "draft": "Cho'Gath Jungle against Gwen, -, -, Senna, Sona",
   "picks": "Amumu, Skarner, Rammus, Shen",
   "items": "Cosmic Drive, Riftmaker, Thornmail, Amaranth's Twinguard, Frozen Heart",
   "boots": "Crimson Lucidity",
-  "runes": "Grasp of the Undying, Unshakeable, Second Wind, Perseverance, Transcendence",
+  "runes": "Grasp of the Undying, Unshakeable, Second Wind, Revitalize, Transcendence",
   "spells": "Flash, Smite"
  },
  {
@@ -250,24 +250,24 @@
  {
   "draft": "Wukong Jungle against Sett, Vi, Viktor, Nilah, Pantheon",
   "picks": "Rammus, Shen, Amumu, Skarner",
-  "items": "Trinity Force, Sundered Sky, Sterak's Gage, Chempunk Chainsword, Serpent's Fang",
+  "items": "Trinity Force, Sundered Sky, Black Cleaver, Mortal Reminder, Serpent's Fang",
   "boots": "Armored Advance",
-  "runes": "Phase Rush, Triumph, Last Stand, Legend: Haste, Perseverance",
+  "runes": "Phase Rush, Triumph, Last Stand, Legend: Haste, Bone Plating",
   "spells": "Flash, Smite"
  },
  {
   "draft": "Senna Dragon against Heimerdinger, -, Yasuo, Yunara, Alistar",
   "picks": "Kog'Maw, Smolder, Corki, Ezreal",
-  "items": "Stormrazor, Hexoptics C44, Mortal Reminder, Rapid Firecannon, Mercurial Scimitar",
+  "items": "Stormrazor, Hexoptics C44, Mortal Reminder, Rapid Firecannon, Guardian Angel",
   "boots": "Gunmetal Greaves",
-  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Bloodline, Bone Plating",
+  "spells": "Flash, Barrier"
  },
  {
   "draft": "Zyra Support with Miss Fortune against Sylas, -, Kassadin, Kalista, Milio",
   "picks": "Braum, Galio, Brand, Malphite",
   "items": "Black Mist Scythe, Liandry's Torment, Rylai's Crystal Scepter, Morellonomicon, Banshee's Veil",
-  "boots": "Chainlaced Crushers",
+  "boots": "Spellslinger's Shoes",
   "runes": "Aery, Manaflow Band, Transcendence, Scorch, Nullifying Orb",
   "spells": "Flash, Ignite"
  },
@@ -275,7 +275,7 @@
   "draft": "Katarina Mid against Jax, Nilah, Twisted Fate, Jhin, Braum",
   "picks": "Teemo, Morgana, Hwei, Zyra",
   "items": "Infinity Orb, Stormsurge, Rabadon's Deathcap, Morellonomicon, Banshee's Veil",
-  "boots": "Chainlaced Crushers",
+  "boots": "Spellslinger's Shoes",
   "runes": "Electrocute, Sudden Impact, Chain Assault, Eyeball Collection, Perseverance",
   "spells": "Flash, Cleanse"
  },
@@ -284,22 +284,22 @@
   "picks": "Amumu, Skarner, Shen, Rammus",
   "items": "Thornmail, Iceborn Gauntlet, Amaranth's Twinguard, Warmog's Armor, Force of Nature",
   "boots": "Chainlaced Crushers",
-  "runes": "Ice Overlord, Unshakeable, Second Wind, Perseverance, Celerity",
+  "runes": "Ice Overlord, Unshakeable, Nullifying Orb, Overgrowth, Celerity",
   "spells": "Flash, Smite"
  },
  {
   "draft": "Zed Jungle against Malphite, Viego, Ahri, Twitch, Leona",
   "picks": "Amumu, Rammus, Shen, Skarner",
-  "items": "Youmuu's Ghostblade, Eclipse, Serylda's Grudge, Edge of Night, Guardian Angel",
+  "items": "Youmuu's Ghostblade, Eclipse, Serylda's Grudge, Edge of Night, Maw of Malmortius",
   "boots": "Immortal Treads",
-  "runes": "Conqueror, Battle Zeal, Cut Down, Legend: Haste, Perseverance",
+  "runes": "Conqueror, Battle Zeal, Cut Down, Legend: Haste, Nullifying Orb",
   "spells": "Flash, Smite"
  },
  {
   "draft": "Tristana Baron against Irelia, Morgana, Norra, Twitch, Lux",
   "picks": "Jax, Malphite, Shen, Teemo",
   "items": "Stormrazor, Yun Tal Wildarrows, Infinity Edge, Lord Dominik's Regard, Mercurial Scimitar",
-  "boots": "Chainlaced Crushers",
+  "boots": "Gunmetal Greaves",
   "runes": "Lethal Tempo, Brutal, Coup de Grace, Legend: Bloodline, Perseverance",
   "spells": "Flash, Cleanse"
  },
@@ -315,9 +315,9 @@
   "draft": "Jinx Dragon against Tryndamere, Skarner, Hwei, -, Leona",
   "picks": "Xayah, Smolder, Kog'Maw, Ezreal",
   "items": "Yun Tal Wildarrows, Infinity Edge, Runaan's Hurricane, Lord Dominik's Regard, Mercurial Scimitar",
-  "boots": "Chainlaced Crushers",
+  "boots": "Gunmetal Greaves",
   "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Alacrity, Perseverance",
-  "spells": "Flash, Cleanse"
+  "spells": "Flash, Ghost"
  },
  {
   "draft": "Ekko Jungle against -, Shyvana, Swain, Draven, Heimerdinger",
@@ -338,16 +338,16 @@
  {
   "draft": "Twitch Dragon with Poppy against Aatrox, Darius, Twisted Fate, Caitlyn, -",
   "picks": "Smolder, Sivir, Jhin, Ezreal",
-  "items": "The Collector, Runaan's Hurricane, Mercurial Scimitar, Mortal Reminder, Infinity Edge",
+  "items": "The Collector, Runaan's Hurricane, Blade of the Ruined King, Mortal Reminder, Infinity Edge",
   "boots": "Gunmetal Greaves",
-  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Bone Plating",
+  "spells": "Flash, Barrier"
  },
  {
   "draft": "Yuumi Support with Zeri against Pantheon, Camille, -, Twitch, Fiddlesticks",
   "picks": "Braum, Sona, Brand, Janna",
   "items": "Black Mist Scythe, Diadem of Songs, Ardent Censer, Harmonic Echo, Mikael's Blessing",
-  "boots": "Chainlaced Crushers",
+  "boots": "Crimson Lucidity",
   "runes": "Aery, Manaflow Band, Transcendence, Scorch, Perseverance",
   "spells": "Ignite, Heal"
  },
@@ -372,54 +372,54 @@
   "picks": "Smolder, Ezreal, Sivir, Kog'Maw",
   "items": "The Collector, Navori Quickblades, Mortal Reminder, Infinity Edge, Immortal Shieldbow",
   "boots": "Immortal Treads",
-  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Perseverance",
+  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Bone Plating",
   "spells": "Flash, Barrier"
  },
  {
   "draft": "Miss Fortune Support against Nautilus, Wukong, Vladimir, Yunara, -",
   "picks": "Braum, Brand, Sona, Vel'Koz",
-  "items": "Black Mist Scythe, The Collector, Mercurial Scimitar, Mortal Reminder, Infinity Edge",
+  "items": "Black Mist Scythe, The Collector, Essence Reaver, Mortal Reminder, Infinity Edge",
   "boots": "Armorcrusher Boots",
-  "runes": "Conqueror, Brutal, Cut Down, Legend: Alacrity, Perseverance",
+  "runes": "Conqueror, Brutal, Cut Down, Legend: Alacrity, Bone Plating",
   "spells": "Flash, Ignite"
  },
  {
   "draft": "Shen Support against Sett, Nilah, Norra, Lucian, -",
   "picks": "Braum, Galio, Sona, Brand",
-  "items": "Bulwark of the Mountain, Heartsteel, Sunfire Aegis, Randuin's Omen, Amaranth's Twinguard",
+  "items": "Bulwark of the Mountain, Heartsteel, Sunfire Aegis, Randuin's Omen, Unending Despair",
   "boots": "Armored Advance",
-  "runes": "Grasp of the Undying, Courage of the Colossus, Second Wind, Perseverance, Sudden Impact",
+  "runes": "Grasp of the Undying, Courage of the Colossus, Second Wind, Overgrowth, Sudden Impact",
   "spells": "Flash, Heal"
  },
  {
   "draft": "Yasuo Baron against -, Nunu & Willump, Diana, -, Zyra",
   "picks": "Shen, Teemo, K'Sante, Olaf",
-  "items": "Blade of the Ruined King, Essence Reaver, Lord Dominik's Regard, Bloodthirster, Mercurial Scimitar",
+  "items": "Blade of the Ruined King, Essence Reaver, Lord Dominik's Regard, Bloodthirster, Maw of Malmortius",
   "boots": "Gunmetal Greaves",
-  "runes": "Grasp of the Undying, Courage of the Colossus, Second Wind, Perseverance, Legend: Alacrity",
+  "runes": "Grasp of the Undying, Courage of the Colossus, Nullifying Orb, Perseverance, Legend: Alacrity",
   "spells": "Flash, Ignite"
  },
  {
   "draft": "Akshan Mid against Teemo, -, Lux, Zeri, Janna",
   "picks": "Hwei, Viktor, Nasus, Orianna",
-  "items": "The Collector, Stormrazor, Infinity Edge, Lord Dominik's Regard, Mercurial Scimitar",
+  "items": "The Collector, Stormrazor, Infinity Edge, Lord Dominik's Regard, Maw of Malmortius",
   "boots": "Armorcrusher Boots",
-  "runes": "Empowerment, Brutal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Empowerment, Brutal, Cut Down, Legend: Bloodline, Nullifying Orb",
+  "spells": "Flash, Ignite"
  },
  {
   "draft": "Ekko Jungle against Pantheon, -, Viktor, -, Nami",
   "picks": "Amumu, Rammus, Skarner, Shen",
-  "items": "Nashor's Tooth, Dusk and Dawn, Rabadon's Deathcap, Morellonomicon, Banshee's Veil",
+  "items": "Nashor's Tooth, Dusk and Dawn, Rabadon's Deathcap, Morellonomicon, Infinity Orb",
   "boots": "Spellslinger's Shoes",
-  "runes": "Fleet Footwork, Sudden Impact, Tyrant, Eyeball Collection, Perseverance",
+  "runes": "Fleet Footwork, Sudden Impact, Tyrant, Eyeball Collection, Transcendence",
   "spells": "Flash, Smite"
  },
  {
   "draft": "Nocturne Jungle against Sion, Warwick, Aurelion Sol, Senna, Janna",
   "picks": "Amumu, Shen, Rammus, Skarner",
   "items": "Duskblade of Draktharr, The Collector, Lord Dominik's Regard, Fiendhunter Bolts, Mercurial Scimitar",
-  "boots": "Chainlaced Crushers",
+  "boots": "Armorcrusher Boots",
   "runes": "Electrocute, Axiom Arcanist, Transcendence, Nimbus Cloak, Perseverance",
   "spells": "Flash, Smite"
  },
@@ -442,9 +442,9 @@
  {
   "draft": "Shen Baron against Heimerdinger, Nilah, Zoe, Yunara, Teemo",
   "picks": "Shen, K'Sante, Ornn, Malphite",
-  "items": "Heartsteel, Sunfire Aegis, Kaenic Rookern, Randuin's Omen, Amaranth's Twinguard",
+  "items": "Heartsteel, Sunfire Aegis, Unending Despair, Randuin's Omen, Kaenic Rookern",
   "boots": "Chainlaced Crushers",
-  "runes": "Grasp of the Undying, Courage of the Colossus, Second Wind, Perseverance, Sudden Impact",
+  "runes": "Grasp of the Undying, Courage of the Colossus, Nullifying Orb, Overgrowth, Sudden Impact",
   "spells": "Flash, Teleport"
  },
  {
@@ -459,17 +459,17 @@
   "draft": "Fizz Jungle against -, Rek'Sai, Diana, Xayah, Pyke",
   "picks": "Rammus, Amumu, Shen, Skarner",
   "items": "Lich Bane, Rabadon's Deathcap, Zhonya's Hourglass, Morellonomicon, Oceanid's Trident",
-  "boots": "Armored Advance",
+  "boots": "Spellslinger's Shoes",
   "runes": "Fleet Footwork, Sudden Impact, Tyrant, Eyeball Collection, Perseverance",
   "spells": "Flash, Smite"
  },
  {
   "draft": "Smolder Dragon with Thresh against Sion, Kayn, Nasus, Jinx, Soraka",
   "picks": "Smolder, Kog'Maw, Xayah, Jhin",
-  "items": "Muramana, Trinity Force, Serylda's Grudge, Blade of the Ruined King, Mercurial Scimitar",
+  "items": "Muramana, Trinity Force, Serylda's Grudge, Spear of Shojin, Blade of the Ruined King",
   "boots": "Immortal Treads",
-  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Transcendence",
+  "spells": "Flash, Barrier"
  },
  {
   "draft": "Hwei Mid against Rumble, Evelynn, -, Draven, -",
@@ -482,9 +482,9 @@
  {
   "draft": "Lulu Support with Ziggs against -, Diana, Kennen, Samira, -",
   "picks": "Braum, Brand, Galio, Lissandra",
-  "items": "Bulwark of the Mountain, Ardent Censer, Knight's Vow, Harmonic Echo, Mikael's Blessing",
+  "items": "Bulwark of the Mountain, Ardent Censer, Knight's Vow, Harmonic Echo, Locket of the Iron Solari",
   "boots": "Crimson Lucidity",
-  "runes": "Aery, Font of Life, Bone Plating, Perseverance, Transcendence",
+  "runes": "Aery, Font of Life, Nullifying Orb, Revitalize, Transcendence",
   "spells": "Flash, Exhaust"
  },
  {
@@ -506,10 +506,10 @@
  {
   "draft": "Ahri Mid against Volibear, Jarvan IV, Heimerdinger, Lucian, Ornn",
   "picks": "Nasus, Galio, Hwei, Norra",
-  "items": "Luden's Echo, Lich Bane, Rabadon's Deathcap, Banshee's Veil, Void Staff",
+  "items": "Luden's Echo, Lich Bane, Rabadon's Deathcap, Liandry's Torment, Void Staff",
   "boots": "Spellslinger's Shoes",
-  "runes": "Electrocute, Empowered Attack, Chain Assault, Eyeball Collection, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Electrocute, Empowered Attack, Chain Assault, Eyeball Collection, Legend: Haste",
+  "spells": "Flash, Ignite"
  },
  {
   "draft": "Jax Jungle against Riven, Camille, Ekko, Ziggs, Mel",
@@ -523,7 +523,7 @@
   "draft": "Sivir Dragon with Pyke against -, Sylas, Diana, Xayah, -",
   "picks": "Smolder, Ezreal, Sivir, Kog'Maw",
   "items": "The Collector, Navori Quickblades, Mortal Reminder, Infinity Edge, Maw of Malmortius",
-  "boots": "Chainlaced Crushers",
+  "boots": "Immortal Treads",
   "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Nullifying Orb",
   "spells": "Flash, Barrier"
  },
@@ -538,7 +538,7 @@
  {
   "draft": "Braum Support with Jhin against K'Sante, Nilah, Ezreal, Varus, -",
   "picks": "Braum, Brand, Hwei, Zyra",
-  "items": "Bulwark of the Mountain, Knight's Vow, Radiant Virtue, Thornmail, Amaranth's Twinguard",
+  "items": "Bulwark of the Mountain, Knight's Vow, Radiant Virtue, Thornmail, Warmog's Armor",
   "boots": "Armored Advance",
   "runes": "Guardian, Font of Life, Second Wind, Perseverance, Legend: Haste",
   "spells": "Flash, Ignite"
@@ -546,48 +546,48 @@
  {
   "draft": "Annie Mid against Singed, Dr. Mundo, -, Draven, Ornn",
   "picks": "Brand, Hwei, Swain, Zyra",
-  "items": "Malignance, Hextech Rocketbelt, Rabadon's Deathcap, Morellonomicon, Banshee's Veil",
+  "items": "Malignance, Hextech Rocketbelt, Rabadon's Deathcap, Morellonomicon, Void Staff",
   "boots": "Spellslinger's Shoes",
-  "runes": "Electrocute, Hextech Flashtraption, Transcendence, Nimbus Cloak, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Electrocute, Hextech Flashtraption, Transcendence, Nimbus Cloak, Cut Down",
+  "spells": "Flash, Ignite"
  },
  {
   "draft": "Volibear Jungle against Dr. Mundo, -, Norra, Corki, Brand",
   "picks": "Amumu, Shen, Skarner, Rammus",
-  "items": "Heartsteel, Dusk and Dawn, Warmog's Armor, Thornmail, Amaranth's Twinguard",
+  "items": "Heartsteel, Dusk and Dawn, Warmog's Armor, Thornmail, Kaenic Rookern",
   "boots": "Chainlaced Crushers",
-  "runes": "Grasp of the Undying, Unshakeable, Second Wind, Perseverance, Celerity",
+  "runes": "Grasp of the Undying, Unshakeable, Nullifying Orb, Perseverance, Celerity",
   "spells": "Flash, Smite"
  },
  {
   "draft": "Caitlyn Dragon with Brand against Jayce, Yone, Nasus, Tristana, Lux",
   "picks": "Sivir, Ezreal, Xayah, Smolder",
   "items": "The Collector, Hexoptics C44, Infinity Edge, Mortal Reminder, Guardian Angel",
-  "boots": "Armored Advance",
-  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Alacrity, Perseverance",
-  "spells": "Flash, Cleanse"
+  "boots": "Gunmetal Greaves",
+  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Bloodline, Bone Plating",
+  "spells": "Flash, Barrier"
  },
  {
   "draft": "Smolder Dragon against Akali, Ekko, Karma, Nilah, Gragas",
   "picks": "Sivir, Ezreal, Xayah, Samira",
   "items": "Muramana, Trinity Force, Serylda's Grudge, Spear of Shojin, Maw of Malmortius",
-  "boots": "Chainlaced Crushers",
-  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "boots": "Immortal Treads",
+  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Nullifying Orb",
+  "spells": "Flash, Barrier"
  },
  {
   "draft": "Kayn Jungle against Shen, Gwen, Ahri, -, Milio",
   "picks": "Rammus, Amumu, Lillia, Ekko",
-  "items": "Youmuu's Ghostblade, Serpent's Fang, Mortal Reminder, Muramana, Edge of Night",
+  "items": "Youmuu's Ghostblade, Serpent's Fang, Mortal Reminder, Muramana, Maw of Malmortius",
   "boots": "Armorcrusher Boots",
-  "runes": "Conqueror, Axiom Arcanist, Absolute Focus, Nimbus Cloak, Perseverance",
+  "runes": "Conqueror, Axiom Arcanist, Absolute Focus, Nimbus Cloak, Nullifying Orb",
   "spells": "Flash, Smite"
  },
  {
   "draft": "Sivir Dragon against Skarner, -, Teemo, Draven, Veigar",
   "picks": "Smolder, Xayah, Sivir, Kog'Maw",
   "items": "The Collector, Navori Quickblades, Lord Dominik's Regard, Infinity Edge, Mercurial Scimitar",
-  "boots": "Chainlaced Crushers",
+  "boots": "Immortal Treads",
   "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Perseverance",
   "spells": "Flash, Barrier"
  },
@@ -596,15 +596,15 @@
   "picks": "Smolder, Vayne, Ambessa, Garen",
   "items": "Liandry's Torment, Nashor's Tooth, Rabadon's Deathcap, Morellonomicon, Oceanid's Trident",
   "boots": "Spellslinger's Shoes",
-  "runes": "Fleet Footwork, Sudden Impact, Chain Assault, Zombie Ward, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Fleet Footwork, Sudden Impact, Chain Assault, Zombie Ward, Bone Plating",
+  "spells": "Flash, Ignite"
  },
  {
   "draft": "Zilean Support with Ziggs against Rumble, -, Mel, Twitch, Hwei",
   "picks": "Braum, Brand, Morgana, Sona",
-  "items": "Black Mist Scythe, Echoes of Helia, Ardent Censer, Diadem of Songs, Mikael's Blessing",
-  "boots": "Chainlaced Crushers",
-  "runes": "Aery, Font of Life, Second Wind, Perseverance, Transcendence",
+  "items": "Black Mist Scythe, Echoes of Helia, Ardent Censer, Diadem of Songs, Locket of the Iron Solari",
+  "boots": "Crimson Lucidity",
+  "runes": "Aery, Font of Life, Nullifying Orb, Revitalize, Transcendence",
   "spells": "Flash, Heal"
  },
  {
@@ -628,15 +628,15 @@
   "picks": "Lissandra, Galio, Zyra, Brand",
   "items": "Blackfire Torch, Liandry's Torment, Rabadon's Deathcap, Morellonomicon, Oceanid's Trident",
   "boots": "Spellslinger's Shoes",
-  "runes": "Aery, Manaflow Band, Transcendence, Scorch, Perseverance",
-  "spells": "Flash, Cleanse"
+  "runes": "Aery, Manaflow Band, Transcendence, Scorch, Bone Plating",
+  "spells": "Flash, Ignite"
  },
  {
   "draft": "Caitlyn Dragon with Yuumi against -, Fiddlesticks, Viktor, Jinx, Teemo",
   "picks": "Ezreal, Smolder, Twitch, Sivir",
-  "items": "The Collector, Hexoptics C44, Infinity Edge, Lord Dominik's Regard, Mercurial Scimitar",
-  "boots": "Chainlaced Crushers",
-  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Alacrity, Perseverance",
-  "spells": "Flash, Cleanse"
+  "items": "The Collector, Hexoptics C44, Infinity Edge, Lord Dominik's Regard, Maw of Malmortius",
+  "boots": "Gunmetal Greaves",
+  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Bloodline, Nullifying Orb",
+  "spells": "Flash, Ghost"
  }
 ]

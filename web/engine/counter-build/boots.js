@@ -2,7 +2,7 @@
 function chooseBoots(ctx) {
   const {
     draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftApCount, draftAdBurstCount,
-    draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies
+    draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies, items
   } = ctx;
 
   // 3B. Smart Realistic Boots Engine (All 144 Champions, All 5 Lanes):
@@ -28,7 +28,7 @@ function chooseBoots(ctx) {
         notes.push(`Boots: ${msg}.`);
       }
     } else {
-      const draftCcCount = draftEnemyList.filter(e => (e.tags || []).includes('cc')).length;
+      const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
       const draftHeavyCcCount = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length;
       const draftAdCount = draftEnemyList.filter(e => AD_THREAT_ARCHETYPES.has(e.archetype)).length;
 
@@ -66,11 +66,15 @@ function chooseBoots(ctx) {
         }
       } else {
         // Offensive / Core-boot champions across ALL lanes (ADC, Mages, Assassins, Enchanters, Fighters)
-        const extremeCc = draftHeavyCcCount >= 2 || draftCcCount >= 4 || draftManual.has('cc');
-        const extremeAp = draftApCount >= 3 || draftApBurstCount >= 2 || draftManual.has('ap') || hasFedAp;
-        const extremeAd = draftAdBurstCount >= 2 || draftAdCount >= 4
+        // None of the site's guides that start from offensive boots ever swaps them, while every guide
+        // with defensive ones does. So only an extreme team, a team the items leave unanswered or the
+        // player's own mark is reason enough.
+        const extremeCc = draftHeavyCcCount >= 3 || draftCcCount >= 4 || draftManual.has('cc');
+        const hasStat = (stat) => items.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
+        const extremeAp = draftApCount >= 4 || (draftApCount >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i)) || draftApBurstCount >= 3 || draftManual.has('ap') || hasFedAp;
+        const extremeAd = draftAdBurstCount >= 3 || draftAdCount >= 5
+          || (draftAdCount >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
           || draftManual.has('crit') || hasFedCrit || hasFedAdBurst
-          || (_critEnemies.length >= 2 && draftAdCount >= 3)
           || (draftManual.has('burst') && !(draftApBurstCount >= 2 && draftAdBurstCount === 0));
 
         if (extremeCc || extremeAp) {
