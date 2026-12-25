@@ -1,6 +1,6 @@
 /** What kind of burst the enemies deal, and the defensive item that fits a marksman. */
 function readEnemyDamage(ctx) {
-  const { draftCtx, threatSet, group, effArchetype, items, b } = ctx;
+  const { draftCtx, threatSet, effArchetype, items, b } = ctx;
 
   // 3. vs Hard CC / Heavy AP / Burst (Items + Boots + Runes + Summoner Spells!)
   const draftEnemyList = (draftCtx && Array.isArray(draftCtx.enemies)) ? draftCtx.enemies.filter(Boolean) : [];
@@ -17,7 +17,6 @@ function readEnemyDamage(ctx) {
     || (threatSet.has('ap') && draftApCount >= 3 && draftAdBurstCount <= 1 && !hasFedAdBurst);
   const isPureAdBurst = (draftAdBurstCount >= 2 && draftApBurstCount === 0)
     || (draftAdBurstCount >= 1 && draftApBurstCount === 0 && !threatSet.has('ap'));
-  const isCritAdc = group === 'ADC' && effArchetype === 'Crit';
   // Uses top-level SUPPRESSION_CHAMPS (Warwick, Skarner, Sett, Ambessa)
   const hasSuppressionEnemy = draftEnemyList.some(e => SUPPRESSION_CHAMPS.has(e.name));
   const hasMilioAlly = Boolean(draftCtx && draftCtx.allyPartner && draftCtx.allyPartner.name === 'Milio');
@@ -97,7 +96,8 @@ function readEnemyDamage(ctx) {
   };
 
   Object.assign(ctx, {
-    draftEnemyList, hasFedAp, hasFedAdBurst, hasFedCrit, draftApCount, draftAdBurstCount, draftApBurstCount,
+    draftEnemyList, _critEnemies: draftEnemyList.filter(isCritEnemyChamp), hasFedAp, hasFedAdBurst, hasFedCrit,
+    draftApCount, draftAdBurstCount, draftApBurstCount,
     isPureHeavyApBurst, isPureAdBurst, hasSuppressionEnemy, hasMilioAlly, pickAdcDefensiveItem
   });
 }

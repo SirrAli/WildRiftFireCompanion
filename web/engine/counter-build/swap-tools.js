@@ -75,8 +75,9 @@ function addSwapTools(ctx) {
   };
   const losesStart = (third) => startLoss(third) > COUNTER_START_MAX_LOSS;
   /**
-   * The later slot whose item comes third instead: the best measured one, or else the first of the
-   * build's own that was never measured, since nothing speaks against it. A revive is bought late.
+   * The later slot whose item comes third instead: the best measured one, or else the first that was
+   * never measured, the build's own before a counter item, since nothing speaks against it. A revive is
+   * bought late.
    * -1 when there is none.
    */
   const findBetterThird = () => {
@@ -84,8 +85,9 @@ function addSwapTools(ctx) {
     const measured = later
       .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
       .sort((a, b) => a.loss - b.loss)[0];
-    const own = later.find(x => x.loss === null && b.core.includes(x.item) && x.item !== 'Guardian Angel');
-    return (measured || own)?.idx ?? -1;
+    const unmeasured = later.filter(x => x.loss === null && x.item !== 'Guardian Angel');
+    const own = unmeasured.find(x => b.core.includes(x.item));
+    return (measured || own || unmeasured[0])?.idx ?? -1;
   };
 
   const placeCounterItem = (itemName, reason, candidateIndices, { protectIE = false, allowCritBreak = false, nonCritOnly = false } = {}) => {
@@ -113,6 +115,11 @@ function addSwapTools(ctx) {
       effectiveIndices = [exclConflictIdx];
       if (isPenConflict) allowLockedPenSwap = true;
     }
+    // The item that helps least against this team makes room, unless the guide names another one.
+    if (ctx.usefulness) {
+      const loss = (idx) => (idx === guideSlots.get(itemName) || !items[idx] ? 0 : ctx.usefulness(items[idx].item));
+      effectiveIndices = [...effectiveIndices].sort((x, y) => loss(x) - loss(y));
+    }
     // Cores that counters broke up won about 3 points less than the ones they replaced (see
     // eval/README.md), so counters take slots 4 and 5, then 3, and leave the first two items alone.
     if (exclConflictIdx === -1 && champObj.measured?.[activeLane]?.cores?.length) {
@@ -137,6 +144,8 @@ function addSwapTools(ctx) {
         // Protect capstone multipliers: Infinity Edge (Crit) & Rabadon's Deathcap (AP)
         if ((protectIE || isCritMeleeBuild) && slot.item === 'Infinity Edge') continue;
         if (group === 'AP' && slot.item === "Rabadon's Deathcap") continue;
+        // A marksman's % Armor Pen only makes room for another one, or where the guide itself gives it up.
+        if (group === 'ADC' && ARMOR_PEN_PCT_ITEMS.has(slot.item) && !ARMOR_PEN_PCT_ITEMS.has(itemName) && idx !== guideSlots.get(itemName)) continue;
         const slotIsCrit = isCritItem(slot.item);
         if (nonCritOnly && slotIsCrit) {
           blockedByCritFloor = true;
@@ -193,12 +202,15 @@ function addSwapTools(ctx) {
    * The answer to a threat: the item the champion's own guide swaps in and the slot it gives up, or
    * else the engine's item for the class. A guide's item that would break up the core is left out.
    */
+  // The slot that the guide itself gives up for an item.
+  const guideSlots = new Map();
   const answerThreat = (threat, item, reason, order) => {
     const [from, to] = (!b.isCustom && b.situational?.[threat]) || [];
     if (!to || !ITEMS_BY_NAME[to]) return { item, reason, order };
     const conflict = findWrfExclusiveConflictIdx(to, items.map(x => x.item));
     if (conflict === 0 || conflict === 1) return { item, reason, order };
     const fromIdx = items.findIndex(x => x.item === from);
+    if (fromIdx > 1) guideSlots.set(to, fromIdx);
     return {
       item: to,
       reason: to === item ? reason : (GUIDE_SWAP_REASONS[to] || ITEMS_BY_NAME[to].stats),
@@ -284,7 +296,7 @@ function addSwapTools(ctx) {
   }
 
   Object.assign(ctx, {
-    hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, answerThreat, losesStart, setCounterBoots,
+    hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, answerThreat, losesStart, findBetterThird, setCounterBoots,
     applyCounterRune, applyCounterSpell
   });
 }

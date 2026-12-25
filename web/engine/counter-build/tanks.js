@@ -26,7 +26,7 @@ function lockPenVsTanks(ctx) {
 function counterTanks(ctx) {
   const {
     threatSet, group, items, placeCounterItem, effArchetype, applyCounterRune, notes, isCritMeleeBuild,
-    draftEnemyList, answerThreat, b
+    answerThreat
   } = ctx;
 
   // 4. vs Heavy Tanks (Never overwrites locked slots!)
@@ -41,11 +41,6 @@ function counterTanks(ctx) {
         const pick = answerThreat('tanks', 'Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
         const rPen = placeCounterItem(pick.item, pick.reason, pick.order);
         if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → ${pick.item} (Slot #${rPen.idx + 1})`);
-      }
-      if (effArchetype !== 'AP Assassin') {
-        const rBurn = placeCounterItem("Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]);
-        if (rBurn.status === 'swapped') parts.push(`Swapped ${rBurn.oldItem} → Liandry's Torment (Slot #${rBurn.idx + 1})`);
-        else if (rBurn.status === 'kept') { items[rBurn.idx].locked = true; parts.push(`Kept Liandry's Torment (Slot #${rBurn.idx + 1})`); }
       }
       const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
       if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
@@ -89,20 +84,6 @@ function counterTanks(ctx) {
         penItem.locked = true;
         parts.push(`Kept ${penItem.item} for Armor Pen`);
       }
-      const hpStackerEnemies = draftEnemyList.filter(e => HP_STACKER_TANKS.has(e.name));
-      const needsBotrkForCrit = effArchetype !== 'Crit' || draftEnemyList.length === 0 || hpStackerEnemies.length >= 1;
-      if (needsBotrkForCrit) {
-        const botrkReason = hpStackerEnemies.length
-          ? `+12% LS + 7% Current HP On-Hit vs HP stackers (${hpStackerEnemies.map(e => e.name).slice(0, 2).join(', ')}).`
-          : '+12% LS + 7% Current HP On-Hit.';
-        const rBotrk = placeCounterItem('Blade of the Ruined King', botrkReason, [4, 3, 2, 1], { protectIE: true });
-        if (rBotrk.status === 'swapped') parts.push(`Swapped ${rBotrk.oldItem} → Blade of the Ruined King (Slot #${rBotrk.idx + 1})`);
-        else if (rBotrk.status === 'kept') { items[rBotrk.idx].locked = true; parts.push(`Kept Blade of the Ruined King (Slot #${rBotrk.idx + 1})`); }
-        else if (rBotrk.status === 'crit_floor') parts.push(`Protected 75% Crit core (${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred tanks; flex BotRK only if dropping Slot #5)`);
-        else parts.push(`Optional flex: Blade of the Ruined King`);
-      } else {
-        parts.push(`${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred Armor tanks (kept Slot #5 over BotRK — no high-HP stackers)`);
-      }
 
       const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
       if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
@@ -117,4 +98,23 @@ function counterTanks(ctx) {
       }
     }
   }
+}
+
+/** A second item against tanks, only when every other need has been looked at. */
+function addMoreVsTanks(ctx) {
+  const { threatSet, group, items, placeCounterItem, effArchetype, notes, draftEnemyList } = ctx;
+  if (!threatSet.has('tanks')) return;
+  const hpStackers = draftEnemyList.filter(e => HP_STACKER_TANKS.has(e.name));
+  let name, reason, order;
+  if (group === 'AP' && effArchetype !== 'AP Assassin') {
+    [name, reason, order] = ["Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]];
+  } else if (group === 'ADC' && (effArchetype !== 'Crit' || draftEnemyList.length === 0 || hpStackers.length >= 1)) {
+    const against = hpStackers.length ? ` vs HP stackers (${hpStackers.map(e => e.name).slice(0, 2).join(', ')})` : '';
+    [name, reason, order] = ['Blade of the Ruined King', `+12% LS + 7% Current HP On-Hit${against}.`, [4, 3, 2, 1]];
+  } else {
+    return;
+  }
+  const r = placeCounterItem(name, reason, order, { protectIE: true });
+  if (r.status === 'swapped') notes.push(`vs Heavy Tanks: Swapped ${r.oldItem} → ${name} (Slot #${r.idx + 1}).`);
+  else if (r.status === 'kept') items[r.idx].locked = true;
 }

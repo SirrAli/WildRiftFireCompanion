@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.19.2 -->
+<!-- OTA_ENGINE_VER: 4.20.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.19.2 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.20.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -3030,7 +3030,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.19.2';
+      const CURRENT_OTA_ENGINE_VER = '4.20.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4785,8 +4785,9 @@
         };
         const losesStart = (third) => startLoss(third) > COUNTER_START_MAX_LOSS;
         /**
-         * The later slot whose item comes third instead: the best measured one, or else the first of the
-         * build's own that was never measured, since nothing speaks against it. A revive is bought late.
+         * The later slot whose item comes third instead: the best measured one, or else the first that was
+         * never measured, the build's own before a counter item, since nothing speaks against it. A revive is
+         * bought late.
          * -1 when there is none.
          */
         const findBetterThird = () => {
@@ -4794,8 +4795,9 @@
           const measured = later
             .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
             .sort((a, b) => a.loss - b.loss)[0];
-          const own = later.find(x => x.loss === null && b.core.includes(x.item) && x.item !== 'Guardian Angel');
-          return (measured || own)?.idx ?? -1;
+          const unmeasured = later.filter(x => x.loss === null && x.item !== 'Guardian Angel');
+          const own = unmeasured.find(x => b.core.includes(x.item));
+          return (measured || own || unmeasured[0])?.idx ?? -1;
         };
 
         const placeCounterItem = (itemName, reason, candidateIndices, { protectIE = false, allowCritBreak = false, nonCritOnly = false } = {}) => {
@@ -4823,6 +4825,11 @@
             effectiveIndices = [exclConflictIdx];
             if (isPenConflict) allowLockedPenSwap = true;
           }
+          // The item that helps least against this team makes room, unless the guide names another one.
+          if (ctx.usefulness) {
+            const loss = (idx) => (idx === guideSlots.get(itemName) || !items[idx] ? 0 : ctx.usefulness(items[idx].item));
+            effectiveIndices = [...effectiveIndices].sort((x, y) => loss(x) - loss(y));
+          }
           // Cores that counters broke up won about 3 points less than the ones they replaced (see
           // eval/README.md), so counters take slots 4 and 5, then 3, and leave the first two items alone.
           if (exclConflictIdx === -1 && champObj.measured?.[activeLane]?.cores?.length) {
@@ -4847,6 +4854,8 @@
               // Protect capstone multipliers: Infinity Edge (Crit) & Rabadon's Deathcap (AP)
               if ((protectIE || isCritMeleeBuild) && slot.item === 'Infinity Edge') continue;
               if (group === 'AP' && slot.item === "Rabadon's Deathcap") continue;
+              // A marksman's % Armor Pen only makes room for another one, or where the guide itself gives it up.
+              if (group === 'ADC' && ARMOR_PEN_PCT_ITEMS.has(slot.item) && !ARMOR_PEN_PCT_ITEMS.has(itemName) && idx !== guideSlots.get(itemName)) continue;
               const slotIsCrit = isCritItem(slot.item);
               if (nonCritOnly && slotIsCrit) {
                 blockedByCritFloor = true;
@@ -4903,12 +4912,15 @@
          * The answer to a threat: the item the champion's own guide swaps in and the slot it gives up, or
          * else the engine's item for the class. A guide's item that would break up the core is left out.
          */
+        // The slot that the guide itself gives up for an item.
+        const guideSlots = new Map();
         const answerThreat = (threat, item, reason, order) => {
           const [from, to] = (!b.isCustom && b.situational?.[threat]) || [];
           if (!to || !ITEMS_BY_NAME[to]) return { item, reason, order };
           const conflict = findWrfExclusiveConflictIdx(to, items.map(x => x.item));
           if (conflict === 0 || conflict === 1) return { item, reason, order };
           const fromIdx = items.findIndex(x => x.item === from);
+          if (fromIdx > 1) guideSlots.set(to, fromIdx);
           return {
             item: to,
             reason: to === item ? reason : (GUIDE_SWAP_REASONS[to] || ITEMS_BY_NAME[to].stats),
@@ -4994,7 +5006,7 @@
         }
 
         Object.assign(ctx, {
-          hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, answerThreat, losesStart, setCounterBoots,
+          hasSmite, isCritItem, isCritCore2, isCritMeleeBuild, minCritFloor, measuredStarts, placeCounterItem, answerThreat, losesStart, findBetterThird, setCounterBoots,
           applyCounterRune, applyCounterSpell
         });
       }
@@ -5111,7 +5123,7 @@
       function counterTanks(ctx) {
         const {
           threatSet, group, items, placeCounterItem, effArchetype, applyCounterRune, notes, isCritMeleeBuild,
-          draftEnemyList, answerThreat, b
+          answerThreat
         } = ctx;
 
         // 4. vs Heavy Tanks (Never overwrites locked slots!)
@@ -5126,11 +5138,6 @@
               const pick = answerThreat('tanks', 'Void Staff', '40% Magic Penetration vs MR stackers.', [3, 4, 2]);
               const rPen = placeCounterItem(pick.item, pick.reason, pick.order);
               if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → ${pick.item} (Slot #${rPen.idx + 1})`);
-            }
-            if (effArchetype !== 'AP Assassin') {
-              const rBurn = placeCounterItem("Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]);
-              if (rBurn.status === 'swapped') parts.push(`Swapped ${rBurn.oldItem} → Liandry's Torment (Slot #${rBurn.idx + 1})`);
-              else if (rBurn.status === 'kept') { items[rBurn.idx].locked = true; parts.push(`Kept Liandry's Torment (Slot #${rBurn.idx + 1})`); }
             }
             const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
             if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
@@ -5174,20 +5181,6 @@
               penItem.locked = true;
               parts.push(`Kept ${penItem.item} for Armor Pen`);
             }
-            const hpStackerEnemies = draftEnemyList.filter(e => HP_STACKER_TANKS.has(e.name));
-            const needsBotrkForCrit = effArchetype !== 'Crit' || draftEnemyList.length === 0 || hpStackerEnemies.length >= 1;
-            if (needsBotrkForCrit) {
-              const botrkReason = hpStackerEnemies.length
-                ? `+12% LS + 7% Current HP On-Hit vs HP stackers (${hpStackerEnemies.map(e => e.name).slice(0, 2).join(', ')}).`
-                : '+12% LS + 7% Current HP On-Hit.';
-              const rBotrk = placeCounterItem('Blade of the Ruined King', botrkReason, [4, 3, 2, 1], { protectIE: true });
-              if (rBotrk.status === 'swapped') parts.push(`Swapped ${rBotrk.oldItem} → Blade of the Ruined King (Slot #${rBotrk.idx + 1})`);
-              else if (rBotrk.status === 'kept') { items[rBotrk.idx].locked = true; parts.push(`Kept Blade of the Ruined King (Slot #${rBotrk.idx + 1})`); }
-              else if (rBotrk.status === 'crit_floor') parts.push(`Protected 75% Crit core (${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred tanks; flex BotRK only if dropping Slot #5)`);
-              else parts.push(`Optional flex: Blade of the Ruined King`);
-            } else {
-              parts.push(`${penItem ? penItem.item : 'Armor Pen'} + Cut Down shred Armor tanks (kept Slot #5 over BotRK — no high-HP stackers)`);
-            }
 
             const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
             if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
@@ -5204,16 +5197,23 @@
         }
       }
 
-      /**
-       * Another threat comes from more enemies than have shields, so its item gets a slot first. A threat
-       * the player marked never waits.
-       */
-      function shieldsCanWait({ threatSet, draftCtx }) {
-        const enemies = (draftCtx?.enemies || []).filter(Boolean);
-        if (draftCtx?.manualThreats?.has('shields')) return false;
-        const shields = enemies.filter(shieldsInFights).length;
-        return ['ap', 'tanks', 'burst', 'cc'].some(threat => threatSet.has(threat)
-          && enemies.filter(e => (e.tags || []).includes(threat)).length > shields);
+      /** A second item against tanks, only when every other need has been looked at. */
+      function addMoreVsTanks(ctx) {
+        const { threatSet, group, items, placeCounterItem, effArchetype, notes, draftEnemyList } = ctx;
+        if (!threatSet.has('tanks')) return;
+        const hpStackers = draftEnemyList.filter(e => HP_STACKER_TANKS.has(e.name));
+        let name, reason, order;
+        if (group === 'AP' && effArchetype !== 'AP Assassin') {
+          [name, reason, order] = ["Liandry's Torment", '2% Max HP/s burn melts high-HP tanks.', [3, 4, 2]];
+        } else if (group === 'ADC' && (effArchetype !== 'Crit' || draftEnemyList.length === 0 || hpStackers.length >= 1)) {
+          const against = hpStackers.length ? ` vs HP stackers (${hpStackers.map(e => e.name).slice(0, 2).join(', ')})` : '';
+          [name, reason, order] = ['Blade of the Ruined King', `+12% LS + 7% Current HP On-Hit${against}.`, [4, 3, 2, 1]];
+        } else {
+          return;
+        }
+        const r = placeCounterItem(name, reason, order, { protectIE: true });
+        if (r.status === 'swapped') notes.push(`vs Heavy Tanks: Swapped ${r.oldItem} → ${name} (Slot #${r.idx + 1}).`);
+        else if (r.status === 'kept') items[r.idx].locked = true;
       }
 
       /** Anti-shield items for everyone but marksmen. */
@@ -5252,15 +5252,15 @@
 
       /** Marksmen wait until survival and penetration have their slots. */
       function counterShieldsAsMarksman(ctx) {
-        const { threatSet, group, placeCounterItem, minCritFloor, notes, items } = ctx;
+        const { threatSet, group, placeCounterItem, notes, items } = ctx;
 
         // 4B. vs Heavy Shields (Deferred ADC Pass — Survival & Armor Pen take priority over 45% Ranged Serpent's Fang!)
         if (threatSet.has('shields') && group === 'ADC') {
           const r = placeCounterItem(
             "Serpent's Fang",
             'Cuts enemy shields up to 45% (Ranged).',
-            [4, 3],
-            { protectIE: true, nonCritOnly: minCritFloor > 0 }
+            [4, 3, 2],
+            { protectIE: true }
           );
           if (r.status === 'swapped') {
             notes.push(`vs Shields: Swapped ${r.oldItem} → Serpent's Fang in Slot #${r.idx + 1}.`);
@@ -5271,6 +5271,153 @@
             notes.push(`vs Shields (Core & Defense Protected): Let AD melee carry Serpent's Fang (60% vs 45% Ranged) or AP carry Oceanid's Trident.`);
           }
         }
+      }
+      // Two magic damage dealers are an ordinary team.
+      const CLEAR_MAGIC_DAMAGE = 3;
+      const CC_ITEMS = new Set(['Mercurial Scimitar', 'Edge of Night', "Banshee's Veil", "Mikael's Blessing", "Amaranth's Twinguard"]);
+      const BURST_ITEMS = new Set([
+        'Guardian Angel', "Zhonya's Hourglass", "Banshee's Veil", 'Immortal Shieldbow', "Sterak's Gage", "Death's Dance",
+        'Locket of the Iron Solari', 'Gargoyle Stoneplate', 'Edge of Night', "Knight's Vow"
+      ]);
+      const ARMOR_STAT = /\+\d+ Armor(?!\s*Pen)/i;
+      const MAGIC_RESIST_STAT = /\+\d+ (MR|Magic Resist)/i;
+
+      /** What else answers a need when its own stage found no slot or spent it on another need. */
+      const ANSWERS_LEFT = {
+        healing: {
+          isAnswer: isWrfAntiHeal,
+          items: {
+            ADC: ['Mortal Reminder'], AD_MELEE: ['Mortal Reminder'], AP: ['Morellonomicon'], ENCHANTER: ['Morellonomicon'], TANK: ['Thornmail']
+          },
+          reason: '50% Grievous Wounds vs Healing.'
+        },
+        shields: {
+          isAnswer: isWrfAntiShield,
+          items: { ADC: ["Serpent's Fang"], AD_MELEE: ["Serpent's Fang"], AP: ["Oceanid's Trident"], ENCHANTER: ["Oceanid's Trident"] },
+          reason: 'Cuts enemy shields.'
+        },
+        cc: {
+          isAnswer: (name, stats) => CC_ITEMS.has(name) || /Tenacity/i.test(stats),
+          items: {
+            ADC: ['Mercurial Scimitar'], AD_MELEE: ["Sterak's Gage", 'Mercurial Scimitar', 'Edge of Night'], AP: ["Banshee's Veil"],
+            ENCHANTER: ["Mikael's Blessing", "Banshee's Veil"], TANK: ["Amaranth's Twinguard"]
+          },
+          reason: 'Answers heavy crowd control.'
+        },
+        ap: {
+          isAnswer: (name, stats) => MAGIC_RESIST_STAT.test(stats),
+          items: {
+            ADC: ['Maw of Malmortius', "Wit's End"], AD_MELEE: ['Maw of Malmortius', 'Force of Nature'], AP: ["Banshee's Veil"],
+            ENCHANTER: ['Locket of the Iron Solari', "Banshee's Veil"], TANK: ['Kaenic Rookern', 'Force of Nature']
+          },
+          reason: 'Magic resist vs a team with mostly magic damage.'
+        },
+        burst: {
+          isAnswer: (name, stats) => BURST_ITEMS.has(name) || ARMOR_STAT.test(stats) || MAGIC_RESIST_STAT.test(stats),
+          items: {
+            ADC: ['Guardian Angel'], AD_MELEE: ["Death's Dance", 'Guardian Angel'], AP: ["Zhonya's Hourglass", "Banshee's Veil"],
+            ENCHANTER: ['Locket of the Iron Solari', "Knight's Vow"], TANK: ['Gargoyle Stoneplate', "Amaranth's Twinguard"]
+          },
+          reason: 'Survives burst and dive.'
+        },
+        tanks: {
+          isAnswer: (name) => ARMOR_PEN_PCT_ITEMS.has(name) || MAGIC_PEN_PCT_ITEMS.has(name)
+            || ['Black Cleaver', 'Divine Sunderer', 'Blade of the Ruined King', "Liandry's Torment"].includes(name),
+          items: {
+            ADC: ["Lord Dominik's Regard", 'Blade of the Ruined King'], AD_MELEE: ['Black Cleaver', "Lord Dominik's Regard"],
+            AP: ['Void Staff', "Liandry's Torment"]
+          },
+          reason: 'Damage against heavy tanks.'
+        },
+        crit: {
+          isAnswer: (name, stats) => ARMOR_STAT.test(stats),
+          items: { ENCHANTER: ["Knight's Vow", 'Locket of the Iron Solari'], TANK: ["Randuin's Omen", 'Frozen Heart'] },
+          reason: 'Armor vs critical strikes.'
+        }
+      };
+      const NEED_LABELS = { healing: 'Healing', shields: 'Shields', cc: 'Hard CC', ap: 'Heavy AP', burst: 'Burst/Dive', tanks: 'Heavy Tanks', crit: 'Heavy Crit' };
+
+      /** Gives a need that is still open one of the class's other items, if a slot is free for it. */
+      function answerIfOpen(ctx, need) {
+        const { items, spellsObj, group, isCritMeleeBuild, answerThreat, placeCounterItem, notes } = ctx;
+        const { isAnswer, items: byClass, reason } = ANSWERS_LEFT[need];
+        const answer = items.find(x => isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || ''));
+        if (answer) {
+          answer.locked = true;
+          return;
+        }
+        if (need === 'cc' && spellsObj.some(s => s.name === 'Cleanse')) return;
+        const names = byClass[group] || [];
+        const picks = names.map(name => ({ item: name, reason: GUIDE_SWAP_REASONS[name] || reason, order: [4, 3, 2] }));
+        if (picks.length) picks.unshift(answerThreat(need, names[0], picks[0].reason, picks[0].order));
+        for (const pick of picks) {
+          const placed = placeCounterItem(pick.item, pick.reason, pick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
+          if (placed.status !== 'swapped') continue;
+          notes.push(`vs ${NEED_LABELS[need]}: Swapped ${placed.oldItem} → ${pick.item} (Slot #${placed.idx + 1}).`);
+          return;
+        }
+      }
+
+      /**
+       * Answers the enemy team, the need with the most enemies behind it first, because the build has room
+       * for two counter items. A fed enemy counts twice, and what the player marked comes before everything
+       * else. On a tie the order below stays.
+       */
+      function answerNeeds(ctx) {
+        const { threatSet, draftCtx, group } = ctx;
+        const enemies = (draftCtx?.enemies || []).filter(Boolean);
+        const hasTag = (tag) => (e) => (e.tags || []).includes(tag);
+        const size = (need, causedBy) => {
+          if (!threatSet.has(need)) return 0;
+          const behind = enemies.filter(causedBy);
+          const fed = behind.filter(e => draftCtx?.fedEnemies?.has(e.name));
+          return behind.length + fed.length + (draftCtx?.manualThreats?.has(need) ? 10 : 0);
+        };
+        const sizes = {
+          healing: size('healing', healsInFights),
+          shields: size('shields', shieldsInFights),
+          cc: size('cc', hasAnswerableCc),
+          ap: size('ap', hasTag('ap')),
+          burst: size('burst', hasTag('burst')),
+          tanks: size('tanks', hasTag('tanks')),
+          crit: size('crit', isCritEnemyChamp)
+        };
+        // Lockdown, magic damage and burst share one stage, which answers one of them with its item.
+        const main = threatSet.has('cc') ? 'cc' : 'ap';
+        ctx.isBurstLarger = sizes.burst >= sizes[main];
+        const active = Object.keys(sizes)
+          .filter(need => sizes[need] > 0 && ANSWERS_LEFT[need].items[group])
+          .filter(need => need !== 'ap' || sizes.ap >= CLEAR_MAGIC_DAMAGE);
+        /** How many enemies an item of the build helps against, so the one that helps least makes room. */
+        ctx.usefulness = (name) => Math.max(0, ...active
+          .filter(need => ANSWERS_LEFT[need].isAnswer(name, ITEMS_BY_NAME[name]?.stats || ''))
+          .map(need => sizes[need]));
+        const stages = [
+          [counterHealing, sizes.healing],
+          // The penetration a build already has gives way only to a larger need.
+          [lockPenVsTanks, sizes.tanks],
+          [counterCrit, sizes.crit],
+          [counterCcAndBurst, Math.max(sizes[main], sizes.burst)],
+          [counterTanks, sizes.tanks]
+        ];
+        // A marksman's anti-shield item cuts less, so on a tie survival and penetration go first.
+        if (group === 'ADC') stages.push([counterShieldsAsMarksman, sizes.shields]);
+        else stages.splice(2, 0, [counterShields, sizes.shields]);
+        const open = active.map(need => [() => answerIfOpen(ctx, need), sizes[need]]);
+        [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
+        addMoreVsTanks(ctx);
+        buyReviveLate(ctx);
+      }
+
+      /** Guardian Angel that ended up third changes places with a later item. */
+      function buyReviveLate({ items, b, findBetterThird }) {
+        if (items[2]?.item !== 'Guardian Angel' || b.core[2] === 'Guardian Angel') return;
+        const later = findBetterThird();
+        if (later === -1) return;
+        const [third, other] = [items[2], items[later]];
+        const move = (from, to) => ({ ...from, origItem: to.origItem, swapped: from.item !== to.origItem });
+        items[2] = move(other, third);
+        items[later] = move(third, other);
       }
 
       /** Armor against critical strikes and fast attackers. */
@@ -5354,13 +5501,11 @@
             notes.push(`vs On-Hit / High AS (${asNames}): Kept Frozen Heart (Slot #${r.idx + 1}, -25% AS Aura).`);
           }
         }
-
-        Object.assign(ctx, { _critEnemies });
       }
 
       /** What kind of burst the enemies deal, and the defensive item that fits a marksman. */
       function readEnemyDamage(ctx) {
-        const { draftCtx, threatSet, group, effArchetype, items, b } = ctx;
+        const { draftCtx, threatSet, effArchetype, items, b } = ctx;
 
         // 3. vs Hard CC / Heavy AP / Burst (Items + Boots + Runes + Summoner Spells!)
         const draftEnemyList = (draftCtx && Array.isArray(draftCtx.enemies)) ? draftCtx.enemies.filter(Boolean) : [];
@@ -5377,7 +5522,6 @@
           || (threatSet.has('ap') && draftApCount >= 3 && draftAdBurstCount <= 1 && !hasFedAdBurst);
         const isPureAdBurst = (draftAdBurstCount >= 2 && draftApBurstCount === 0)
           || (draftAdBurstCount >= 1 && draftApBurstCount === 0 && !threatSet.has('ap'));
-        const isCritAdc = group === 'ADC' && effArchetype === 'Crit';
         // Uses top-level SUPPRESSION_CHAMPS (Warwick, Skarner, Sett, Ambessa)
         const hasSuppressionEnemy = draftEnemyList.some(e => SUPPRESSION_CHAMPS.has(e.name));
         const hasMilioAlly = Boolean(draftCtx && draftCtx.allyPartner && draftCtx.allyPartner.name === 'Milio');
@@ -5457,7 +5601,8 @@
         };
 
         Object.assign(ctx, {
-          draftEnemyList, hasFedAp, hasFedAdBurst, hasFedCrit, draftApCount, draftAdBurstCount, draftApBurstCount,
+          draftEnemyList, _critEnemies: draftEnemyList.filter(isCritEnemyChamp), hasFedAp, hasFedAdBurst, hasFedCrit,
+          draftApCount, draftAdBurstCount, draftApBurstCount,
           isPureHeavyApBurst, isPureAdBurst, hasSuppressionEnemy, hasMilioAlly, pickAdcDefensiveItem
         });
       }
@@ -5471,21 +5616,33 @@
         const {
           draftCtx, threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
           effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
-          applyCounterRune, isSupportRole, applyCounterSpell, draftEnemyList, hasFedAp, isPureAdBurst, notes,
-          _critEnemies, answerThreat
+          applyCounterRune, isSupportRole, isJungleRole, applyCounterSpell, draftEnemyList, hasFedAp, isPureAdBurst, notes,
+          _critEnemies, answerThreat, isBurstLarger
         } = ctx;
 
         if (threatSet.has('cc')) {
           const parts = [];
           let itemPick, itemReason;
+          let isCoveredByKit = false;
           // The guide's own swap is for crowd control alone; answers to a second threat stay the engine's.
           let guideCanAnswer = !hasSuppressionEnemy || group !== 'AD_MELEE';
-          const isApVsAdBurst = group === 'AP' && threatSet.has('burst') && draftAdBurstCount >= 1 && !isPureHeavyApBurst;
-          const isAdcBurstOverride = group === 'ADC' && threatSet.has('burst') && !hasSuppressionEnemy;
+          const suppressors = draftEnemyList.filter(e => SUPPRESSION_CHAMPS.has(e.name)).map(e => e.name);
+          const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
+          const isMarked = draftCtx?.manualThreats?.has('cc') || cleansable.some(e => draftCtx?.fedEnemies?.has(e.name));
+          const wantsCleanse = draftEnemyList.length === 0 || cleansable.length >= CLEANSE_MIN_LOCKDOWN || isMarked;
+          // The item answers burst instead when that is the larger need. Otherwise Cleanse is enough while
+          // burst waits for its turn.
+          const isItemForBurst = threatSet.has('burst') && isBurstLarger;
+          const canCleanse = wantsCleanse && !isSupportRole && !isJungleRole && !CC_IMMUNE_CHAMPS.has(champObj.name)
+            && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin');
+          const isSpellEnough = threatSet.has('burst') && !isBurstLarger && canCleanse;
+          const isApVsAdBurst = group === 'AP' && isItemForBurst && draftAdBurstCount >= 1 && !isPureHeavyApBurst;
+          const isAdcBurstOverride = group === 'ADC' && isItemForBurst && !hasSuppressionEnemy;
           const isMeleeCritCarry = group === 'AD_MELEE' && (isCritEnemyChamp(champObj) || items.some(x => x.item === 'Immortal Shieldbow'));
           if (group === 'ENCHANTER') {
-            itemPick = "Mikael's Blessing";
-            itemReason = 'Active Cleanse + 150–250 Heal for carry.';
+            itemPick = isItemForBurst ? 'Locket of the Iron Solari' : "Mikael's Blessing";
+            itemReason = isItemForBurst ? 'Team-wide 250–370 Anti-Burst Shield.' : 'Active Cleanse + 150–250 Heal for carry.';
+            if (isItemForBurst) guideCanAnswer = false;
           } else if (group === 'AP') {
             if (isApVsAdBurst) {
               guideCanAnswer = false;
@@ -5503,18 +5660,14 @@
               itemPick = 'Edge of Night';
               itemReason = 'Spell Shield blocks engage CC + 50 AD + 250 HP.';
             } else if (effArchetype === 'AD Bruiser' && !isMeleeCritCarry && !isCritMeleeBuild) {
-              if (threatSet.has('ap') && draftApCount >= 3 && !items.some(x => x.item === "Sterak's Gage")) {
-                guideCanAnswer = false;
-                itemPick = 'Maw of Malmortius';
-                itemReason = '+45 MR + Magic Lifeline Shield + 10% Omni vs 3+ AP + CC.';
-              } else if (items.some(x => x.item === 'Edge of Night')) {
+              if (items.some(x => x.item === 'Edge of Night')) {
                 itemPick = 'Edge of Night';
                 itemReason = 'Spell Shield blocks engage CC + lethality pressure.';
               } else {
                 itemPick = "Sterak's Gage";
                 itemReason = '+20% Tenacity + 400 HP + Lifeline Shield vs CC & Burst.';
               }
-            } else if (isCritMeleeBuild && threatSet.has('burst') && !hasSuppressionEnemy) {
+            } else if (isCritMeleeBuild && isItemForBurst && !hasSuppressionEnemy) {
               guideCanAnswer = false;
               itemPick = isPureHeavyApBurst ? 'Maw of Malmortius' : 'Guardian Angel';
               itemReason = isPureHeavyApBurst
@@ -5536,6 +5689,7 @@
             || (hasMilioAlly && items.some(x => x.item === 'Guardian Angel' || x.item === "Amaranth's Twinguard"))
           )) {
             guideCanAnswer = false;
+            isCoveredByKit = true;
             const isSivirShield = champObj.name === 'Sivir';
             const keepDef = items.find(x =>
               x.item === 'Guardian Angel' || x.item === "Amaranth's Twinguard"
@@ -5556,7 +5710,10 @@
             ? answerThreat('cc', itemPick, itemReason, ccOrder)
             : { item: itemPick, reason: itemReason, order: ccOrder };
           itemPick = ccPick.item;
-          const r = placeCounterItem(itemPick, ccPick.reason, ccPick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
+          const r = isSpellEnough || isCoveredByKit
+            ? { status: 'covered' }
+            : placeCounterItem(itemPick, ccPick.reason, ccPick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
+          if (isCoveredByKit) parts.push(ccPick.reason.replace(/\.$/, ''));
           if (r.status === 'swapped') {
             const extraTag = itemPick === 'Mercurial Scimitar'
               ? ' (rush QSS 1100g)'
@@ -5566,7 +5723,7 @@
             items[r.idx].locked = true;
             parts.push(`Kept ${itemPick} (Slot #${r.idx + 1})`);
           } else if (r.status === 'exclusive_conflict' && isWrfActiveItem(itemPick)) {
-            const fbPick = group === 'AP' ? "Banshee's Veil" : (group === 'ENCHANTER' ? "Knight's Vow" : (group === 'ADC' ? 'Guardian Angel' : "Sterak's Gage"));
+            const fbPick = group === 'AP' ? "Banshee's Veil" : (group === 'ENCHANTER' ? "Banshee's Veil" : (group === 'ADC' ? 'Guardian Angel' : "Sterak's Gage"));
             const rFb = placeCounterItem(fbPick, `Non-active defensive fallback (keeps ${r.oldItem} as your 1 Active item).`, [4, 3, 2, 1], { protectIE: group === 'ADC' || isCritMeleeBuild });
             if (rFb.status === 'swapped') parts.push(`Kept Active ${r.oldItem} — Swapped ${rFb.oldItem} → ${fbPick} (Slot #${rFb.idx + 1})`);
             else if (rFb.status === 'kept') { items[rFb.idx].locked = true; parts.push(`Kept Active ${r.oldItem} + ${fbPick} (Slot #${rFb.idx + 1})`); }
@@ -5588,10 +5745,6 @@
               else if (sp.status === 'kept') parts.push(`Spell: Exhaust active (vs Dive/Burst)`);
             }
           } else if (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') {
-            const suppressors = draftEnemyList.filter(e => SUPPRESSION_CHAMPS.has(e.name)).map(e => e.name);
-            const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
-            const isMarked = draftCtx?.manualThreats?.has('cc') || cleansable.some(e => draftCtx?.fedEnemies?.has(e.name));
-            const wantsCleanse = draftEnemyList.length === 0 || cleansable.length >= CLEANSE_MIN_LOCKDOWN || isMarked;
             if (suppressors.length) {
               parts.push(`⚠️ Suppression/Un-cleansable (${suppressors.join(', ')}): Cleanse cannot break Suppression/Knockups — space carefully`);
             }
@@ -5609,24 +5762,6 @@
               if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst)`);
             }
           }
-          // Secondary Heavy AP MR Pass when BOTH Hard CC and Heavy AP (3+ AP or Fed AP) are active!
-          if (threatSet.has('ap') && (draftApCount >= 3 || hasFedAp)) {
-            if (group === 'TANK') {
-              const mrPick = items.some(x => x.item === 'Force of Nature') ? 'Force of Nature' : 'Kaenic Rookern';
-              const rMr = placeCounterItem(mrPick, '+80 MR + 14% Max HP Magic Shield vs 3+ AP + CC.', [4, 3, 2]);
-              if (rMr.status === 'swapped') parts.push(`+MR: Swapped ${rMr.oldItem} → ${mrPick} (Slot #${rMr.idx + 1})`);
-              else if (rMr.status === 'kept') { items[rMr.idx].locked = true; parts.push(`+MR: Kept ${mrPick} (Slot #${rMr.idx + 1})`); }
-            } else if (group === 'AD_MELEE') {
-              const alreadyHasMr = items.some(x => x.item === 'Maw of Malmortius' || x.item === 'Mercurial Scimitar' || x.item === 'Force of Nature' || x.item === "Wit's End" || x.item === 'Kaenic Rookern');
-              if (!alreadyHasMr) {
-                const mrPick = (effArchetype === 'AD Bruiser' && items.some(x => LIFELINE_ITEMS.has(x.item)))
-                  ? 'Force of Nature'
-                  : 'Maw of Malmortius';
-                const rMr = placeCounterItem(mrPick, mrPick === 'Force of Nature' ? '+60 MR + Move Speed vs 3+ AP (keeps Lifeline).' : '+45 MR + Magic Lifeline Shield vs 3+ AP.', [4, 3]);
-                if (rMr.status === 'swapped') parts.push(`+MR: Swapped ${rMr.oldItem} → ${mrPick} (Slot #${rMr.idx + 1})`);
-              }
-            }
-          }
           const ccLabel = ((isAdcBurstOverride || isApVsAdBurst || isSupportRole) && threatSet.has('burst'))
             ? (isPureAdBurst || isApVsAdBurst ? 'vs AD Burst + Hard CC' : 'vs Burst + Hard CC')
             : (threatSet.has('ap') && (draftApCount >= 3 || hasFedAp) ? 'vs Hard CC + Heavy AP' : 'vs Hard CC');
@@ -5638,7 +5773,7 @@
           if (group === 'TANK') {
             itemPick = items.some(x => x.item === 'Force of Nature') ? 'Force of Nature' : 'Kaenic Rookern';
             itemReason = '+80 MR + 14% Max HP Magic Shield.';
-          } else if (group === 'AP' && threatSet.has('burst') && isPureAdBurst) {
+          } else if (group === 'AP' && threatSet.has('burst') && isBurstLarger && isPureAdBurst) {
             apBurstOverride = true;
             itemPick = "Zhonya's Hourglass";
             itemReason = '2.5s Stasis + 40 Armor denies AD burst dive.';
@@ -5648,7 +5783,7 @@
           } else if (group === 'AP') {
             itemPick = "Banshee's Veil";
             itemReason = '+40 MR + Spell Shield.';
-          } else if (group === 'ADC' && threatSet.has('burst') && !isPureHeavyApBurst) {
+          } else if (group === 'ADC' && threatSet.has('burst') && isBurstLarger && !isPureHeavyApBurst) {
             apBurstOverride = true;
             const p = pickAdcDefensiveItem(false);
             itemPick = p.item;
@@ -5802,9 +5937,9 @@
             const passes = isDefBaseBoot
               // Frontliners / Defensive-boot champions dynamically pick Mercs vs Steelcaps for the comp
               ? {
-                  cc: draftHeavyCcCount >= 2 || (draftCcCount >= 3 && draftApCount >= 2),
+                  cc: draftHeavyCcCount >= 2 || ccWeight >= 4 || (ccWeight >= 3 && draftApCount >= 2),
                   ap: draftApCount >= 3 || (draftApCount >= 2 && draftApCount >= draftAdCount),
-                  ad: draftAdCount >= 4 || (draftAdCount >= 3 && (draftAdBurstCount >= 2 || draftApCount <= 1))
+                  ad: adWeight >= 4 || (adWeight >= 3 && (draftAdBurstCount >= 2 || draftApCount <= 1))
                     || threatSet.has('crit')
                 }
               // Offensive / Core-boot champions across ALL lanes (ADC, Mages, Assassins, Enchanters, Fighters)
@@ -5812,11 +5947,11 @@
               // with defensive ones does. So only an extreme team, a team the items leave unanswered or the
               // player's own mark is reason enough.
               : {
-                  cc: draftHeavyCcCount >= 3 || draftCcCount >= 4,
+                  cc: draftHeavyCcCount >= 3 || ccWeight >= 4,
                   ap: draftApCount >= 4 || (draftApCount >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i))
                     || draftApBurstCount >= 3 || hasFedAp,
-                  ad: draftAdBurstCount >= 3 || draftAdCount >= 5
-                    || (draftAdCount >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
+                  ad: draftAdBurstCount >= 3 || adWeight >= 5
+                    || (adWeight >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
                     || hasFedCrit || hasFedAdBurst
                 };
             const marked = {
@@ -6343,9 +6478,9 @@
             // Wild Rift allows only 1 Active item: never show a 2nd Active item in FLEX HUD once an Active is in the build!
             if (isWrfActiveItem(candName) && hasActiveInBuild) return -1;
             const exclIdx = findWrfExclusiveConflictIdx(candName, curNames);
+            const isDuplicate = (test) => test(candName) && curNames.some((nm, idx) => idx !== exclIdx && test(nm));
+            if (isDuplicate(isWrfAntiHeal) || isDuplicate(isWrfAntiShield)) return -1;
             if (exclIdx !== -1) return isProtectedSpareTarget(exclIdx) ? -1 : exclIdx;
-            if (isWrfAntiHeal(candName) && curNames.some(nm => isWrfAntiHeal(nm))) return -1;
-            if (isWrfAntiShield(candName) && curNames.some(nm => isWrfAntiShield(nm))) return -1;
 
             const incomingCrit = isCritItem(candName);
             const scanOrder = [4, 3, 2, 1];
@@ -6540,6 +6675,16 @@
             }
           }
 
+          // A few builds already hold most of what their class would swap in.
+          if (cands.length < 2) {
+            const more = {
+              ADC: [['Guardian Angel', 'FLEX REVIVE', 'Late-game Revive insurance for teamfights'], ['Bloodthirster', 'SUSTAIN', '+15% Lifesteal + Overheal Shield']],
+              AP: [['Cosmic Drive', 'KITE MS', '+300 HP + 25 AH + Move Speed to kite divers'], ["Liandry's Torment", '%HP BURN', '2% Max HP/s burn melts tanky frontline']],
+              TANK: [["Randuin's Omen", 'VS CRIT', '-30% Crit Damage taken + 75 Armor vs crit carries'], ["Dead Man's Plate", 'FLEX ARMOR', '+70 Armor + Move Speed to reach carries']]
+            }[group] || [];
+            more.forEach(([name, tag, reason], i) => addSpare(40 - i, name, tag, reason));
+          }
+
           // An item this draft asks for but the build has no room for comes first.
           const isHeldBack = (c) => heldBack.includes(c.item) || overLimit.includes(c.item);
           cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);
@@ -6562,17 +6707,9 @@
       function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx = null) {
         const ctx = startCounterBuild(champObj, threatSet, roleKey, draftCtx);
         addSwapTools(ctx);
-        counterHealing(ctx);
-        lockPenVsTanks(ctx);
-        const shieldsLater = shieldsCanWait(ctx);
-        if (!shieldsLater) counterShields(ctx);
-        counterCrit(ctx);
         readEnemyDamage(ctx);
-        counterCcAndBurst(ctx);
+        answerNeeds(ctx);
         chooseBoots(ctx);
-        counterTanks(ctx);
-        if (shieldsLater) counterShields(ctx);
-        counterShieldsAsMarksman(ctx);
         addSustain(ctx);
         adaptToDraft(ctx);
         keepAttackSpeed(ctx);

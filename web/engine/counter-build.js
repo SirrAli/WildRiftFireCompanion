@@ -6,17 +6,9 @@
 function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx = null) {
   const ctx = startCounterBuild(champObj, threatSet, roleKey, draftCtx);
   addSwapTools(ctx);
-  counterHealing(ctx);
-  lockPenVsTanks(ctx);
-  const shieldsLater = shieldsCanWait(ctx);
-  if (!shieldsLater) counterShields(ctx);
-  counterCrit(ctx);
   readEnemyDamage(ctx);
-  counterCcAndBurst(ctx);
+  answerNeeds(ctx);
   chooseBoots(ctx);
-  counterTanks(ctx);
-  if (shieldsLater) counterShields(ctx);
-  counterShieldsAsMarksman(ctx);
   addSustain(ctx);
   adaptToDraft(ctx);
   keepAttackSpeed(ctx);

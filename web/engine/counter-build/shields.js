@@ -1,15 +1,3 @@
-/**
- * Another threat comes from more enemies than have shields, so its item gets a slot first. A threat
- * the player marked never waits.
- */
-function shieldsCanWait({ threatSet, draftCtx }) {
-  const enemies = (draftCtx?.enemies || []).filter(Boolean);
-  if (draftCtx?.manualThreats?.has('shields')) return false;
-  const shields = enemies.filter(shieldsInFights).length;
-  return ['ap', 'tanks', 'burst', 'cc'].some(threat => threatSet.has(threat)
-    && enemies.filter(e => (e.tags || []).includes(threat)).length > shields);
-}
-
 /** Anti-shield items for everyone but marksmen. */
 function counterShields(ctx) {
   const { threatSet, group, placeCounterItem, answerThreat, notes, items, isCritMeleeBuild, b } = ctx;
@@ -46,15 +34,15 @@ function counterShields(ctx) {
 
 /** Marksmen wait until survival and penetration have their slots. */
 function counterShieldsAsMarksman(ctx) {
-  const { threatSet, group, placeCounterItem, minCritFloor, notes, items } = ctx;
+  const { threatSet, group, placeCounterItem, notes, items } = ctx;
 
   // 4B. vs Heavy Shields (Deferred ADC Pass — Survival & Armor Pen take priority over 45% Ranged Serpent's Fang!)
   if (threatSet.has('shields') && group === 'ADC') {
     const r = placeCounterItem(
       "Serpent's Fang",
       'Cuts enemy shields up to 45% (Ranged).',
-      [4, 3],
-      { protectIE: true, nonCritOnly: minCritFloor > 0 }
+      [4, 3, 2],
+      { protectIE: true }
     );
     if (r.status === 'swapped') {
       notes.push(`vs Shields: Swapped ${r.oldItem} → Serpent's Fang in Slot #${r.idx + 1}.`);

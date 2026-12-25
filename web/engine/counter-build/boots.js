@@ -41,9 +41,9 @@ function chooseBoots(ctx) {
       const passes = isDefBaseBoot
         // Frontliners / Defensive-boot champions dynamically pick Mercs vs Steelcaps for the comp
         ? {
-            cc: draftHeavyCcCount >= 2 || (draftCcCount >= 3 && draftApCount >= 2),
+            cc: draftHeavyCcCount >= 2 || ccWeight >= 4 || (ccWeight >= 3 && draftApCount >= 2),
             ap: draftApCount >= 3 || (draftApCount >= 2 && draftApCount >= draftAdCount),
-            ad: draftAdCount >= 4 || (draftAdCount >= 3 && (draftAdBurstCount >= 2 || draftApCount <= 1))
+            ad: adWeight >= 4 || (adWeight >= 3 && (draftAdBurstCount >= 2 || draftApCount <= 1))
               || threatSet.has('crit')
           }
         // Offensive / Core-boot champions across ALL lanes (ADC, Mages, Assassins, Enchanters, Fighters)
@@ -51,11 +51,11 @@ function chooseBoots(ctx) {
         // with defensive ones does. So only an extreme team, a team the items leave unanswered or the
         // player's own mark is reason enough.
         : {
-            cc: draftHeavyCcCount >= 3 || draftCcCount >= 4,
+            cc: draftHeavyCcCount >= 3 || ccWeight >= 4,
             ap: draftApCount >= 4 || (draftApCount >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i))
               || draftApBurstCount >= 3 || hasFedAp,
-            ad: draftAdBurstCount >= 3 || draftAdCount >= 5
-              || (draftAdCount >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
+            ad: draftAdBurstCount >= 3 || adWeight >= 5
+              || (adWeight >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
               || hasFedCrit || hasFedAdBurst
           };
       const marked = {
