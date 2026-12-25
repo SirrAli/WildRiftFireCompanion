@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.16.0 -->
+<!-- OTA_ENGINE_VER: 4.17.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.16.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.17.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1485,7 +1485,7 @@
           <button type="button" data-action="sync-ota" class="px-3.5 py-2.5 rounded-xl bg-obsidian border border-hexCyan/55 text-hexCyan font-black text-xs hover:bg-hexCyan/15 transition">📦 Sync GitHub OTA JSON</button>
         </div>
         <div class="flex flex-col sm:flex-row gap-2">
-          <input id="ota-url-input" type="url" placeholder="https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/master_wr_7.3g.json"
+          <input id="ota-url-input" type="url" readonly aria-label="Update address"
             class="flex-1 px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700 text-xs text-champagne focus:outline-none focus:border-hexCyan" />
           <button type="button" data-action="reset-ota" class="px-3.5 py-2 rounded-xl bg-obsidian border border-slate-700 text-slate-300 hover:border-threatRed hover:text-threatRed font-bold text-xs transition whitespace-nowrap">
             Reset Cache
@@ -3030,7 +3030,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.16.0';
+      const CURRENT_OTA_ENGINE_VER = '4.17.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -3092,14 +3092,12 @@
         }
       }
 
-      function updateUrl() {
-        const saved = (localStorage.getItem('wrf_ota_url') || '').trim();
-        return saved.startsWith('https://') ? saved : OTA_BASE_URL + OTA_DB_FILE;
-      }
+      // An update replaces the app's own code, so it only ever comes from the app's own GitHub page.
+      const OTA_DB_URL = OTA_BASE_URL + OTA_DB_FILE;
 
       async function findAppUpdate() {
-        const url = updateUrl();
-        const htmlUrl = (url.endsWith(OTA_DB_FILE) ? url.slice(0, -OTA_DB_FILE.length) : OTA_BASE_URL) + 'wrf_companion.html';
+        const url = OTA_DB_URL;
+        const htmlUrl = OTA_BASE_URL + 'wrf_companion.html';
         const [html, json] = await Promise.all([fetchUpdateFile(htmlUrl), fetchUpdateFile(url)]);
         const remote = JSON.parse(json);
         if (!remote || !remote.patch || !Array.isArray(remote.champions)) throw new Error('Unexpected database');
@@ -3141,7 +3139,7 @@
         if (!(window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function')) return false;
         _otaCheck = Promise.resolve('updating');
         showToast('⬇ Downloading the latest version...', 15000);
-        window.AndroidBridge.syncOtaDatabase(updateUrl());
+        window.AndroidBridge.syncOtaDatabase(OTA_DB_URL);
         return true;
       }
 
@@ -11295,8 +11293,7 @@
         }
 
         try {
-          const ota = localStorage.getItem('wrf_ota_url');
-          if (ota) document.getElementById('ota-url-input').value = ota;
+          document.getElementById('ota-url-input').value = OTA_DB_URL;
         } catch (_) {}
 
         loadUserPrefs();
@@ -12689,11 +12686,9 @@
           } else if (action === 'refresh-live-stats') {
             triggerLiveRankStatsSync(false);
           } else if (action === 'sync-ota') {
-            const url = (document.getElementById('ota-url-input').value || '').trim();
-            if (url) { try { localStorage.setItem('wrf_ota_url', url); } catch (_) {} }
             if (window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function') {
               showToast('📦 Downloading latest GitHub OTA database...');
-              window.AndroidBridge.syncOtaDatabase(url);
+              window.AndroidBridge.syncOtaDatabase(OTA_DB_URL);
             } else {
               showToast('OTA Sync runs inside the Android APK.');
             }

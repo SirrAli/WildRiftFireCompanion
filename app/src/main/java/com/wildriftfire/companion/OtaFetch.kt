@@ -1,6 +1,7 @@
 package com.wildriftfire.companion
 
 import java.io.IOException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -10,6 +11,15 @@ import okhttp3.Request
  */
 internal object OtaFetch {
     private val RAW_URL = Regex("^https://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$")
+
+    private const val OWN_FILES = "/SirrAli/WildRiftFireCompanion/main/"
+    private const val MAX_BYTES = 12L * 1024 * 1024
+
+    /** An update replaces the app's own code, so it may only come from this app's main branch. */
+    fun isOwnUpdate(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.isHttps && parsed.host == "raw.githubusercontent.com" && parsed.encodedPath.startsWith(OWN_FILES)
+    }
 
     fun backupUrl(url: String): String? =
         RAW_URL.find(url)?.destructured?.let { (owner, repo, branch, path) ->
@@ -40,7 +50,9 @@ internal object OtaFetch {
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            return response.body?.string().orEmpty()
+            val body = response.body ?: return ""
+            if (body.source().request(MAX_BYTES + 1)) throw IOException("The update is larger than 12 MB")
+            return body.string()
         }
     }
 }

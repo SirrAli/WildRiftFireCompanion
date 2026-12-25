@@ -9,8 +9,10 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OtaFetchTest {
@@ -60,6 +62,21 @@ class OtaFetchTest {
     fun reportsTheFirstErrorWhenBothFail() {
         val error = assertThrows(IOException::class.java) { fetch(network("api.github.com" to 403)) }
         assertEquals("Unable to resolve host \"raw.githubusercontent.com\"", error.message)
+    }
+
+    @Test
+    fun updatesOnlyComeFromThisAppsMainBranch() {
+        val own = "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/"
+        assertTrue(OtaFetch.isOwnUpdate(own + "master_wr_7.3g.json"))
+        assertTrue(OtaFetch.isOwnUpdate(own + "wrf_companion.html"))
+        listOf(
+            "http://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/master.json",
+            "https://raw.githubusercontent.com/Someone/WildRiftFireCompanion/main/master.json",
+            "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/../../../Someone/App/main/master.json",
+            "https://raw.githubusercontent.com@evil.example/SirrAli/WildRiftFireCompanion/main/master.json",
+            "https://evil.example/SirrAli/WildRiftFireCompanion/main/master.json",
+            "not an address"
+        ).forEach { assertFalse(it, OtaFetch.isOwnUpdate(it)) }
     }
 
     @Test
