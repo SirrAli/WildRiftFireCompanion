@@ -1,5 +1,5 @@
 // =======================================================================
-// 9. TAB 7: PATCH 7.3h NOTES, BOOTS, 52 RUNES, 9 SPELLS & ZERO-TOUCH AUTO-SYNC
+// 9. TAB 7: PATCH NOTES, BOOTS, 52 RUNES, 9 SPELLS & ZERO-TOUCH AUTO-SYNC
 // =======================================================================
 function inferNewChampArchetypeAndTags(coreItems, lane) {
   const fakeChamp = { archetype: lane === 'Dragon' ? 'Crit' : (lane === 'Support' ? 'Enchanter' : (lane === 'Mid' ? 'AP Mage' : (lane === 'Baron' ? 'AD Bruiser' : 'AD Assassin'))), lanes: [lane || 'Mid'] };

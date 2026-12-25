@@ -32,7 +32,14 @@ function recordChampPick(bucket, champName, lane = '') {
   } catch (_) {}
 }
 
+// Android calls this without an argument each time the draft window opens.
 window.syncUserPrefsFromStorage = function (forceRefresh = false) {
+  const changed = syncUserPrefs(forceRefresh);
+  if (!forceRefresh) offerFirstEnemy();
+  return changed;
+};
+
+function syncUserPrefs(forceRefresh = false) {
   let changed = false;
   try {
     const rawCb = localStorage.getItem('wrf_custom_builds_v1') || '{}';
@@ -127,4 +134,57 @@ window.syncUserPrefsFromStorage = function (forceRefresh = false) {
       .catch(() => {});
   }
   return changed;
-};
+}
+
+// === THE FLOATING WINDOW'S DRAFT ===
+// Its page is thrown away when the window is closed or Android needs the memory. A draft from the
+// last few minutes comes back, so a wrong tap on the window's X does not cost the picks.
+const OVERLAY_DRAFT_KEY = 'wrf_overlay_draft_v1';
+const OVERLAY_DRAFT_MS = 10 * 60 * 1000;
+let overlayDraftReady = false; // the empty board drawn at start must not overwrite the saved one
+
+function overlayDraftPicks() {
+  const name = c => c?.name || '';
+  return {
+    myRole: state.myRole, myChamp: name(state.myChamp), ally: name(state.allyPartner), allySpell: state.allyPartnerSpell || '',
+    enemies: state.enemies.map(name), fed: [...state.fedEnemies], threats: [...state.manualThreats],
+    excluded: [...state.excludedCounters], computed: Boolean(state.lastAnalysis)
+  };
+}
+
+let lastSavedOverlayDraft = '';
+function saveOverlayDraft() {
+  if (!IS_OVERLAY_MODE || !overlayDraftReady) return;
+  const picks = overlayDraftPicks(), str = JSON.stringify(picks);
+  if (str === lastSavedOverlayDraft) return; // a redraw is not a change, so it does not make the draft younger
+  lastSavedOverlayDraft = str;
+  try { localStorage.setItem(OVERLAY_DRAFT_KEY, JSON.stringify({ t: Date.now(), ...picks })); } catch (_) {}
+}
+
+function restoreOverlayDraft() {
+  if (!IS_OVERLAY_MODE) return;
+  overlayDraftReady = true;
+  try {
+    const d = JSON.parse(localStorage.getItem(OVERLAY_DRAFT_KEY) || 'null');
+    const age = Date.now() - d?.t;
+    if (!d || !(age >= 0 && age < OVERLAY_DRAFT_MS) || !Array.isArray(d.enemies)) return;
+    if (!d.myChamp && !d.ally && !d.enemies.some(Boolean)) return;
+    const champ = n => CHAMPS_BY_NAME[n] || null;
+    const names = list => (Array.isArray(list) ? list : []).filter(champ);
+    if (ALL_ROLES.includes(d.myRole)) state.myRole = d.myRole;
+    state.myChamp = champ(d.myChamp);
+    state.allyPartner = champ(d.ally);
+    state.allyPartnerSpell = (state.allyPartner && d.allySpell) || null;
+    state.enemies = state.enemies.map((_, i) => champ(d.enemies[i]));
+    state.fedEnemies = new Set(names(d.fed));
+    state.excludedCounters = new Set(names(d.excluded));
+    state.manualThreats = new Set((Array.isArray(d.threats) ? d.threats : []).filter(id => THREAT_DEFS.some(t => t.id === id)));
+    if (d.computed) {
+      // Only drawn, not sent to the bar: it may hold a build the player pinned since.
+      state.lastAnalysis = computeLocalAnalysis();
+      renderAnalyzerOutput(state.lastAnalysis, { scroll: false });
+    }
+    lastSavedOverlayDraft = JSON.stringify(overlayDraftPicks()); // bringing it back is not a change
+    renderDraftBoard();
+  } catch (_) {}
+}

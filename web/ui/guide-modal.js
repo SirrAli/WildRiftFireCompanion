@@ -77,7 +77,7 @@ function renderGuideModal() {
     <div id="guide-modal-scroll" class="flex-1 overflow-y-auto overscroll-contain">
       <div class="champ-hero-stage relative shrink-0 p-5 sm:p-6 border-b border-hexGold/35 overflow-hidden flex flex-col justify-end gap-4">
         <div class="hero-icon-art" aria-hidden="true">${renderChampImg(c)}</div>
-        ${splashUrl ? `<img src="${splashUrl}" alt="" data-is-splash="1" referrerpolicy="no-referrer" class="champ-hero-splash absolute inset-0 w-full h-full object-cover object-top pointer-events-none" />` : ''}
+        ${splashUrl ? `<img src="${escapeHtml(splashUrl)}" alt="" data-is-splash="1" referrerpolicy="no-referrer" class="champ-hero-splash absolute inset-0 w-full h-full object-cover object-top pointer-events-none" />` : ''}
         <div class="hero-shade"></div>
         <span class="hero-corner hero-corner-tl"></span>
         <span class="hero-corner hero-corner-tr"></span>
@@ -294,7 +294,7 @@ function renderGuideModal() {
 
         <!-- Visual Runes + Summoner Spells (WildRiftFire Circular Style) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <!-- Patch 7.3h Visual Rune Page -->
+          <!-- Visual Rune Page -->
           <div class="lg:col-span-7 rounded-xl p-4 bg-obsidian/90 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/35'} space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-hexGold">Patch ${escapeHtml(DB.patch)} Rune Page <span class="text-slate-400 font-semibold normal-case">(Tap to inspect)</span></div>

@@ -48,7 +48,7 @@ function renderItemImg(itemName, extraClass = 'w-full h-full object-cover') {
   if (!primary) {
     return `<div class="hex-emblem" title="${escapeHtml(itemName)}"><span class="hex-emblem-initials">${escapeHtml(getInitials(itemName))}</span><span class="hex-emblem-wr">WR</span></div>`;
   }
-  return `<img src="${primary}" ${fallback ? `data-fallback="${fallback}"` : ''} alt="${escapeHtml(itemName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${getInitials(itemName)}" class="${extraClass}" />`;
+  return `<img src="${escapeHtml(primary)}" ${fallback ? `data-fallback="${escapeHtml(fallback)}"` : ''} alt="${escapeHtml(itemName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${escapeHtml(getInitials(itemName))}" class="${extraClass}" />`;
 }
 
 function renderChampImg(champObj, extraClass = 'w-full h-full object-cover') {
@@ -57,7 +57,7 @@ function renderChampImg(champObj, extraClass = 'w-full h-full object-cover') {
   if (!primary) {
     return `<div class="hex-emblem" title="${escapeHtml(name)}"><span class="hex-emblem-initials">${escapeHtml(getInitials(name))}</span><span class="hex-emblem-wr">WR</span></div>`;
   }
-  return `<img src="${primary}" ${fallback ? `data-fallback="${fallback}"` : ''} alt="${escapeHtml(name)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${getInitials(name)}" class="${extraClass}" />`;
+  return `<img src="${escapeHtml(primary)}" ${fallback ? `data-fallback="${escapeHtml(fallback)}"` : ''} alt="${escapeHtml(name)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${escapeHtml(getInitials(name))}" class="${extraClass}" />`;
 }
 
 // =======================================================================

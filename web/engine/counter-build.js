@@ -8,8 +8,8 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
   addSwapTools(ctx);
   readEnemyDamage(ctx);
   answerNeeds(ctx);
-  chooseBoots(ctx);
   addSustain(ctx);
+  chooseBoots(ctx); // after every item swap, because it asks what the items leave unanswered
   adaptToDraft(ctx);
   keepAttackSpeed(ctx);
   describeSustain(ctx);

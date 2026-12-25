@@ -104,7 +104,26 @@ body.overlay-compact main {
 }
 body.overlay-compact #draft-quick-nav {
   bottom: 0.65rem;
-  right: 0.6rem;
+  right: 0.3rem;
+}
+/* A free strip for the round buttons, so they never cover a champion's X or a Hide button */
+body.overlay-compact.has-draft-nav main { padding-right: 48px !important; }
+/* Three ban names do not fit beside their pictures in half a window */
+body.overlay-compact .ban-tile { flex-direction: column; gap: 3px; text-align: center; }
+body.overlay-compact .ban-tile > div:last-child { width: 100%; }
+body.overlay-compact #draft-counters-grid .text-sm { font-size: 12.5px; }
+body.overlay-compact .enemy-lane-label { padding-left: 0; padding-right: 0; gap: 2px; letter-spacing: 0; }
+
+/* Picking enemies in a low window: two slim bars, the rest is champions */
+.picker-slim-only { display: none; }
+@media (max-height: 480px) {
+  body.overlay-compact #picker-modal { padding: 3px; }
+  body.overlay-compact #picker-modal > div { max-height: 100%; border-radius: 12px; }
+  body.overlay-compact #picker-modal.enemy-mode .picker-hdr-bar { display: none; }
+  body.overlay-compact #picker-modal.enemy-mode .picker-slim-only { display: block; }
+  body.overlay-compact #picker-modal.enemy-mode #picker-enemy-chain { padding: 1px 6px; }
+  body.overlay-compact #picker-modal.enemy-mode .picker-search-bar { padding: 1px 6px; }
+  body.overlay-compact #picker-modal.enemy-mode #picker-grid { gap: 5px; padding: 5px 6px; }
 }
 body.overlay-compact #view-analyzer {
   gap: 0.65rem;

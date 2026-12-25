@@ -41,6 +41,7 @@ function resetFullDraftSession(opts = {}) {
 
 window.resetDraftFromOverlay = function () {
   resetFullDraftSession({ clearNativeHud: false, silent: true });
+  offerFirstEnemy();
 };
 
 function toggleInGameFocus() {
@@ -164,8 +165,13 @@ function updateDraftQuickNavVisibility() {
   const nav = document.getElementById('draft-quick-nav');
   if (!nav) return;
   const onDraft = state.activeTab === 'analyzer';
-  const show = onDraft && (Boolean(state.lastAnalysis) || getDraftNavSections().length >= 2);
+  // Before a result there is nothing to jump to, and the buttons would cover the last lane.
+  const show = onDraft && Boolean(state.lastAnalysis);
+  const picked = state.enemies.filter(Boolean).length;
   nav.classList.toggle('hidden', !show);
+  document.body.classList.toggle('has-draft-nav', show);
+  document.getElementById('btn-draft-add-enemy').classList.toggle('hidden', picked === 5);
+  document.getElementById('draft-add-enemy-count').textContent = `${picked}/5`;
   if (show) requestAnimationFrame(syncDraftQuickNavState);
 }
 
@@ -333,7 +339,7 @@ function refreshLiveAnalysisIfOpen(opts = {}) {
         ? `Cleared 🔥 Fed on ${opts.fedName}`
         : `🔥 ${opts.fedName} FED — Build already optimal!`);
     }
-  } else if (hasChanges) {
+  } else if (hasChanges && document.getElementById('picker-modal').classList.contains('hidden')) {
     showToast(`Live Update (${res.enemyNames.length}/5): ${changeLabels.slice(0, 2).join(', ')}`);
   }
   return true;
@@ -349,7 +355,8 @@ function runAnalysis(opts = {}) {
   if (IS_OVERLAY_MODE) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
   renderAnalyzerOutput(res, { scroll: shouldScroll, scrollTarget });
   const cntLabel = res.enemyNames.length ? ` vs ${res.enemyNames.length}/5 Enemies` : '';
-  showToast(`Computed ${res.champ.name} (${state.myRole})${cntLabel}!`);
+  // In the floating window the message would cover the counter picks it announces.
+  if (!IS_OVERLAY_MODE) showToast(`Computed ${res.champ.name} (${state.myRole})${cntLabel}!`);
   if (!IS_OVERLAY_MODE && state.autoSync && res.champ && res.champ.slug) {
     const lastKey = `wrf_guide_sync_${res.champ.slug}`;
     const lastTs = Number(localStorage.getItem(lastKey) || '0');
@@ -543,7 +550,7 @@ function renderAnalyzerOutput(res, opts = {}) {
                 <div class="flex items-center justify-between gap-1.5">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <span class="text-sm font-black text-champagne truncate">${escapeHtml(p.champ.name)}</span>
-                    <span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${tierBadgeClass(p.tier)}">${p.tier}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${tierBadgeClass(p.tier)}">${escapeHtml(p.tier)}</span>
                   </div>
                   <button type="button" data-action="exclude-counter-pick" data-champ-name="${escapeHtml(p.champ.name)}" title="Taken / Banned — hide &amp; promote next counter" class="w-7 h-7 rounded-lg bg-threatRed/15 border border-threatRed/45 text-rose-300 hover:bg-threatRed/35 hover:text-white flex items-center justify-center text-xs font-black shrink-0 transition">✕</button>
                 </div>
@@ -636,7 +643,7 @@ function renderAnalyzerOutput(res, opts = {}) {
   out.innerHTML = `
     <div class="hex-card-cyan rounded-2xl ${inGameFocus ? 'p-2.5 sm:p-3.5 space-y-2.5' : 'p-3 sm:p-4 space-y-3.5'} ${shouldScroll ? 'reveal-seq' : 'live-refresh'}">
       ${inGameFocus ? '' : `<div id="draft-hero-banner" class="pick-hero flex flex-col gap-3">
-        <div class="pick-art" aria-hidden="true">${renderChampImg(c)}${pickSplashUrl ? `<img src="${pickSplashUrl}" alt="" data-is-splash="1" referrerpolicy="no-referrer" />` : ''}</div>
+        <div class="pick-art" aria-hidden="true">${renderChampImg(c)}${pickSplashUrl ? `<img src="${escapeHtml(pickSplashUrl)}" alt="" data-is-splash="1" referrerpolicy="no-referrer" />` : ''}</div>
         <div class="flex items-start gap-3.5 min-w-0">
           <div class="pick-portrait relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-hexCyan bg-obsidian shrink-0">
             ${renderChampImg(c)}

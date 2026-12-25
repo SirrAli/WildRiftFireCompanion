@@ -183,7 +183,7 @@ function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
 }
 
 window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
-  if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
+  syncUserPrefs();
   const found = CHAMPS_BY_NAME[champName];
   if (found) pinBaseBuildToOverlay(found, laneName || '', 'base');
 };

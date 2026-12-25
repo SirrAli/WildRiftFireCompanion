@@ -90,7 +90,7 @@ function renderChampionGrid() {
               <h3 class="text-base font-black text-champagne group-hover:text-hexCyan transition truncate flex items-center gap-1.5"><span>${escapeHtml(c.name)}</span></h3>
               <div class="flex items-center gap-1 shrink-0">
                 <button type="button" data-action="toggle-favorite" data-champ="${escapeHtml(c.name)}" title="${state.favorites.has(c.name) ? 'Remove from ★ Favorites' : 'Add to ★ Favorites'}" class="w-6 h-6 rounded-lg flex items-center justify-center text-xs leading-none border transition ${state.favorites.has(c.name) ? 'bg-hexGold/20 border-hexGold/65 text-hexGold' : 'bg-obsidian/85 border-slate-700/75 text-slate-500 hover:text-hexGold hover:border-hexGold'}">${state.favorites.has(c.name) ? '★' : '☆'}</button>
-                <span class="tier-chip">${displayTier}</span>
+                <span class="tier-chip">${escapeHtml(displayTier)}</span>
               </div>
             </div>
             <div class="flex items-center gap-1 mt-1 flex-wrap">
