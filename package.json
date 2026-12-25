@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build_css.js && node scripts/build_page.mjs",
+    "css": "node scripts/build_css.js",
+    "page": "node scripts/build_page.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "cssnano": "7.0.6",
+    "postcss": "8.5.35",
+    "tailwindcss": "3.4.17"
+  }
+}

@@ -161,7 +161,7 @@ function renderItemsGrid() {
         <div class="flex items-center justify-between gap-2">
           <div class="text-xs sm:text-sm font-black text-champagne truncate">${escapeHtml(it.name)}</div>
           <div class="flex items-center gap-1 shrink-0">
-            ${it.tier ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black ${tierBadgeClass(it.tier)}">${it.tier}</span>` : ''}
+            ${it.tier ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black ${tierBadgeClass(it.tier)}">${escapeHtml(it.tier)}</span>` : ''}
             <span class="px-1.5 py-0.5 rounded bg-hexGold/20 text-hexGold text-[10px] font-black">${it.cost}g</span>
           </div>
         </div>

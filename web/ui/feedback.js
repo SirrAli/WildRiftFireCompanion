@@ -62,9 +62,21 @@ function showToast(msg, duration = 2600) {
 function copyTextToClipboard(text) {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
+      navigator.clipboard.writeText(text).catch(() => copyBySelection(text));
+      return;
     }
   } catch (_) {}
+  copyBySelection(text);
+}
+
+function copyBySelection(text) {
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(field);
+  field.select();
+  try { document.execCommand('copy'); } catch (_) {}
+  field.remove();
 }
 
 function openWildRiftFire(url, label = 'WildRiftFire') {

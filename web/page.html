@@ -5,38 +5,32 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Wild Rift Fire Companion v{{ENGINE_VERSION}} </title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-          colors: {
-            obsidian: '#060B14',
-            card: '#0E1726',
-            cardLight: '#152238',
-            hexGold: '#C8AA6E',
-            champagne: '#F0E6D2',
-            hexCyan: '#0AC8B9',
-            sustainGreen: '#22C55E',
-            threatRed: '#FF4B5C'
-          },
-          boxShadow: {
-            cyanGlow: '0 0 22px rgba(10, 200, 185, 0.20)',
-            goldGlow: '0 0 18px rgba(200, 170, 110, 0.24)',
-            greenGlow: '0 0 18px rgba(34, 197, 94, 0.22)',
-            redGlow: '0 0 18px rgba(255, 75, 92, 0.24)'
-          }
-        }
-      }
-    };
+    (function () {
+      if (new URLSearchParams(location.search).get('mode') === 'overlay') return;
+      setTimeout(function () {
+        var bridge = window.AndroidBridge;
+        if (window.appStarted || !bridge || !bridge.syncOtaDatabase) return;
+        try {
+          // The download is several megabytes, so not on every start.
+          if (Date.now() - Number(localStorage.getItem('rescue_update_at') || 0) < 15 * 60 * 1000) return;
+          localStorage.setItem('rescue_update_at', String(Date.now()));
+        } catch (e) { return; }
+        window.onOtaSyncComplete = function (ok) { if (ok) location.reload(); };
+        bridge.syncOtaDatabase('');
+      }, 15000);
+    })();
   </script>
   <style>
+    /* @include fonts.css */
+  </style>
+  <style>
     /* @include styles.css */
+  </style>
+  <!-- After styles.css, where Tailwind itself used to add it. -->
+  <style>
+    /* @include utilities.css */
   </style>
 </head>
 <body class="font-sans antialiased selection:bg-hexCyan/30 selection:text-champagne pb-24">

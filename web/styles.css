@@ -111,6 +111,7 @@ body.overlay-compact.has-draft-nav main { padding-right: 48px !important; }
 /* Three ban names do not fit beside their pictures in half a window */
 body.overlay-compact .ban-tile { flex-direction: column; gap: 3px; text-align: center; }
 body.overlay-compact .ban-tile > div:last-child { width: 100%; }
+body.overlay-compact #draft-counters-grid .text-sm { font-size: 12.5px; }
 body.overlay-compact .enemy-lane-label { padding-left: 0; padding-right: 0; gap: 2px; letter-spacing: 0; }
 
 /* Picking enemies in a low window: two slim bars, the rest is champions */

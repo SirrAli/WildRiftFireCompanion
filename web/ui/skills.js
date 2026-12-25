@@ -118,7 +118,7 @@ function renderSkillIconBox(skillKey, meta, sizeCls = 'w-9 h-9', isCircle = fals
   const fallbackCol = skillKey === 'R' ? 'text-hexCyan' : (skillKey === 'P' ? 'text-hexGold' : 'text-indigo-200');
   if (entry && entry.icon) {
     return `<div class="${sizeCls} ${shape} overflow-hidden bg-obsidian border border-hexGold/45 relative shrink-0">
-      <img src="${entry.icon}" alt="${escapeHtml(entry.name || skillKey)}" referrerpolicy="no-referrer" decoding="async" data-initials="${skillKey}" class="w-full h-full object-cover" />
+      <img src="${escapeHtml(entry.icon)}" alt="${escapeHtml(entry.name || skillKey)}" referrerpolicy="no-referrer" decoding="async" data-initials="${skillKey}" class="w-full h-full object-cover" />
       <span class="absolute bottom-0 right-0 px-1 bg-obsidian/90 text-[8px] font-black ${fallbackCol} leading-tight">${skillKey}</span>
     </div>`;
   }
@@ -161,7 +161,7 @@ function buildSkillOrderInnerHtml(champObj, skillOrderStr, meta, compact) {
               <div class="quick-skill-ring">
                 <div class="w-full h-full rounded-full overflow-hidden bg-obsidian relative">
                   ${entry && entry.icon
-                    ? `<img src="${entry.icon}" alt="${escapeHtml(nm)}" referrerpolicy="no-referrer" decoding="async" data-initials="${k}" class="w-full h-full object-cover" />`
+                    ? `<img src="${escapeHtml(entry.icon)}" alt="${escapeHtml(nm)}" referrerpolicy="no-referrer" decoding="async" data-initials="${k}" class="w-full h-full object-cover" />`
                     : `<div class="w-full h-full flex items-center justify-center text-sm font-black text-indigo-200">${k}</div>`}
                   <span class="absolute bottom-0 right-0 px-1.5 py-0.5 rounded-tl-md bg-obsidian/95 text-[9px] font-black text-hexGold leading-none">${k}</span>
                 </div>

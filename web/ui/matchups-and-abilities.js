@@ -89,7 +89,7 @@ function buildAbilitiesInnerHtml(champObj, meta, selectedKey = 'Q') {
           return `
             <button type="button" data-action="select-modal-ability" data-ability-key="${k.key}" title="${escapeHtml(entry?.name || k.label)}" class="relative aspect-square rounded-xl overflow-hidden border-2 transition ${isSel ? 'border-hexGold ring-2 ring-hexGold/45 shadow-goldGlow opacity-100 scale-[1.03]' : 'border-slate-700/80 opacity-65 hover:opacity-100 hover:border-hexCyan'} bg-obsidian flex items-center justify-center">
               ${entry && entry.icon
-                ? `<img src="${entry.icon}" alt="${escapeHtml(entry.name || k.key)}" referrerpolicy="no-referrer" class="w-full h-full object-cover" />`
+                ? `<img src="${escapeHtml(entry.icon)}" alt="${escapeHtml(entry.name || k.key)}" referrerpolicy="no-referrer" class="w-full h-full object-cover" />`
                 : `<span class="text-sm font-black text-hexCyan">${k.key}</span>`}
               <span class="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded bg-obsidian/90 text-[9px] font-black leading-none ${isSel ? 'text-hexGold' : 'text-slate-300'}">${k.key}</span>
             </button>`;

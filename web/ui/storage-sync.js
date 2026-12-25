@@ -184,6 +184,7 @@ function restoreOverlayDraft() {
       state.lastAnalysis = computeLocalAnalysis();
       renderAnalyzerOutput(state.lastAnalysis, { scroll: false });
     }
+    lastSavedOverlayDraft = JSON.stringify(overlayDraftPicks()); // bringing it back is not a change
     renderDraftBoard();
   } catch (_) {}
 }
