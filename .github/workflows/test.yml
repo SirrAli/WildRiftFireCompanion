@@ -20,4 +20,6 @@ jobs:
         run: node --test tests/*.test.mjs
 
       - name: Test the daily sync
-        run: python3 -m unittest tests/test_sync.py
+        run: |
+          pip install --quiet beautifulsoup4
+          python3 -m unittest tests/test_sync.py
