@@ -263,7 +263,7 @@ function renderDraftBoard() {
         </div>
         <span class="text-[10px] font-bold truncate w-full text-center ${isSwapSource ? 'text-hexGold' : (isFed ? 'text-amber-300' : (e ? 'text-rose-200' : (isSwapTarget || isDirectMirror ? 'text-hexCyan/85' : 'text-slate-500')))}">${e ? escapeHtml(e.name) : (isSwapTarget ? 'Move Here' : 'Pick')}</span>
       </button>
-      <button type="button" data-action="swap-enemy-slot" data-slot-index="${idx}" title="${e ? `Tap to swap ${e.name} with another lane` : `Tap to move swapped enemy to ${slotLane}`}" class="w-full py-1 px-1 rounded-lg border flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide leading-none transition ${lanePillCls}">
+      <button type="button" data-action="swap-enemy-slot" data-slot-index="${idx}" title="${e ? `Tap to swap ${escapeHtml(e.name)} with another lane` : `Tap to move swapped enemy to ${slotLane}`}" class="w-full py-1 px-1 rounded-lg border flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide leading-none transition ${lanePillCls}">
         ${renderLaneIcon(slotLane, 'w-3 h-3 shrink-0')}
         <span class="truncate">${escapeHtml(slotLane)}</span>
       </button>

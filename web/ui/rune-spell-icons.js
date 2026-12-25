@@ -41,11 +41,11 @@ function renderRuneImg(runeName, extraClass = 'w-full h-full object-cover') {
   const treeStyle = TREE_RING_STYLES[meta?.tree || 'Keystone'] || TREE_RING_STYLES.Keystone;
   if (meta && meta.local) {
     const fb = meta.dd ? `https://ddragon.leagueoflegends.com/cdn/img/perk-images/${meta.dd}` : '';
-    return `<img src="${meta.local}" ${fb ? `data-fallback="${fb}"` : ''} alt="${escapeHtml(runeName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${getInitials(runeName)}" class="${extraClass}" />`;
+    return `<img src="${escapeHtml(meta.local)}" ${fb ? `data-fallback="${escapeHtml(fb)}"` : ''} alt="${escapeHtml(runeName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${escapeHtml(getInitials(runeName))}" class="${extraClass}" />`;
   }
   if (meta && meta.dd) {
     const primary = `https://ddragon.leagueoflegends.com/cdn/img/perk-images/${meta.dd}`;
-    return `<img src="${primary}" alt="${escapeHtml(runeName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${getInitials(runeName)}" class="${extraClass}" />`;
+    return `<img src="${escapeHtml(primary)}" alt="${escapeHtml(runeName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${escapeHtml(getInitials(runeName))}" class="${extraClass}" />`;
   }
   if (meta && meta.svg) {
     return renderCustomRuneSvg(meta.svg, treeStyle.hex, runeName);
@@ -57,12 +57,12 @@ function renderSpellImg(spellName, extraClass = 'w-full h-full object-cover') {
   const meta = SPELL_ICON_MAP[spellName];
   if (meta && meta.local) {
     const fb = meta.dd ? `https://ddragon.leagueoflegends.com/cdn/${getDdVer()}/img/spell/${meta.dd}` : '';
-    return `<img src="${meta.local}" ${fb ? `data-fallback="${fb}"` : ''} alt="${escapeHtml(spellName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${getInitials(spellName)}" class="${extraClass}" />`;
+    return `<img src="${escapeHtml(meta.local)}" ${fb ? `data-fallback="${escapeHtml(fb)}"` : ''} alt="${escapeHtml(spellName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${escapeHtml(getInitials(spellName))}" class="${extraClass}" />`;
   }
   if (meta && meta.dd) {
     const primary = `https://ddragon.leagueoflegends.com/cdn/${getDdVer()}/img/spell/${meta.dd}`;
     const fb = `https://ddragon.leagueoflegends.com/cdn/${getLegacyVer()}/img/spell/${meta.dd}`;
-    return `<img src="${primary}" data-fallback="${fb}" alt="${escapeHtml(spellName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${getInitials(spellName)}" class="${extraClass}" />`;
+    return `<img src="${escapeHtml(primary)}" data-fallback="${escapeHtml(fb)}" alt="${escapeHtml(spellName)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-initials="${escapeHtml(getInitials(spellName))}" class="${extraClass}" />`;
   }
   return `<div class="hex-emblem" title="${escapeHtml(spellName)}"><span class="hex-emblem-initials">${escapeHtml(getInitials(spellName))}</span></div>`;
 }

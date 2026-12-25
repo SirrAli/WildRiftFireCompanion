@@ -543,7 +543,7 @@ function renderAnalyzerOutput(res, opts = {}) {
                 <div class="flex items-center justify-between gap-1.5">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <span class="text-sm font-black text-champagne truncate">${escapeHtml(p.champ.name)}</span>
-                    <span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${tierBadgeClass(p.tier)}">${p.tier}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${tierBadgeClass(p.tier)}">${escapeHtml(p.tier)}</span>
                   </div>
                   <button type="button" data-action="exclude-counter-pick" data-champ-name="${escapeHtml(p.champ.name)}" title="Taken / Banned — hide &amp; promote next counter" class="w-7 h-7 rounded-lg bg-threatRed/15 border border-threatRed/45 text-rose-300 hover:bg-threatRed/35 hover:text-white flex items-center justify-center text-xs font-black shrink-0 transition">✕</button>
                 </div>
@@ -636,7 +636,7 @@ function renderAnalyzerOutput(res, opts = {}) {
   out.innerHTML = `
     <div class="hex-card-cyan rounded-2xl ${inGameFocus ? 'p-2.5 sm:p-3.5 space-y-2.5' : 'p-3 sm:p-4 space-y-3.5'} ${shouldScroll ? 'reveal-seq' : 'live-refresh'}">
       ${inGameFocus ? '' : `<div id="draft-hero-banner" class="pick-hero flex flex-col gap-3">
-        <div class="pick-art" aria-hidden="true">${renderChampImg(c)}${pickSplashUrl ? `<img src="${pickSplashUrl}" alt="" data-is-splash="1" referrerpolicy="no-referrer" />` : ''}</div>
+        <div class="pick-art" aria-hidden="true">${renderChampImg(c)}${pickSplashUrl ? `<img src="${escapeHtml(pickSplashUrl)}" alt="" data-is-splash="1" referrerpolicy="no-referrer" />` : ''}</div>
         <div class="flex items-start gap-3.5 min-w-0">
           <div class="pick-portrait relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-hexCyan bg-obsidian shrink-0">
             ${renderChampImg(c)}

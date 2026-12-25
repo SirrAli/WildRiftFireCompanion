@@ -3,6 +3,9 @@ name: Fetch Wild Rift Official HD Icons
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   fetch-icons:
     runs-on: ubuntu-latest

@@ -3,6 +3,9 @@ name: Fetch Wild Rift Live Stats (Probe)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   fetch-stats:
     runs-on: ubuntu-latest
