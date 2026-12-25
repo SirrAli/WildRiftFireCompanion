@@ -100,6 +100,24 @@ also dealt magic damage, and a support could take Exhaust although more enemies 
   still a mage or an all-in marksman.
 - No win rates of spells are available, so none of this is measured in games.
 
+### Spares, engine 4.22.0
+
+Ali's rule: a spare disappears only when none of the five enemies causes its need, and one enemy is enough to
+bring it up. The needs are magic damage, healing, shields, tanks, crowd control and critical strikes. In 9,120
+random drafts, how often the build or a spare answers a need that at least one enemy causes:
+
+| | 4.21.0 | 4.22.0 |
+|---|---|---|
+| Magic damage | 80% | 92% |
+| Healing | 77% | 99% |
+| Shields | 47% | 79% |
+| Crowd control | 86% | 99% |
+
+- It cannot reach 100%: there are three spares, tanks have no anti-shield item, and some items exclude each other.
+- An enemy counts as magic damage when tagged so, or when the ability texts name magic damage at least as often
+  as physical damage. With five enemies, a team without any is rare (24 of 9,120); without a tank, 20%.
+- Items, boots, runes and spells of the build itself change in none of these drafts.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better

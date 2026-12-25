@@ -67,6 +67,43 @@ function needs(engine) {
   };
 }
 
+// What an item is a spare for. The rest help against any team.
+const SPARE_FOR = [
+  ['ap', /^(Maw of Malmortius|Wit's End|Force of Nature|Kaenic Rookern)$/],
+  ['healing', /^(Mortal Reminder|Chempunk Chainsword|Morellonomicon|Thornmail)$/],
+  ['shields', /^(Serpent's Fang|Oceanid's Trident)$/],
+  ['tanks', /^(Lord Dominik's Regard|Terminus|Black Cleaver|Void Staff|Liandry's Torment)$/],
+  ['cc', /^(Mercurial Scimitar|Edge of Night|Mikael's Blessing)$/],
+  ['crit', /^Randuin's Omen$/],
+];
+
+/** A spare is hidden only when none of five known enemies causes its need, and even one enemy brings it up. */
+function brokenSpares(engine, { enemies, manual = new Set() }, build, all, buildable) {
+  const known = enemies.filter(Boolean);
+  if (known.length < 5) return [];
+  const isTank = (e) => ['Tank', 'Engage Support'].includes(e.archetype) || all.tanks.causedBy(e);
+  const count = (need) => known.filter({ ap: engine.dealsMagicDamage, tanks: isTank }[need] || all[need].causedBy).length
+    + (manual.has(need) ? 1 : 0);
+  const spares = build.spareItems.map(x => x.item);
+  const items = build.items.map(x => x.item);
+  const broken = [];
+  for (const [need, pattern] of SPARE_FOR) {
+    const spare = spares.find(n => pattern.test(n));
+    if (spare && !count(need)) broken.push(['a spare no enemy calls for', `${spare}: ${need}`]);
+  }
+  const isAnswered = (need) => [...items, ...spares].some(all[need].item);
+  // Burst is answered by far more items than the engine calls an answer, so it cannot be judged here.
+  const missing = SPARE_FOR.map(([need]) => need).filter(need => all[need].groups.includes(build.effectiveGroup)
+    && count(need) && !isAnswered(need)
+    && OPTIONS[need].some(item => CLASS_OPTIONS[build.effectiveGroup].test(item)
+      && [4, 3, 2].some(i => !buildable(items.map((n, j) => (j === i ? item : n))))));
+  // Two spares for the same need leave room for a missing one.
+  const kinds = spares.map(n => SPARE_FOR.find(([, pattern]) => pattern.test(n))?.[0]);
+  const isTwice = kinds.some((k, i) => k && kinds.indexOf(k) !== i);
+  if (missing.length && isTwice) broken.push(['two spares for one need while another has none', `${missing}: ${spares.join(', ')}`]);
+  return broken;
+}
+
 /** The second spell answers the largest need a spell can answer, and stays the usual one without a need. */
 function brokenSpell(engine, { champ, lane, enemies, fed = new Set(), manual = new Set() }, build, activeNeeds, weight) {
   if (lane === 'Jungle') return [];
@@ -175,6 +212,7 @@ export function brokenRules(engine, draft, build) {
 
   // Spares are for side cases: each fits the build, and none answers a bigger need than a counter item does.
   if (build.spareItems.length < 2) broken.push(['fewer than two spares', String(build.spareItems.length)]);
+  broken.push(...brokenSpares(engine, draft, build, all, buildable));
   for (const spare of build.spareItems) {
     if (items[spare.targetIdx] !== spare.replaceItem) broken.push(['a spare for an item that is not there', `${spare.item} for ${spare.replaceItem}`]);
     const after = items.map((n, i) => (i === spare.targetIdx ? spare.item : n));
