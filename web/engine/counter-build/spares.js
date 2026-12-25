@@ -2,7 +2,7 @@
 function suggestSpares(ctx) {
   const {
     items, draftEnemyList, draftAdBurstCount, draftApBurstCount, group, isCritMeleeBuild, isCritCore2,
-    isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack, draftCtx
+    isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack, overLimit, draftCtx
   } = ctx;
 
   // ==================== 7. SPARE / FLEX COUNTER ITEMS (ALL 144 CHAMPS × ALL SCENARIOS) ====================
@@ -235,8 +235,8 @@ function suggestSpares(ctx) {
       }
     }
 
-    // An item this draft asks for but the start has no room for comes first.
-    const isHeldBack = (c) => heldBack.includes(c.item);
+    // An item this draft asks for but the build has no room for comes first.
+    const isHeldBack = (c) => heldBack.includes(c.item) || overLimit.includes(c.item);
     cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);
     const spares = cands.slice(0, 3);
     if (needsAntiHeal && !spares.some(c => isWrfAntiHeal(c.item))) {

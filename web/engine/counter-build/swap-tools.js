@@ -3,6 +3,8 @@ const COUNTER_RUNE_MAX_LOSS = 0.5;
 // The same for the first three items. Counter items are also bought in games that already go badly,
 // which makes them look worse than they are, so they may cost more (see eval/README.md).
 const COUNTER_START_MAX_LOSS = 1;
+// The rest stays the champion's own build, or it survives longer but does its job worse.
+const MAX_COUNTER_ITEMS = 2;
 
 /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
 function addSwapTools(ctx) {
@@ -63,6 +65,8 @@ function addSwapTools(ctx) {
     if (existingIdx !== -1) {
       return { status: 'kept', idx: existingIdx, oldItem: null };
     }
+    const isCounter = (x) => !b.core.includes(x.item) && !SUPPORT_STARTER_ITEMS.has(x.item);
+    const buildIsFull = isCounter({ item: itemName }) && items.filter(isCounter).length >= MAX_COUNTER_ITEMS;
     const incomingIsCrit = isCritItem(itemName);
     const curCrit = countCritItems();
     let effectiveIndices = candidateIndices;
@@ -88,6 +92,7 @@ function addSwapTools(ctx) {
     }
     let blockedByCritFloor = false;
     let heldBack = false;
+    let overLimit = false;
     const tryPick = (respectProtect, preferNonCritSlot) => {
       for (const idx of effectiveIndices) {
         if (idx < 0 || idx >= items.length) continue;
@@ -98,8 +103,8 @@ function addSwapTools(ctx) {
         if ((group === 'ADC' || isCritMeleeBuild || isCritCore2) && (idx === 0 || idx === 1)) continue;
         // - Enchanter Supports: protect Slot #1 (Support starter) & Slot #2 (1st core Enchanter item like Ardent / Helia / Diadem)
         if (group === 'ENCHANTER' && isSupportRole && (idx === 0 || idx === 1)) continue;
-        // - All other classes (AP, AD_MELEE, TANK, non-Support Enchanter): protect Slot #1 core identity
-        if (idx === 0) continue;
+        // - All other classes (AP, AD_MELEE, TANK, non-Support Enchanter): the first two items are the core as well
+        if (idx === 0 || idx === 1) continue;
         if (isSupportRole && idx === 0 && SUPPORT_STARTER_ITEMS.has(slot.item)) continue;
         // Protect capstone multipliers: Infinity Edge (Crit) & Rabadon's Deathcap (AP)
         if ((protectIE || isCritMeleeBuild) && slot.item === 'Infinity Edge') continue;
@@ -112,6 +117,10 @@ function addSwapTools(ctx) {
         if (preferNonCritSlot && !incomingIsCrit && slotIsCrit) continue;
         if (!allowCritBreak && minCritFloor > 0 && !incomingIsCrit && slotIsCrit && (curCrit - 1) < minCritFloor) {
           blockedByCritFloor = true;
+          continue;
+        }
+        if (buildIsFull && !isCounter(slot)) {
+          overLimit = true;
           continue;
         }
         // A third item that measurably loses comes later in the build, or not at all.
@@ -140,6 +149,10 @@ function addSwapTools(ctx) {
       ? (tryPick(true, true) || tryPick(true, false))
       : tryPick(true, false);
     if (picked) return picked;
+    if (overLimit) {
+      ctx.overLimit.push(itemName);
+      return { status: 'full', idx: -1, oldItem: null };
+    }
     if (heldBack) {
       ctx.heldBack.push(itemName);
       return { status: 'losing_start', idx: -1, oldItem: null };

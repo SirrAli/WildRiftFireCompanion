@@ -4523,7 +4523,7 @@
 
       /** The base build with everything the lane itself changes: support starter, Smite and lane spells. */
       function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
-        const ctx = { champObj, threatSet, draftCtx, heldBack: [] };
+        const ctx = { champObj, threatSet, draftCtx, heldBack: [], overLimit: [] };
         const activeLane = (draftCtx && draftCtx.myRole)
           ? draftCtx.myRole
           : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
@@ -4704,6 +4704,8 @@
       // The same for the first three items. Counter items are also bought in games that already go badly,
       // which makes them look worse than they are, so they may cost more (see eval/README.md).
       const COUNTER_START_MAX_LOSS = 1;
+      // The rest stays the champion's own build, or it survives longer but does its job worse.
+      const MAX_COUNTER_ITEMS = 2;
 
       /** The only ways a counter stage may change items, boots, runes and spells, so locked slots stay locked. */
       function addSwapTools(ctx) {
@@ -4764,6 +4766,8 @@
           if (existingIdx !== -1) {
             return { status: 'kept', idx: existingIdx, oldItem: null };
           }
+          const isCounter = (x) => !b.core.includes(x.item) && !SUPPORT_STARTER_ITEMS.has(x.item);
+          const buildIsFull = isCounter({ item: itemName }) && items.filter(isCounter).length >= MAX_COUNTER_ITEMS;
           const incomingIsCrit = isCritItem(itemName);
           const curCrit = countCritItems();
           let effectiveIndices = candidateIndices;
@@ -4789,6 +4793,7 @@
           }
           let blockedByCritFloor = false;
           let heldBack = false;
+          let overLimit = false;
           const tryPick = (respectProtect, preferNonCritSlot) => {
             for (const idx of effectiveIndices) {
               if (idx < 0 || idx >= items.length) continue;
@@ -4799,8 +4804,8 @@
               if ((group === 'ADC' || isCritMeleeBuild || isCritCore2) && (idx === 0 || idx === 1)) continue;
               // - Enchanter Supports: protect Slot #1 (Support starter) & Slot #2 (1st core Enchanter item like Ardent / Helia / Diadem)
               if (group === 'ENCHANTER' && isSupportRole && (idx === 0 || idx === 1)) continue;
-              // - All other classes (AP, AD_MELEE, TANK, non-Support Enchanter): protect Slot #1 core identity
-              if (idx === 0) continue;
+              // - All other classes (AP, AD_MELEE, TANK, non-Support Enchanter): the first two items are the core as well
+              if (idx === 0 || idx === 1) continue;
               if (isSupportRole && idx === 0 && SUPPORT_STARTER_ITEMS.has(slot.item)) continue;
               // Protect capstone multipliers: Infinity Edge (Crit) & Rabadon's Deathcap (AP)
               if ((protectIE || isCritMeleeBuild) && slot.item === 'Infinity Edge') continue;
@@ -4813,6 +4818,10 @@
               if (preferNonCritSlot && !incomingIsCrit && slotIsCrit) continue;
               if (!allowCritBreak && minCritFloor > 0 && !incomingIsCrit && slotIsCrit && (curCrit - 1) < minCritFloor) {
                 blockedByCritFloor = true;
+                continue;
+              }
+              if (buildIsFull && !isCounter(slot)) {
+                overLimit = true;
                 continue;
               }
               // A third item that measurably loses comes later in the build, or not at all.
@@ -4841,6 +4850,10 @@
             ? (tryPick(true, true) || tryPick(true, false))
             : tryPick(true, false);
           if (picked) return picked;
+          if (overLimit) {
+            ctx.overLimit.push(itemName);
+            return { status: 'full', idx: -1, oldItem: null };
+          }
           if (heldBack) {
             ctx.heldBack.push(itemName);
             return { status: 'losing_start', idx: -1, oldItem: null };
@@ -5120,6 +5133,18 @@
             }
           }
         }
+      }
+
+      /**
+       * Another threat comes from more enemies than have shields, so its item gets a slot first. A threat
+       * the player marked never waits.
+       */
+      function shieldsCanWait({ threatSet, draftCtx }) {
+        const enemies = (draftCtx?.enemies || []).filter(Boolean);
+        if (draftCtx?.manualThreats?.has('shields')) return false;
+        const shields = enemies.filter(shieldsInFights).length;
+        return ['ap', 'tanks', 'burst', 'cc'].some(threat => threatSet.has(threat)
+          && enemies.filter(e => (e.tags || []).includes(threat)).length > shields);
       }
 
       /** Anti-shield items for everyone but marksmen. */
@@ -6187,7 +6212,7 @@
       function suggestSpares(ctx) {
         const {
           items, draftEnemyList, draftAdBurstCount, draftApBurstCount, group, isCritMeleeBuild, isCritCore2,
-          isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack, draftCtx
+          isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack, overLimit, draftCtx
         } = ctx;
 
         // ==================== 7. SPARE / FLEX COUNTER ITEMS (ALL 144 CHAMPS × ALL SCENARIOS) ====================
@@ -6420,8 +6445,8 @@
             }
           }
 
-          // An item this draft asks for but the start has no room for comes first.
-          const isHeldBack = (c) => heldBack.includes(c.item);
+          // An item this draft asks for but the build has no room for comes first.
+          const isHeldBack = (c) => heldBack.includes(c.item) || overLimit.includes(c.item);
           cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);
           const spares = cands.slice(0, 3);
           if (needsAntiHeal && !spares.some(c => isWrfAntiHeal(c.item))) {
@@ -6444,12 +6469,14 @@
         addSwapTools(ctx);
         counterHealing(ctx);
         lockPenVsTanks(ctx);
-        counterShields(ctx);
+        const shieldsLater = shieldsCanWait(ctx);
+        if (!shieldsLater) counterShields(ctx);
         counterCrit(ctx);
         readEnemyDamage(ctx);
         counterCcAndBurst(ctx);
         chooseBoots(ctx);
         counterTanks(ctx);
+        if (shieldsLater) counterShields(ctx);
         counterShieldsAsMarksman(ctx);
         addSustain(ctx);
         adaptToDraft(ctx);
@@ -7530,6 +7557,17 @@
           || (champObj.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it));
       }
 
+      const SHIELD_CORE_ITEMS = new Set([
+        'Bloodthirster', 'Eclipse', 'Gargoyle Stoneplate', 'Immortal Shieldbow',
+        "Sterak's Gage", "Seraph's Embrace", 'Fimbulwinter',
+        'Locket of the Iron Solari', 'Maw of Malmortius', 'Kaenic Rookern'
+      ]);
+      /** Shields by kit, or through an item in the champion's usual build. */
+      function shieldsInFights(champObj) {
+        return (champObj.tags || []).includes('shields')
+          || (champObj.build?.core || []).some(it => SHIELD_CORE_ITEMS.has(it));
+      }
+
       function getCombinedThreats() {
         const set = new Set(state.manualThreats);
         const counts = { healing: 0, shields: 0, tanks: 0, burst: 0, cc: 0, ap: 0, poke: 0 };
@@ -7545,21 +7583,13 @@
         ) {
           set.add('healing');
         }
-        const SHIELD_CORE_ITEMS = new Set([
-          'Bloodthirster', 'Eclipse', 'Gargoyle Stoneplate', 'Immortal Shieldbow',
-          "Sterak's Gage", "Seraph's Embrace", 'Fimbulwinter',
-          'Locket of the Iron Solari', 'Maw of Malmortius', 'Kaenic Rookern'
-        ]);
         const HEAVY_SHIELD_ITEMS = new Set([
           'Eclipse', 'Gargoyle Stoneplate', 'Immortal Shieldbow',
           "Sterak's Gage", "Seraph's Embrace", 'Fimbulwinter',
           'Locket of the Iron Solari', 'Maw of Malmortius', 'Kaenic Rookern'
         ]);
         const enemyItemShieldCount = enemies.filter(e => (e.build?.core || []).some(it => SHIELD_CORE_ITEMS.has(it))).length;
-        const enemyDistinctShieldCount = enemies.filter(e =>
-          (e.tags || []).includes('shields')
-          || (e.build?.core || []).some(it => SHIELD_CORE_ITEMS.has(it))
-        ).length;
+        const enemyDistinctShieldCount = enemies.filter(shieldsInFights).length;
         if (
           counts.shields >= 2
           || (counts.shields >= 1 && enemyDistinctShieldCount >= 3)

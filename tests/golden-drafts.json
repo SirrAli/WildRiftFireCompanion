@@ -26,7 +26,7 @@
  {
   "draft": "Vel'Koz Support against Singed, Ambessa, Mel, Smolder, Rakan",
   "picks": "Braum, Senna, Morgana, Hwei",
-  "items": "Black Mist Scythe, Horizon Focus, Rabadon's Deathcap, Banshee's Veil, Oceanid's Trident",
+  "items": "Black Mist Scythe, Horizon Focus, Rabadon's Deathcap, Oceanid's Trident, Banshee's Veil",
   "boots": "Spellslinger's Shoes",
   "runes": "Dark Harvest, Cheap Shot, Tyrant, Zombie Ward, Perseverance",
   "spells": "Flash, Heal"
@@ -210,7 +210,7 @@
  {
   "draft": "Seraphine Support with Samira against Nasus, -, Karma, Kog'Maw, Sona",
   "picks": "Braum, Leona, Thresh, Brand",
-  "items": "Black Mist Scythe, Echoes of Helia, Mikael's Blessing, Morellonomicon, Oceanid's Trident",
+  "items": "Black Mist Scythe, Echoes of Helia, Ardent Censer, Morellonomicon, Mikael's Blessing",
   "boots": "Crimson Lucidity",
   "runes": "Ice Overlord, Manaflow Band, Transcendence, Nimbus Cloak, Perseverance",
   "spells": "Flash, Ignite"
@@ -314,7 +314,7 @@
  {
   "draft": "Jinx Dragon against Tryndamere, Skarner, Hwei, -, Leona",
   "picks": "Xayah, Smolder, Kog'Maw, Ezreal",
-  "items": "Yun Tal Wildarrows, Infinity Edge, Blade of the Ruined King, Lord Dominik's Regard, Mercurial Scimitar",
+  "items": "Yun Tal Wildarrows, Infinity Edge, Runaan's Hurricane, Lord Dominik's Regard, Mercurial Scimitar",
   "boots": "Chainlaced Crushers",
   "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Alacrity, Perseverance",
   "spells": "Flash, Cleanse"
@@ -418,7 +418,7 @@
  {
   "draft": "Nocturne Jungle against Sion, Warwick, Aurelion Sol, Senna, Janna",
   "picks": "Amumu, Shen, Rammus, Skarner",
-  "items": "Duskblade of Draktharr, The Collector, Lord Dominik's Regard, Fiendhunter Bolts, Serpent's Fang",
+  "items": "Duskblade of Draktharr, The Collector, Lord Dominik's Regard, Fiendhunter Bolts, Mercurial Scimitar",
   "boots": "Chainlaced Crushers",
   "runes": "Electrocute, Axiom Arcanist, Transcendence, Nimbus Cloak, Perseverance",
   "spells": "Flash, Smite"
@@ -514,7 +514,7 @@
  {
   "draft": "Jax Jungle against Riven, Camille, Ekko, Ziggs, Mel",
   "picks": "Rammus, Amumu, Skarner, Shen",
-  "items": "Dusk and Dawn, Nashor's Tooth, Rabadon's Deathcap, Banshee's Veil, Oceanid's Trident",
+  "items": "Dusk and Dawn, Nashor's Tooth, Rabadon's Deathcap, Oceanid's Trident, Banshee's Veil",
   "boots": "Chainlaced Crushers",
   "runes": "Phase Rush, Axiom Arcanist, Absolute Focus, Gathering Storm, Nullifying Orb",
   "spells": "Flash, Smite"
@@ -530,7 +530,7 @@
  {
   "draft": "Maokai Jungle against Sett, Nocturne, Ryze, Draven, -",
   "picks": "Rammus, Amumu, Nunu & Willump, Skarner",
-  "items": "Warmog's Armor, Thornmail, Sunfire Aegis, Randuin's Omen, Amaranth's Twinguard",
+  "items": "Warmog's Armor, Thornmail, Amaranth's Twinguard, Randuin's Omen, Frozen Heart",
   "boots": "Armored Advance",
   "runes": "Ice Overlord, Courage of the Colossus, Second Wind, Perseverance, Transcendence",
   "spells": "Flash, Smite"

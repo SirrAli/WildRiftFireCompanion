@@ -12,6 +12,17 @@ function healsInFights(champObj) {
     || (champObj.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it));
 }
 
+const SHIELD_CORE_ITEMS = new Set([
+  'Bloodthirster', 'Eclipse', 'Gargoyle Stoneplate', 'Immortal Shieldbow',
+  "Sterak's Gage", "Seraph's Embrace", 'Fimbulwinter',
+  'Locket of the Iron Solari', 'Maw of Malmortius', 'Kaenic Rookern'
+]);
+/** Shields by kit, or through an item in the champion's usual build. */
+function shieldsInFights(champObj) {
+  return (champObj.tags || []).includes('shields')
+    || (champObj.build?.core || []).some(it => SHIELD_CORE_ITEMS.has(it));
+}
+
 function getCombinedThreats() {
   const set = new Set(state.manualThreats);
   const counts = { healing: 0, shields: 0, tanks: 0, burst: 0, cc: 0, ap: 0, poke: 0 };
@@ -27,21 +38,13 @@ function getCombinedThreats() {
   ) {
     set.add('healing');
   }
-  const SHIELD_CORE_ITEMS = new Set([
-    'Bloodthirster', 'Eclipse', 'Gargoyle Stoneplate', 'Immortal Shieldbow',
-    "Sterak's Gage", "Seraph's Embrace", 'Fimbulwinter',
-    'Locket of the Iron Solari', 'Maw of Malmortius', 'Kaenic Rookern'
-  ]);
   const HEAVY_SHIELD_ITEMS = new Set([
     'Eclipse', 'Gargoyle Stoneplate', 'Immortal Shieldbow',
     "Sterak's Gage", "Seraph's Embrace", 'Fimbulwinter',
     'Locket of the Iron Solari', 'Maw of Malmortius', 'Kaenic Rookern'
   ]);
   const enemyItemShieldCount = enemies.filter(e => (e.build?.core || []).some(it => SHIELD_CORE_ITEMS.has(it))).length;
-  const enemyDistinctShieldCount = enemies.filter(e =>
-    (e.tags || []).includes('shields')
-    || (e.build?.core || []).some(it => SHIELD_CORE_ITEMS.has(it))
-  ).length;
+  const enemyDistinctShieldCount = enemies.filter(shieldsInFights).length;
   if (
     counts.shields >= 2
     || (counts.shields >= 1 && enemyDistinctShieldCount >= 3)

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { includedFiles } from '../scripts/build_page.mjs';
 import { loadEngine, readDatabase } from '../scripts/load_engine.mjs';
-import { FROZEN_DATABASE, ROOT } from './helpers.mjs';
+import { draftBuild, FROZEN_DATABASE, random, randomDraft, ROOT } from './helpers.mjs';
 
 /** The engine with a frozen database in which a test changed some champions. */
 function engineWith(change) {
@@ -122,6 +122,21 @@ test('three enemies who heal through their items are enough for anti-heal, witho
   const builds = buildsAgainst(engine, ['Sion', 'Master Yi', 'Kayle', 'Draven', 'Janna']);
   assert.ok(builds.find(b => b.who === 'Ezreal Dragon').items.includes('Mortal Reminder'));
   assert.deepEqual(builds.filter(b => ![...b.items, ...b.spares].some(engine.isWrfAntiHeal)), []);
+});
+
+test('at most two counter items enter a build, and its first two items stay', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const pick = random(3);
+  const isStarter = (name) => engine.SUPPORT_STARTER_ITEMS.has(name);
+  for (let i = 0; i < 1500; i++) {
+    const draft = randomDraft(engine, pick);
+    const build = draftBuild(engine, draft);
+    const own = build.activeBuildObj.core;
+    const what = `${draft.champ.name} ${draft.lane}: ${own.join(', ')} -> ${names(build).join(', ')}`;
+    assert.ok(names(build).filter(n => !own.includes(n) && !isStarter(n)).length <= 2, what);
+    // A lane that adds or drops the support starter moves the others by one.
+    if (own.some(isStarter) === names(build).some(isStarter)) assert.deepEqual(names(build).slice(0, 2), own.slice(0, 2), what);
+  }
 });
 
 test('one enemy who heals is no reason to change the build, but once fed anti-heal is a spare', () => {
