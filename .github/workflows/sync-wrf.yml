@@ -44,6 +44,13 @@ jobs:
           python scripts/check_sync.py "$RUNNER_TEMP/before.json" "$DB"
           node --test tests/live_database.test.mjs
 
+      # New guides or champions can bring a case that the engine does not handle yet. The data is still
+      # better than yesterday's, so this fails the run only after publishing.
+      - name: Check every champion against the counter rules
+        id: rules
+        continue-on-error: true
+        run: node tests/rules.mjs 100
+
       # Yesterday's results against what the app knew before it saw them. Only a report.
       - name: Score the picks and builds on the new day
         continue-on-error: true
@@ -73,4 +80,10 @@ jobs:
           FAILED: ${{ steps.sync.outputs.failed }}
         run: |
           echo "::error::These sources did not update: $FAILED"
+          exit 1
+
+      - name: Fail if a build breaks a counter rule
+        if: steps.rules.outcome == 'failure'
+        run: |
+          echo "::error::Some builds break a counter rule. See the step that checks every champion."
           exit 1

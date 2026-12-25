@@ -79,6 +79,4 @@ function counterCrit(ctx) {
       notes.push(`vs On-Hit / High AS (${asNames}): Kept Frozen Heart (Slot #${r.idx + 1}, -25% AS Aura).`);
     }
   }
-
-  Object.assign(ctx, { _critEnemies });
 }

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { includedFiles } from '../scripts/build_page.mjs';
 import { loadEngine, readDatabase } from '../scripts/load_engine.mjs';
 import { draftBuild, FROZEN_DATABASE, random, randomDraft, ROOT } from './helpers.mjs';
+import { checkEveryChampion } from './rules.mjs';
 
 /** The engine with a frozen database in which a test changed some champions. */
 function engineWith(change) {
@@ -332,4 +333,9 @@ test('anti-heal enters the build behind an item of its own when it would make a 
   assert.deepEqual(names(build), ['Muramana', 'Trinity Force', 'Spear of Shojin', 'Mortal Reminder', 'Mercurial Scimitar']);
   assert.equal(build.items.filter(x => x.swapped).length, 2);
   assert.ok(!build.spareItems.some(x => x.item === 'Mortal Reminder'));
+});
+
+test('no champion gets a build that breaks a counter rule, in any lane', () => {
+  const { found } = checkEveryChampion(loadEngine(readDatabase(FROZEN_DATABASE)), 30);
+  assert.deepEqual(found.slice(0, 5).map(f => `${f.draft.champ.name} ${f.draft.lane}: ${f.rule}, ${f.detail}`), []);
 });

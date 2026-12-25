@@ -12,7 +12,7 @@ const EXPORTS = [
   'ALL_ROLES', 'ENEMY_SLOT_LANES', 'state', 'CHAMPS', 'ITEMS', 'useDatabase',
   'computeLocalAnalysis', 'computeTop3Counters', 'computeBestBotPartners', 'computeSmartBans',
   'applyThreatsToBuild', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
-  'findWrfExclusiveConflict', 'isWrfAntiHeal', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
+  'findWrfExclusiveConflict', 'isWrfAntiHeal', 'isWrfAntiShield', 'healsInFights', 'shieldsInFights', 'hasAnswerableCc', 'isCritEnemyChamp', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
 ];
 
 /** A fresh engine with its own state, using the given database object. */

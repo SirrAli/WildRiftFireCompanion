@@ -38,9 +38,9 @@ function suggestSpares(ctx) {
       // Wild Rift allows only 1 Active item: never show a 2nd Active item in FLEX HUD once an Active is in the build!
       if (isWrfActiveItem(candName) && hasActiveInBuild) return -1;
       const exclIdx = findWrfExclusiveConflictIdx(candName, curNames);
+      const isDuplicate = (test) => test(candName) && curNames.some((nm, idx) => idx !== exclIdx && test(nm));
+      if (isDuplicate(isWrfAntiHeal) || isDuplicate(isWrfAntiShield)) return -1;
       if (exclIdx !== -1) return isProtectedSpareTarget(exclIdx) ? -1 : exclIdx;
-      if (isWrfAntiHeal(candName) && curNames.some(nm => isWrfAntiHeal(nm))) return -1;
-      if (isWrfAntiShield(candName) && curNames.some(nm => isWrfAntiShield(nm))) return -1;
 
       const incomingCrit = isCritItem(candName);
       const scanOrder = [4, 3, 2, 1];
@@ -233,6 +233,16 @@ function suggestSpares(ctx) {
         addSpare(p - 12, 'Locket of the Iron Solari', 'TEAM SHIELD', 'AoE Shield saves carries from burst');
         addSpare(p - 14, "Mikael's Blessing", 'CLEANSE ALLY', 'Cleanse + Heal for carry safety');
       }
+    }
+
+    // A few builds already hold most of what their class would swap in.
+    if (cands.length < 2) {
+      const more = {
+        ADC: [['Guardian Angel', 'FLEX REVIVE', 'Late-game Revive insurance for teamfights'], ['Bloodthirster', 'SUSTAIN', '+15% Lifesteal + Overheal Shield']],
+        AP: [['Cosmic Drive', 'KITE MS', '+300 HP + 25 AH + Move Speed to kite divers'], ["Liandry's Torment", '%HP BURN', '2% Max HP/s burn melts tanky frontline']],
+        TANK: [["Randuin's Omen", 'VS CRIT', '-30% Crit Damage taken + 75 Armor vs crit carries'], ["Dead Man's Plate", 'FLEX ARMOR', '+70 Armor + Move Speed to reach carries']]
+      }[group] || [];
+      more.forEach(([name, tag, reason], i) => addSpare(40 - i, name, tag, reason));
     }
 
     // An item this draft asks for but the build has no room for comes first.
