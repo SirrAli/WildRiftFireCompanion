@@ -82,7 +82,7 @@
  {
   "draft": "Yasuo Baron against Darius, -, Seraphine, Caitlyn, -",
   "picks": "Vayne, Shen, Teemo, Malphite",
-  "items": "Blade of the Ruined King, Essence Reaver, Lord Dominik's Regard, Chempunk Chainsword, Serpent's Fang",
+  "items": "Blade of the Ruined King, Essence Reaver, Bloodthirster, Mortal Reminder, Serpent's Fang",
   "boots": "Gunmetal Greaves",
   "runes": "Grasp of the Undying, Courage of the Colossus, Second Wind, Perseverance, Legend: Alacrity",
   "spells": "Flash, Ignite"
@@ -418,7 +418,7 @@
  {
   "draft": "Nocturne Jungle against Sion, Warwick, Aurelion Sol, Senna, Janna",
   "picks": "Amumu, Shen, Rammus, Skarner",
-  "items": "Duskblade of Draktharr, The Collector, Lord Dominik's Regard, Fiendhunter Bolts, Mercurial Scimitar",
+  "items": "Duskblade of Draktharr, The Collector, Fiendhunter Bolts, Mortal Reminder, Mercurial Scimitar",
   "boots": "Armorcrusher Boots",
   "runes": "Electrocute, Axiom Arcanist, Transcendence, Nimbus Cloak, Perseverance",
   "spells": "Flash, Smite"
@@ -466,7 +466,7 @@
  {
   "draft": "Smolder Dragon with Thresh against Sion, Kayn, Nasus, Jinx, Soraka",
   "picks": "Smolder, Kog'Maw, Xayah, Jhin",
-  "items": "Muramana, Trinity Force, Serylda's Grudge, Spear of Shojin, Blade of the Ruined King",
+  "items": "Muramana, Trinity Force, Spear of Shojin, Mortal Reminder, Blade of the Ruined King",
   "boots": "Immortal Treads",
   "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Transcendence",
   "spells": "Flash, Barrier"
@@ -570,7 +570,7 @@
  {
   "draft": "Smolder Dragon against Akali, Ekko, Karma, Nilah, Gragas",
   "picks": "Sivir, Ezreal, Xayah, Samira",
-  "items": "Muramana, Trinity Force, Serylda's Grudge, Spear of Shojin, Maw of Malmortius",
+  "items": "Muramana, Trinity Force, Spear of Shojin, Mortal Reminder, Maw of Malmortius",
   "boots": "Immortal Treads",
   "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Nullifying Orb",
   "spells": "Flash, Barrier"

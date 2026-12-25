@@ -74,11 +74,19 @@ function addSwapTools(ctx) {
     return measuredLoss(measuredStarts, start, [...start.slice(0, 2), third]);
   };
   const losesStart = (third) => startLoss(third) > COUNTER_START_MAX_LOSS;
-  /** The later slot whose item makes the best measured third item, or -1 when none is good enough. */
-  const findBetterThird = () => [3, 4]
-    .map(idx => ({ idx, loss: items[idx] ? startLoss(items[idx].item) : null }))
-    .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
-    .sort((a, b) => a.loss - b.loss)[0]?.idx ?? -1;
+  /**
+   * The later slot whose item comes third instead: the best measured one, or else the first of the
+   * build's own that was never measured, since nothing speaks against it. A revive is bought late.
+   * -1 when there is none.
+   */
+  const findBetterThird = () => {
+    const later = [3, 4].filter(idx => items[idx]).map(idx => ({ idx, item: items[idx].item, loss: startLoss(items[idx].item) }));
+    const measured = later
+      .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
+      .sort((a, b) => a.loss - b.loss)[0];
+    const own = later.find(x => x.loss === null && b.core.includes(x.item) && x.item !== 'Guardian Angel');
+    return (measured || own)?.idx ?? -1;
+  };
 
   const placeCounterItem = (itemName, reason, candidateIndices, { protectIE = false, allowCritBreak = false, nonCritOnly = false } = {}) => {
     const existingIdx = items.findIndex(x => x.item === itemName);
