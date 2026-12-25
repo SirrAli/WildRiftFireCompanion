@@ -13,6 +13,7 @@ const EXPORTS = [
   'computeLocalAnalysis', 'computeTop3Counters', 'computeBestBotPartners', 'computeSmartBans',
   'applyThreatsToBuild', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
   'findWrfExclusiveConflict', 'isWrfAntiHeal', 'isWrfAntiShield', 'healsInFights', 'shieldsInFights', 'hasAnswerableCc', 'isCritEnemyChamp', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
+  'HEAVY_LOCKDOWN_CC', 'SUPPRESSION_CHAMPS', 'CC_IMMUNE_CHAMPS',
 ];
 
 /** A fresh engine with its own state, using the given database object. */

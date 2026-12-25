@@ -1,10 +1,10 @@
-/** Anti-heal items, runes and Ignite. */
+/** Anti-heal items and runes. */
 function counterHealing(ctx) {
   const {
-    threatSet, items, group, placeCounterItem, answerThreat, effArchetype, isSupportRole, applyCounterSpell, notes
+    threatSet, items, group, placeCounterItem, answerThreat, effArchetype, notes
   } = ctx;
 
-  // 1. vs Healing (Anti-Heal / Grievous Wounds + Support Ignite Swap — never doubles existing Anti-Heal e.g. Urgot Thornmail)
+  // 1. vs Healing (Anti-Heal / Grievous Wounds — never doubles existing Anti-Heal e.g. Urgot Thornmail)
   if (threatSet.has('healing')) {
     const parts = [];
     const existingGwIdx = items.findIndex(x => isWrfAntiHeal(x.item));
@@ -71,12 +71,6 @@ function counterHealing(ctx) {
           }
         }
       }
-    }
-    // Support Spell Counter vs Healing: Ignite (60% Grievous Wounds)
-    if (isSupportRole) {
-      const sp = applyCounterSpell('Ignite', 'Applies 60% Grievous Wounds & kill pressure vs Healing.', ['Heal', 'Exhaust', 'Barrier']);
-      if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Ignite (60% Grievous Wounds)`);
-      else if (sp.status === 'kept') parts.push(`Spell: Ignite active (60% Grievous Wounds)`);
     }
     if (parts.length) notes.push(`vs Healing: ${parts.join('; ')}.`);
   }

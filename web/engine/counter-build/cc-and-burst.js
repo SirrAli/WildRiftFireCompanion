@@ -1,13 +1,9 @@
-// No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown. Two such
-// enemies are our own line: one is dodged or answered with an item.
-const CLEANSE_MIN_LOCKDOWN = 2;
-
 /** Tenacity, cleanse and survival against lockdown, magic damage and burst. */
 function counterCcAndBurst(ctx) {
   const {
     draftCtx, threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
     effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
-    applyCounterRune, isSupportRole, isJungleRole, applyCounterSpell, draftEnemyList, hasFedAp, isPureAdBurst, notes,
+    applyCounterRune, isSupportRole, spellsObj, draftEnemyList, hasFedAp, isPureAdBurst, notes,
     _critEnemies, answerThreat, isBurstLarger
   } = ctx;
 
@@ -18,15 +14,10 @@ function counterCcAndBurst(ctx) {
     // The guide's own swap is for crowd control alone; answers to a second threat stay the engine's.
     let guideCanAnswer = !hasSuppressionEnemy || group !== 'AD_MELEE';
     const suppressors = draftEnemyList.filter(e => SUPPRESSION_CHAMPS.has(e.name)).map(e => e.name);
-    const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
-    const isMarked = draftCtx?.manualThreats?.has('cc') || cleansable.some(e => draftCtx?.fedEnemies?.has(e.name));
-    const wantsCleanse = draftEnemyList.length === 0 || cleansable.length >= CLEANSE_MIN_LOCKDOWN || isMarked;
     // The item answers burst instead when that is the larger need. Otherwise Cleanse is enough while
     // burst waits for its turn.
     const isItemForBurst = threatSet.has('burst') && isBurstLarger;
-    const canCleanse = wantsCleanse && !isSupportRole && !isJungleRole && !CC_IMMUNE_CHAMPS.has(champObj.name)
-      && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin');
-    const isSpellEnough = threatSet.has('burst') && !isBurstLarger && canCleanse;
+    const isSpellEnough = threatSet.has('burst') && !isBurstLarger && spellsObj.some(s => s.name === 'Cleanse');
     const isApVsAdBurst = group === 'AP' && isItemForBurst && draftAdBurstCount >= 1 && !isPureHeavyApBurst;
     const isAdcBurstOverride = group === 'ADC' && isItemForBurst && !hasSuppressionEnemy;
     const isMeleeCritCarry = group === 'AD_MELEE' && (isCritEnemyChamp(champObj) || items.some(x => x.item === 'Immortal Shieldbow'));
@@ -126,31 +117,12 @@ function counterCcAndBurst(ctx) {
     if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Perseverance`);
     else if (rn.status === 'kept') parts.push(`Rune: Perseverance active`);
 
-    // Spell counter vs CC / Burst:
-    // - Support NEVER takes Cleanse; if Burst is also present, prioritize Exhaust!
-    // - Solo/Carry ADC & AP Mages/Assassins (non-Support, non-Smite) take Cleanse.
-    if (isSupportRole) {
-      if (threatSet.has('burst')) {
-        const sp = applyCounterSpell('Exhaust', 'Reduces diver burst by 40% & slows 35%.', ['Heal', 'Ignite', 'Barrier']);
-        if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Exhaust (vs Dive/Burst)`);
-        else if (sp.status === 'kept') parts.push(`Spell: Exhaust active (vs Dive/Burst)`);
-      }
-    } else if (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') {
+    if (!isSupportRole && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin')) {
       if (suppressors.length) {
         parts.push(`⚠️ Suppression/Un-cleansable (${suppressors.join(', ')}): Cleanse cannot break Suppression/Knockups — space carefully`);
       }
       if (CC_IMMUNE_CHAMPS.has(champObj.name)) {
         parts.push(`Built-in CC immunity (${champObj.name}) saves Summoner Spell slot`);
-        if (threatSet.has('burst')) {
-          const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs burst (kit covers CC).', ['Ghost', 'Heal']);
-          if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst)`);
-        }
-      } else if (wantsCleanse) {
-        const sp = applyCounterSpell('Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);
-        if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Cleanse`);
-      } else if (threatSet.has('burst')) {
-        const spB = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs Burst (too little lockdown for Cleanse).', ['Ghost', 'Heal']);
-        if (spB.status === 'swapped') parts.push(`Spell: ${spB.oldSpell} → Barrier (vs Burst)`);
       }
     }
     const ccLabel = ((isAdcBurstOverride || isApVsAdBurst || isSupportRole) && threatSet.has('burst'))
@@ -208,14 +180,6 @@ function counterCcAndBurst(ctx) {
     if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → ${apRune}`);
     else if (rn.status === 'kept') parts.push(`Rune: ${apRune} active`);
 
-    if (isSupportRole && threatSet.has('burst')) {
-      const sp = applyCounterSpell('Exhaust', 'Reduces diver burst by 40% & slows 35%.', ['Heal', 'Ignite', 'Barrier']);
-      if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Exhaust (vs Dive/Burst)`);
-      else if (sp.status === 'kept') parts.push(`Spell: Exhaust active (vs Dive/Burst)`);
-    } else if (apBurstOverride && !isSupportRole) {
-      const sp = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs assassin burst.', ['Ghost', 'Heal']);
-      if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Barrier`);
-    }
     const apLabel = apBurstOverride ? (isPureAdBurst ? 'vs AD Burst + AP' : 'vs Burst + AP') : 'vs Heavy AP';
     notes.push(`${apLabel}: ${parts.join('; ')}.`);
   } else if (threatSet.has('burst')) {
@@ -273,14 +237,6 @@ function counterCcAndBurst(ctx) {
     if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Bone Plating`);
     else if (rn.status === 'kept') parts.push(`Rune: Bone Plating active`);
 
-    // Spell counter vs Burst/Dive: Exhaust for Supports, Barrier for Ghost/Heal carries
-    if (isSupportRole) {
-      const sp = applyCounterSpell('Exhaust', 'Reduces diver damage by 40% & slows 35%.', ['Heal', 'Ignite']);
-      if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Exhaust`);
-    } else if (group === 'ADC' || effArchetype === 'AP Mage') {
-      const sp = applyCounterSpell('Barrier', 'Instant 120–560 Shield vs assassin burst.', ['Ghost', 'Heal']);
-      if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Barrier`);
-    }
     notes.push(`vs Burst/Dive: ${parts.join('; ')}.`);
   }
 }
