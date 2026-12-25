@@ -105,6 +105,34 @@ test('without another good start the counter item is left out, and the app says 
   assert.equal(build.spareItems[0].item, 'Mortal Reminder');
 });
 
+/** Every champion's build in each of their lanes against the same enemies. */
+function buildsAgainst(engine, enemyNames, fed = []) {
+  const champs = engine.CHAMPS();
+  const enemies = enemyNames.map(n => champs[n]);
+  return Object.values(champs).filter(c => !enemies.includes(c)).flatMap(c => c.lanes.map(lane => {
+    const draft = { myRole: lane, enemies, allyPartner: null, manualThreats: new Set(), fedEnemies: new Set(fed) };
+    Object.assign(engine.state, draft);
+    const build = engine.applyThreatsToBuild(c, engine.getCombinedThreats(), lane === c.lanes[0] ? 'primary' : lane, draft);
+    return { who: `${c.name} ${lane}`, items: names(build), spares: build.spareItems.map(x => x.item) };
+  }));
+}
+
+test('three enemies who heal through their items are enough for anti-heal, without marking the threat', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const builds = buildsAgainst(engine, ['Sion', 'Master Yi', 'Kayle', 'Draven', 'Janna']);
+  assert.ok(builds.find(b => b.who === 'Ezreal Dragon').items.includes('Mortal Reminder'));
+  assert.deepEqual(builds.filter(b => ![...b.items, ...b.spares].some(engine.isWrfAntiHeal)), []);
+});
+
+test('one enemy who heals is no reason to change the build, but once fed anti-heal is a spare', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const enemies = ['Malphite', 'Master Yi', 'Orianna'];
+  Object.assign(engine.state, { enemies: enemies.map(n => engine.CHAMPS()[n]), manualThreats: new Set(), fedEnemies: new Set() });
+  assert.ok(!engine.getCombinedThreats().has('healing'));
+  const builds = buildsAgainst(engine, enemies, ['Master Yi']);
+  assert.deepEqual(builds.filter(b => ![...b.items, ...b.spares].some(engine.isWrfAntiHeal)), []);
+});
+
 test('a counter item still comes third when that costs little or is not measured', () => {
   for (const cores of [[[EZREAL_START, 53, 300], [REMINDER_START, 52.5, 300]], [[EZREAL_START, 53, 300]], [[EZREAL_START, 53, 300], [REMINDER_START, 40, 5]]]) {
     assert.deepEqual(names(vsHealing(cores)).slice(0, 3), REMINDER_START);

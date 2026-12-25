@@ -53,6 +53,7 @@ object WrfOverlay : OverlayApp {
 
     override val skillKeys = setOf("Q", "W", "E")
     override val skillKeyLength = 1
+    override val sparesShown = 3
 
     override val spellSizeWithItems = 28
     override val spellSizeAlone = 32

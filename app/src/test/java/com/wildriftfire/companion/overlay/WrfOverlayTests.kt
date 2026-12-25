@@ -16,7 +16,10 @@ class WrfOverlayPicturesTest : OverlayPicturesTest(
             {"name": "Boots", "initials": "BO", "isBoot": true}, {"name": "Fourth", "initials": "FO", "isSwapped": true},
             {"name": "Fifth", "initials": "FF", "tier": "S"}, {"name": "Swapped boots", "initials": "SB", "isBoot": true, "isSwapped": true}
           ],
-          "spareSlots": [{"name": "Spare", "initials": "SP"}],
+          "spareSlots": [
+            {"name": "Spare", "initials": "S1", "badge": "HEAL", "swapSlot": 3}, {"name": "Spare", "initials": "S2", "badge": "MAGIC", "swapSlot": 4},
+            {"name": "Spare", "initials": "S3"}
+          ],
           "runes": [
             {"name": "One", "initials": "R1", "tier": "T3"}, {"name": "Two", "initials": "B2"}, {"name": "Three", "initials": "G3"},
             {"name": "Four", "initials": "X4", "isSwapped": true}, {"name": "Five", "initials": "X5"}

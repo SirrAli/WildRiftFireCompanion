@@ -2,7 +2,7 @@
 function suggestSpares(ctx) {
   const {
     items, draftEnemyList, draftAdBurstCount, draftApBurstCount, group, isCritMeleeBuild, isCritCore2,
-    isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack
+    isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack, draftCtx
   } = ctx;
 
   // ==================== 7. SPARE / FLEX COUNTER ITEMS (ALL 144 CHAMPS × ALL SCENARIOS) ====================
@@ -147,16 +147,20 @@ function suggestSpares(ctx) {
     }
 
     // 4) Healing / Sustain
-    if (spHealCnt >= 1 || threatSet.has('healing')) {
+    const healers = enList.filter(healsInFights);
+    // Always offered when the build has no room for it, and against one fed enemy who heals.
+    const needsAntiHeal = threatSet.has('healing') || healers.some(e => draftCtx?.fedEnemies?.has(e.name));
+    if (spHealCnt >= 1 || needsAntiHeal) {
       const p = threatSet.has('healing') ? 90 : 78;
-      if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', 'If healing snowballs: 50% GW + 30% Armor Pen');
+      const who = healers.length ? ` vs ${healers.map(e => e.name).join(', ')}` : '';
+      if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
       else if (group === 'AD_MELEE') {
-        addSpare(p, 'Chempunk Chainsword', 'ANTI-HEAL', '50% Grievous Wounds + HP/AD/Haste for fighters');
-        addSpare(p - 4, 'Mortal Reminder', 'ANTI-HEAL', '50% Grievous Wounds + 30% Armor Pen');
+        addSpare(p, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);
+        addSpare(p - 4, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
       } else if (group === 'AP' || group === 'ENCHANTER') {
-        addSpare(p, 'Morellonomicon', 'ANTI-HEAL', '50% Grievous Wounds vs enemy healers (2550g)');
+        addSpare(p, 'Morellonomicon', 'ANTI-HEAL', `50% Grievous Wounds${who || ' vs enemy healers'} (2550g)`);
       } else if (group === 'TANK') {
-        addSpare(p, 'Thornmail', 'ANTI-HEAL', '50% Grievous Wounds + Armor vs healing carries');
+        addSpare(p, 'Thornmail', 'ANTI-HEAL', `50% Grievous Wounds + Armor${who || ' vs healing carries'}`);
       }
     }
 
@@ -234,7 +238,12 @@ function suggestSpares(ctx) {
     // An item this draft asks for but the start has no room for comes first.
     const isHeldBack = (c) => heldBack.includes(c.item);
     cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);
-    return cands.slice(0, 3);
+    const spares = cands.slice(0, 3);
+    if (needsAntiHeal && !spares.some(c => isWrfAntiHeal(c.item))) {
+      const antiHeal = cands.find(c => isWrfAntiHeal(c.item));
+      if (antiHeal) spares[2] = antiHeal;
+    }
+    return spares;
   })();
 
   Object.assign(ctx, { spareItems });

@@ -1,28 +1,29 @@
 // =======================================================================
 // 7. TAB 2: iTERO 5-LANE DRAFT & COUNTER ANALYZER
 // =======================================================================
+const SUSTAIN_CORE_ITEMS = new Set([
+  'Blade of the Ruined King', 'Bloodthirster', 'Sundered Sky', 'Riftmaker',
+  'Divine Sunderer', 'Redemption', 'Harmonic Echo', 'Goredrinker', 'Diadem of Songs'
+]);
+/** Heals by kit, or through lifesteal and healing items in the champion's usual build. */
+function healsInFights(champObj) {
+  return (champObj.tags || []).includes('healing')
+    || champObj.archetype === 'Enchanter'
+    || (champObj.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it));
+}
+
 function getCombinedThreats() {
   const set = new Set(state.manualThreats);
   const counts = { healing: 0, shields: 0, tanks: 0, burst: 0, cc: 0, ap: 0, poke: 0 };
   const enemies = state.enemies.filter(Boolean);
   enemies.forEach(e => (e.tags || []).forEach(t => { if (counts[t] !== undefined) counts[t]++; }));
   const strongHealers = new Set(['Soraka', 'Yuumi', 'Dr. Mundo', 'Aatrox', 'Vladimir', 'Warwick', 'Sylas', 'Sona', 'Nami', 'Swain', 'Olaf', 'Milio', "Rek'Sai", 'Gwen', 'Fiora', 'Maokai']);
-  const SUSTAIN_CORE_ITEMS = new Set([
-    'Blade of the Ruined King', 'Bloodthirster', 'Sundered Sky', 'Riftmaker',
-    'Divine Sunderer', 'Redemption', 'Harmonic Echo', 'Goredrinker', 'Diadem of Songs'
-  ]);
   const enemyEnchanterCount = enemies.filter(e => e.archetype === 'Enchanter').length;
-  const enemyItemSustainCount = enemies.filter(e => (e.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it))).length;
-  const enemyDistinctSustainCount = enemies.filter(e =>
-    (e.tags || []).includes('healing')
-    || e.archetype === 'Enchanter'
-    || (e.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it))
-  ).length;
   if (
     counts.healing >= 2
     || enemies.some(e => strongHealers.has(e.name))
-    || (counts.healing >= 1 && (enemyEnchanterCount >= 1 || enemyDistinctSustainCount >= 3))
-    || enemyItemSustainCount >= 4
+    || (counts.healing >= 1 && enemyEnchanterCount >= 1)
+    || enemies.filter(healsInFights).length >= 3
   ) {
     set.add('healing');
   }

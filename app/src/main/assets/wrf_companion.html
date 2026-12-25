@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.17.0 -->
+<!-- OTA_ENGINE_VER: 4.18.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.17.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.18.0 • Patch 7.3h</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -3030,7 +3030,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.17.0';
+      const CURRENT_OTA_ENGINE_VER = '4.18.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -6187,7 +6187,7 @@
       function suggestSpares(ctx) {
         const {
           items, draftEnemyList, draftAdBurstCount, draftApBurstCount, group, isCritMeleeBuild, isCritCore2,
-          isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack
+          isSupportRole, isCritItem, threatSet, effArchetype, hasSuppressionEnemy, heldBack, draftCtx
         } = ctx;
 
         // ==================== 7. SPARE / FLEX COUNTER ITEMS (ALL 144 CHAMPS × ALL SCENARIOS) ====================
@@ -6332,16 +6332,20 @@
           }
 
           // 4) Healing / Sustain
-          if (spHealCnt >= 1 || threatSet.has('healing')) {
+          const healers = enList.filter(healsInFights);
+          // Always offered when the build has no room for it, and against one fed enemy who heals.
+          const needsAntiHeal = threatSet.has('healing') || healers.some(e => draftCtx?.fedEnemies?.has(e.name));
+          if (spHealCnt >= 1 || needsAntiHeal) {
             const p = threatSet.has('healing') ? 90 : 78;
-            if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', 'If healing snowballs: 50% GW + 30% Armor Pen');
+            const who = healers.length ? ` vs ${healers.map(e => e.name).join(', ')}` : '';
+            if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
             else if (group === 'AD_MELEE') {
-              addSpare(p, 'Chempunk Chainsword', 'ANTI-HEAL', '50% Grievous Wounds + HP/AD/Haste for fighters');
-              addSpare(p - 4, 'Mortal Reminder', 'ANTI-HEAL', '50% Grievous Wounds + 30% Armor Pen');
+              addSpare(p, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);
+              addSpare(p - 4, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
             } else if (group === 'AP' || group === 'ENCHANTER') {
-              addSpare(p, 'Morellonomicon', 'ANTI-HEAL', '50% Grievous Wounds vs enemy healers (2550g)');
+              addSpare(p, 'Morellonomicon', 'ANTI-HEAL', `50% Grievous Wounds${who || ' vs enemy healers'} (2550g)`);
             } else if (group === 'TANK') {
-              addSpare(p, 'Thornmail', 'ANTI-HEAL', '50% Grievous Wounds + Armor vs healing carries');
+              addSpare(p, 'Thornmail', 'ANTI-HEAL', `50% Grievous Wounds + Armor${who || ' vs healing carries'}`);
             }
           }
 
@@ -6419,7 +6423,12 @@
           // An item this draft asks for but the start has no room for comes first.
           const isHeldBack = (c) => heldBack.includes(c.item);
           cands.sort((a, z) => isHeldBack(z) - isHeldBack(a) || z.prio - a.prio);
-          return cands.slice(0, 3);
+          const spares = cands.slice(0, 3);
+          if (needsAntiHeal && !spares.some(c => isWrfAntiHeal(c.item))) {
+            const antiHeal = cands.find(c => isWrfAntiHeal(c.item));
+            if (antiHeal) spares[2] = antiHeal;
+          }
+          return spares;
         })();
 
         Object.assign(ctx, { spareItems });
@@ -7510,28 +7519,29 @@
       // =======================================================================
       // 7. TAB 2: iTERO 5-LANE DRAFT & COUNTER ANALYZER
       // =======================================================================
+      const SUSTAIN_CORE_ITEMS = new Set([
+        'Blade of the Ruined King', 'Bloodthirster', 'Sundered Sky', 'Riftmaker',
+        'Divine Sunderer', 'Redemption', 'Harmonic Echo', 'Goredrinker', 'Diadem of Songs'
+      ]);
+      /** Heals by kit, or through lifesteal and healing items in the champion's usual build. */
+      function healsInFights(champObj) {
+        return (champObj.tags || []).includes('healing')
+          || champObj.archetype === 'Enchanter'
+          || (champObj.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it));
+      }
+
       function getCombinedThreats() {
         const set = new Set(state.manualThreats);
         const counts = { healing: 0, shields: 0, tanks: 0, burst: 0, cc: 0, ap: 0, poke: 0 };
         const enemies = state.enemies.filter(Boolean);
         enemies.forEach(e => (e.tags || []).forEach(t => { if (counts[t] !== undefined) counts[t]++; }));
         const strongHealers = new Set(['Soraka', 'Yuumi', 'Dr. Mundo', 'Aatrox', 'Vladimir', 'Warwick', 'Sylas', 'Sona', 'Nami', 'Swain', 'Olaf', 'Milio', "Rek'Sai", 'Gwen', 'Fiora', 'Maokai']);
-        const SUSTAIN_CORE_ITEMS = new Set([
-          'Blade of the Ruined King', 'Bloodthirster', 'Sundered Sky', 'Riftmaker',
-          'Divine Sunderer', 'Redemption', 'Harmonic Echo', 'Goredrinker', 'Diadem of Songs'
-        ]);
         const enemyEnchanterCount = enemies.filter(e => e.archetype === 'Enchanter').length;
-        const enemyItemSustainCount = enemies.filter(e => (e.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it))).length;
-        const enemyDistinctSustainCount = enemies.filter(e =>
-          (e.tags || []).includes('healing')
-          || e.archetype === 'Enchanter'
-          || (e.build?.core || []).some(it => SUSTAIN_CORE_ITEMS.has(it))
-        ).length;
         if (
           counts.healing >= 2
           || enemies.some(e => strongHealers.has(e.name))
-          || (counts.healing >= 1 && (enemyEnchanterCount >= 1 || enemyDistinctSustainCount >= 3))
-          || enemyItemSustainCount >= 4
+          || (counts.healing >= 1 && enemyEnchanterCount >= 1)
+          || enemies.filter(healsInFights).length >= 3
         ) {
           set.add('healing');
         }
@@ -9213,7 +9223,7 @@
                 <div id="draft-spare-section" class="mt-2 rounded-xl p-2 bg-amber-500/8 border border-amber-400/35 space-y-1.5">
                   <div class="flex flex-wrap items-center justify-between gap-1.5">
                     <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">${(parseFloat(DB.patch || '7.3') >= 8.0 && state.myRole === 'Dragon') ? '⚡ 7th Slot / Flex Counters (Dragon Quest • Tap to Swap)' : '⚡ Spare / Flex Counters (Tap to Swap)'}</span>
-                    ${res.activeSpareSwap ? `<button type="button" data-action="clear-spare-swap" class="px-2 py-0.5 rounded-lg bg-obsidian border border-amber-400/50 text-[9px] font-black text-amber-200 hover:bg-amber-400 hover:text-obsidian transition">↺ Undo (${escapeHtml(res.activeSpareSwap.item)})</button>` : '<span class="text-[9px] text-slate-400">#1 pinned as FLEX in HUD</span>'}
+                    ${res.activeSpareSwap ? `<button type="button" data-action="clear-spare-swap" class="px-2 py-0.5 rounded-lg bg-obsidian border border-amber-400/50 text-[9px] font-black text-amber-200 hover:bg-amber-400 hover:text-obsidian transition">↺ Undo (${escapeHtml(res.activeSpareSwap.item)})</button>` : '<span class="text-[9px] text-slate-400">Also in the floating bar</span>'}
                   </div>
                   <div id="draft-spare-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                     ${res.spareItems.map((sp, spIdx) => `
@@ -10930,6 +10940,16 @@
       // =======================================================================
       const itemTip = (hint, why) => [hint, why?.answers.replace(/\.$/, ''), reasonLine(why?.basis)].filter(Boolean).join(' • ');
 
+      /** What a spare is for, short enough for the corner of its icon in the floating bar. */
+      const SPARE_BADGES = {
+        'ANTI-HEAL': 'HEAL', 'ANTI-SHIELD': 'SHIELD',
+        'VS AP': 'MAGIC', 'VS AP/CC': 'MAGIC', 'FLEX MR': 'MAGIC', 'FLEX MR/AS': 'MAGIC',
+        'QSS CLEANSE': 'CC', 'CLEANSE ALLY': 'CC', 'SPELL SHIELD': 'CC', TENACITY: 'CC', 'FLEX TENACITY': 'CC',
+        'ARMOR PEN': 'TANKS', 'MAGIC PEN': 'TANKS', 'TANK SHRED': 'TANKS', 'ARMOR SHRED': 'TANKS', '%HP SHRED': 'TANKS', '%HP BURN': 'TANKS',
+        'VS DIVE': 'BURST', 'VS BURST': 'BURST', 'VS AD': 'BURST', SURVIVE: 'BURST', REVIVE: 'BURST',
+        'VS CRIT': 'CRIT', 'VS CRIT/AS': 'CRIT'
+      };
+
       function buildAndroidOverlayPayload(payload) {
         if (!payload || !payload.champion) return null;
         const c = CHAMPS_BY_NAME[payload.champion];
@@ -10987,7 +11007,11 @@
           slots.push(makeSlot(payload.bootT3, true, Boolean(payload.bootSwapped), itemTip(bootFromTip, payload.bootWhy)));
         }
         const spareSlots = Array.isArray(payload.spareItems)
-          ? payload.spareItems.slice(0, 2).map(sp => makeSlot(sp.item, false, false, `${sp.tag}: ${sp.reason} (⇄ #${sp.targetIdx + 1} ${sp.replaceItem})`))
+          ? payload.spareItems.slice(0, 3).map(sp => ({
+              ...makeSlot(sp.item, false, false, `${sp.tag}: ${sp.reason} (⇄ #${sp.targetIdx + 1} ${sp.replaceItem})`),
+              badge: SPARE_BADGES[sp.tag] || 'FLEX',
+              swapSlot: sp.targetIdx
+            }))
           : [];
         const runes = Array.isArray(payload.runes) ? payload.runes.map(makeRuneSlot) : [];
         const spells = Array.isArray(payload.spells) ? payload.spells.map(makeSpellSlot) : [];

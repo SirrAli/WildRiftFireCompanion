@@ -497,7 +497,7 @@ function renderAnalyzerOutput(res, opts = {}) {
           <div id="draft-spare-section" class="mt-2 rounded-xl p-2 bg-amber-500/8 border border-amber-400/35 space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-1.5">
               <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">${(parseFloat(DB.patch || '7.3') >= 8.0 && state.myRole === 'Dragon') ? '⚡ 7th Slot / Flex Counters (Dragon Quest • Tap to Swap)' : '⚡ Spare / Flex Counters (Tap to Swap)'}</span>
-              ${res.activeSpareSwap ? `<button type="button" data-action="clear-spare-swap" class="px-2 py-0.5 rounded-lg bg-obsidian border border-amber-400/50 text-[9px] font-black text-amber-200 hover:bg-amber-400 hover:text-obsidian transition">↺ Undo (${escapeHtml(res.activeSpareSwap.item)})</button>` : '<span class="text-[9px] text-slate-400">#1 pinned as FLEX in HUD</span>'}
+              ${res.activeSpareSwap ? `<button type="button" data-action="clear-spare-swap" class="px-2 py-0.5 rounded-lg bg-obsidian border border-amber-400/50 text-[9px] font-black text-amber-200 hover:bg-amber-400 hover:text-obsidian transition">↺ Undo (${escapeHtml(res.activeSpareSwap.item)})</button>` : '<span class="text-[9px] text-slate-400">Also in the floating bar</span>'}
             </div>
             <div id="draft-spare-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
               ${res.spareItems.map((sp, spIdx) => `
