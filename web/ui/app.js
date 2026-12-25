@@ -104,9 +104,11 @@ async function initApp() {
       }
     }
     switchTab('analyzer');
+    restoreOverlayDraft();
     if (window.AndroidBridge && typeof window.AndroidBridge.onOverlayWebReady === 'function') {
       try { window.AndroidBridge.onOverlayWebReady(); } catch (_) {}
     }
+    offerFirstEnemy();
   } else {
     switchTab('guides');
   }
@@ -1087,6 +1089,8 @@ async function initApp() {
     } else if (action === 'close-picker-search') {
       setPickerSearchOpen(false);
       renderPickerGrid();
+    } else if (action === 'add-next-enemy') {
+      openNextEnemyPicker();
     } else if (action === 'open-picker') {
       openPicker(el.dataset.pickerType, el.dataset.slotIndex);
     } else if (action === 'hide-keyboard') {
@@ -1675,7 +1679,7 @@ async function initApp() {
         localStorage.removeItem('wrf_ota_last_check');
         window.AndroidBridge.resetOtaDatabase();
       } else {
-        showToast('Already using bundled Patch 7.3h database.');
+        showToast('Already using the bundled database.');
       }
     }
   });

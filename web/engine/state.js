@@ -3,7 +3,7 @@ const ENEMY_SLOT_LANES = ['Baron', 'Jungle', 'Mid', 'Dragon', 'Support'];
 const TIER_ORDER = { 'S+': 4, 'S': 3, 'A': 2, 'B': 1, 'C': 0 };
 
 const SWAP_MODES = [
-  { id: 'base',    label: 'Base 7.3h' },
+  { id: 'base',    label: 'Base' },
   { id: 'healing', label: 'vs Healing' },
   { id: 'shields', label: '🛡 vs Shields' },
   { id: 'crit',    label: '🎯 vs Heavy Crit' },

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v{{ENGINE_VERSION}} • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v{{ENGINE_VERSION}} </title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -142,7 +142,7 @@
               </h1>
               <span id="live-sync-dot" title="Live WildRiftFire Sync Status" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             </div>
-            <p id="patch-badge" class="truncate text-[11px] font-bold text-hexGold">Patch 7.3h</p>
+            <p id="patch-badge" class="truncate text-[11px] font-bold text-hexGold">Patch</p>
             <p id="header-subtitle" class="hidden lg:block text-[11px] text-slate-400 truncate">144 Champions • 128 Items • All 5 Lanes &amp; Live Draft HUD</p>
           </div>
         </div>
@@ -205,7 +205,7 @@
     <!-- Loading Skeleton -->
     <div id="db-loading" class="hex-card rounded-2xl p-8 text-center space-y-2">
       <div class="w-8 h-8 border-2 border-hexCyan border-t-transparent rounded-full animate-spin mx-auto"></div>
-      <div class="text-sm font-bold text-champagne">Loading Patch 7.3h Master Database...</div>
+      <div class="text-sm font-bold text-champagne">Loading Master Database...</div>
     </div>
 
     <!-- ==================== TAB 1: ALL-LANE GUIDES (144 CHAMPIONS) ==================== -->
@@ -235,7 +235,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-400">
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-sustainGreen"></span>
-          <span>Showing <strong id="guide-count" class="text-champagne">144</strong> champions across all 5 lanes • <strong id="verified-count" class="text-hexGold">95</strong> Verified Patch 7.3h Guides.</span>
+          <span>Showing <strong id="guide-count" class="text-champagne">144</strong> champions across all 5 lanes • <strong id="verified-count" class="text-hexGold">95</strong> Verified Patch <span data-patch></span> Guides.</span>
         </div>
         <span class="hidden sm:inline text-[11px] text-hexCyan font-semibold">Tap any item icon to inspect stats • Tap card for 8 Counter Swaps</span>
       </div>
@@ -353,12 +353,12 @@
       <div id="analyzer-output" class="hidden space-y-5"></div>
     </section>
 
-    <!-- ==================== TAB 3: WILD RIFT CHAMPION TIER LIST (PATCH 7.3h) ==================== -->
+    <!-- ==================== TAB 3: WILD RIFT CHAMPION TIER LIST ==================== -->
     <section id="view-tierlist" class="hidden space-y-4">
       <div class="hex-card rounded-2xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="page-title">Champion Tier List <span id="tierlist-patch-tag" class="font-sans text-xs text-hexCyan font-extrabold ml-1">Patch 7.3h</span></h2>
+            <h2 class="page-title">Champion Tier List <span id="tierlist-patch-tag" class="font-sans text-xs text-hexCyan font-extrabold ml-1">Patch <span data-patch></span></span></h2>
             <p class="text-xs text-slate-400">All 5 roles ranked S+ to C (by iTzSTU4RT / WildRiftFire). Tap any champion to open full guide.</p>
           </div>
           <button type="button" data-action="open-external" data-url="https://www.wildriftfire.com/tier-list" class="px-3 py-1.5 rounded-xl bg-obsidian border border-hexGold/45 hover:border-hexCyan text-xs font-extrabold text-hexGold hover:text-hexCyan transition">🔥 WildRiftFire ↗</button>
@@ -394,7 +394,7 @@
               class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-obsidian border border-slate-700/80 text-sm text-champagne placeholder-slate-500 focus:outline-none focus:border-hexCyan transition" />
           </div>
           <div class="text-xs text-slate-400">
-            Showing <strong id="item-count" class="text-champagne">128</strong> Patch 7.3h items.
+            Showing <strong id="item-count" class="text-champagne">128</strong> Patch <span data-patch></span> items.
           </div>
         </div>
         <div id="item-cat-filters" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
@@ -488,21 +488,21 @@
           </div>
           <div class="space-y-2">
             <h2 class="text-sm sm:text-base font-black text-threatRed uppercase tracking-wide">
-              Removed Mechanics &amp; Strict Patch 7.3h Blacklist
+              Removed Mechanics &amp; Patch <span data-patch></span> Blacklist
             </h2>
             <p class="text-xs sm:text-sm text-champagne/90 leading-relaxed">
-              Permanently removed from Summoner's Rift (Patches 7.1–7.3h) and filtered out across all recommendations:
+              Permanently removed from Summoner's Rift (Patches 7.1–<span data-patch></span>) and filtered out across all recommendations:
             </p>
             <div id="meta-blacklist-chips" class="flex flex-wrap gap-1.5 pt-1"></div>
           </div>
         </div>
       </div>
 
-      <!-- Complete WildRiftFire Patch 7.3h Notes (Champions, Items, Teleport, Battlefield, ARAM, System) -->
+      <!-- Complete WildRiftFire Patch Notes (Champions, Items, Teleport, Battlefield, ARAM, System) -->
       <div class="hex-card rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h2 id="meta-patch-title" class="page-title">Patch Notes – Patch 7.3h</h2>
+            <h2 id="meta-patch-title" class="page-title">Patch Notes</h2>
             <p class="text-xs text-slate-400">Complete Champion buffs/nerfs, Item changes, Teleport cooldown, Bounty System, AAA ARAM &amp; VFX updates.</p>
           </div>
           <div class="flex items-center gap-1.5">
@@ -519,7 +519,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-black text-champagne">Tier 2 → Tier 3 Boot Upgrades (Unlocks at 10:00)</h2>
-            <p class="text-xs text-slate-400 mt-0.5">All 7 upgrade lines with HD icons &amp; verified Patch 7.3h values. Tap any boot to inspect.</p>
+            <p class="text-xs text-slate-400 mt-0.5">All 7 upgrade lines with HD icons &amp; Patch <span data-patch></span> values. Tap any boot to inspect.</p>
           </div>
           <span class="px-2.5 py-1 rounded-full bg-hexCyan/15 border border-hexCyan/45 text-hexCyan text-xs font-bold self-start">100% Real Icons</span>
         </div>
@@ -529,7 +529,7 @@
               <tr class="border-b border-hexGold/25 text-hexGold uppercase text-[11px] tracking-wider">
                 <th class="py-2.5 pr-4">Tier 2 Boots</th>
                 <th class="py-2.5 px-4">Tier 3 Upgrade (10:00+)</th>
-                <th class="py-2.5 pl-4">Patch 7.3h Stats &amp; Passive</th>
+                <th class="py-2.5 pl-4">Stats &amp; Passive</th>
               </tr>
             </thead>
             <tbody id="meta-boots-tbody" class="divide-y divide-slate-800/80"></tbody>
@@ -541,7 +541,7 @@
       <div class="hex-card rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h2 class="text-base font-black text-champagne">Complete Patch 7.3h Runes (13 Keystones + 39 Minor)</h2>
+            <h2 class="text-base font-black text-champagne">Complete Patch <span data-patch></span> Runes (13 Keystones + 39 Minor)</h2>
             <p class="text-xs text-slate-400">Includes Ice Overlord, Guardian, Legend: Haste, and the Sorcery tree (Inspiration removed).</p>
           </div>
           <span class="px-2.5 py-1 rounded-full bg-sustainGreen/15 border border-sustainGreen/45 text-sustainGreen text-xs font-bold">52 Runes</span>
@@ -561,7 +561,7 @@
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h2 class="text-sm sm:text-base font-black text-hexCyan">⚡ Zero-Touch WildRiftFire Auto-Sync (No APK Rebuild)</h2>
-            <p class="text-xs text-slate-300 mt-0.5">Running: <strong id="ota-status-label" class="text-hexGold">Patch 7.3h</strong> • Custom Loadouts protected: <strong id="custom-loadouts-count" class="text-emerald-300">0</strong></p>
+            <p class="text-xs text-slate-300 mt-0.5">Running: <strong id="ota-status-label" class="text-hexGold">Patch <span data-patch></span></strong> • Custom Loadouts protected: <strong id="custom-loadouts-count" class="text-emerald-300">0</strong></p>
           </div>
           <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-obsidian border border-slate-700 text-xs font-bold text-champagne cursor-pointer">
             <input id="chk-wrf-autosync" type="checkbox" checked class="accent-cyan-400 w-4 h-4" />
@@ -644,7 +644,7 @@
         <div>
           <div class="flex items-center gap-1.5">
             <span id="hud-champ-name" class="text-xs font-black text-champagne leading-tight">Caitlyn</span>
-            <span id="hud-counter-tag" class="px-1.5 py-0.5 rounded bg-hexCyan/15 border border-hexCyan/45 text-[9px] font-extrabold text-hexCyan uppercase">Base 7.3h</span>
+            <span id="hud-counter-tag" class="px-1.5 py-0.5 rounded bg-hexCyan/15 border border-hexCyan/45 text-[9px] font-extrabold text-hexCyan uppercase">Base</span>
           </div>
           <div id="hud-sustain-tag" class="text-[10px] text-sustainGreen font-bold leading-tight mt-0.5 truncate max-w-[150px]">♥ BT + Bloodline</div>
         </div>
@@ -687,6 +687,7 @@
 
   <!-- Floating Quick-Jump Capsule (Dynamic Section Stepper: Tap = Prev/Next Section • Hold = Top/Bottom) -->
   <div id="draft-quick-nav" style="z-index: 940;" class="fixed bottom-4 right-3 sm:bottom-5 sm:right-4 hidden flex flex-col items-center p-1 gap-1 rounded-full bg-obsidian/90 backdrop-blur-md border border-hexCyan/50 shadow-2xl select-none">
+    <button type="button" id="btn-draft-add-enemy" data-action="add-next-enemy" title="Add the next enemy" aria-label="Add the next enemy" class="hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-hexCyan text-obsidian font-black flex flex-col items-center justify-center leading-none select-none"><span class="text-[13px] leading-none">+</span><span id="draft-add-enemy-count" class="text-[9px] leading-none">0/5</span></button>
     <button type="button" id="btn-draft-nav-up" data-action="jump-draft-enemies" title="Tap: Previous Section • Hold: Jump to Top" aria-label="Previous Section (Hold for Top)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-cardLight/90 border border-hexCyan/60 text-hexCyan hover:bg-hexCyan hover:text-obsidian font-black text-xs sm:text-sm flex items-center justify-center transition select-none">▲</button>
     <button type="button" id="btn-draft-nav-down" data-action="jump-draft-counters" title="Tap: Next Section • Hold: Jump to Bottom" aria-label="Next Section (Hold for Bottom)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-cardLight/90 border border-hexGold/60 text-hexGold hover:bg-hexGold hover:text-obsidian font-black text-xs sm:text-sm flex items-center justify-center transition select-none">▼</button>
   </div>

@@ -191,6 +191,7 @@ function reportAppUpdateOnStart() {
 }
 
 function renderAppVersion() {
+  document.querySelectorAll('[data-patch]').forEach(el => { el.textContent = DB.patch; });
   const badge = document.getElementById('patch-badge');
   if (badge) badge.textContent = `${DB.patch} • v${CURRENT_OTA_ENGINE_VER}`;
   document.title = `Wild Rift Fire Companion v${CURRENT_OTA_ENGINE_VER} • Patch ${DB.patch}`;

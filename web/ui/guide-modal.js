@@ -294,7 +294,7 @@ function renderGuideModal() {
 
         <!-- Visual Runes + Summoner Spells (WildRiftFire Circular Style) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <!-- Patch 7.3h Visual Rune Page -->
+          <!-- Visual Rune Page -->
           <div class="lg:col-span-7 rounded-xl p-4 bg-obsidian/90 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/35'} space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-hexGold">Patch ${escapeHtml(DB.patch)} Rune Page <span class="text-slate-400 font-semibold normal-case">(Tap to inspect)</span></div>

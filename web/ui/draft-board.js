@@ -164,7 +164,7 @@ function renderDraftBoard() {
       </div>
       <div class="grid grid-cols-3 gap-1.5">
         ${bans.map(b => `
-          <button type="button" data-action="open-guide" data-champ="${escapeHtml(b.champ.name)}" class="p-1.5 rounded-xl bg-obsidian/90 border border-threatRed/35 hover:border-threatRed flex items-center gap-1.5 min-w-0 text-left transition">
+          <button type="button" data-action="open-guide" data-champ="${escapeHtml(b.champ.name)}" class="ban-tile p-1.5 rounded-xl bg-obsidian/90 border border-threatRed/35 hover:border-threatRed flex items-center gap-1.5 min-w-0 text-left transition">
             <div class="w-7 h-7 rounded-lg overflow-hidden border border-threatRed/50 shrink-0">${renderChampImg(b.champ)}</div>
             <div class="min-w-0">
               <div class="text-[10px] font-black text-champagne truncate">${escapeHtml(b.champ.name)}</div>
@@ -263,7 +263,7 @@ function renderDraftBoard() {
         </div>
         <span class="text-[10px] font-bold truncate w-full text-center ${isSwapSource ? 'text-hexGold' : (isFed ? 'text-amber-300' : (e ? 'text-rose-200' : (isSwapTarget || isDirectMirror ? 'text-hexCyan/85' : 'text-slate-500')))}">${e ? escapeHtml(e.name) : (isSwapTarget ? 'Move Here' : 'Pick')}</span>
       </button>
-      <button type="button" data-action="swap-enemy-slot" data-slot-index="${idx}" title="${e ? `Tap to swap ${e.name} with another lane` : `Tap to move swapped enemy to ${slotLane}`}" class="w-full py-1 px-1 rounded-lg border flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide leading-none transition ${lanePillCls}">
+      <button type="button" data-action="swap-enemy-slot" data-slot-index="${idx}" title="${e ? `Tap to swap ${e.name} with another lane` : `Tap to move swapped enemy to ${slotLane}`}" class="enemy-lane-label w-full py-1 px-1 rounded-lg border flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide leading-none transition ${lanePillCls}">
         ${renderLaneIcon(slotLane, 'w-3 h-3 shrink-0')}
         <span class="truncate">${escapeHtml(slotLane)}</span>
       </button>
@@ -398,6 +398,7 @@ function renderDraftBoard() {
   }
 
   syncInGameFocusBtn();
+  saveOverlayDraft();
 }
 
 function syncInGameFocusBtn() {
@@ -600,6 +601,7 @@ function renderPickerEnemyChain() {
     : '';
 
   bar.innerHTML = `
+    <button type="button" data-action="close-picker" title="Back to the draft" aria-label="Back to the draft" class="picker-slim-only shrink-0 h-[38px] w-[34px] rounded-xl border border-slate-700 bg-obsidian text-slate-300 text-sm font-black">←</button>
     <div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div>
     ${clearAllBtnHtml}
     ${swapBtnHtml}
@@ -637,6 +639,7 @@ function openPicker(type, slotIndex) {
     state.pickerRoleFilter = ENEMY_SLOT_LANES[state.pickerTarget.slotIndex] || 'All';
   }
   updatePickerHeaderTitle();
+  document.getElementById('picker-modal').classList.toggle('enemy-mode', type === 'enemy');
   const autoBtn = document.getElementById('picker-auto-btn');
   autoBtn.classList.toggle('hidden', type !== 'myChamp' && type !== 'allyPartner');
   autoBtn.textContent = type === 'allyPartner' ? 'None (Clear)' : 'AUTO Counter';
@@ -651,6 +654,18 @@ function openPicker(type, slotIndex) {
   if (pickerGridEl) pickerGridEl.scrollTop = 0;
   // Never auto-open the keyboard on mobile (Portrait, Landscape, or Overlay) — only open on explicit search tap!
   dismissKeyboard();
+}
+
+function openNextEnemyPicker() {
+  const idx = state.enemies.findIndex(e => !e);
+  if (idx !== -1) openPicker('enemy', idx);
+}
+
+// The first thing a new draft needs is the enemies, so the floating window starts there.
+function offerFirstEnemy() {
+  if (!IS_OVERLAY_MODE || !DB || state.lastAnalysis || state.enemies.some(Boolean)) return;
+  if (state.activeTab !== 'analyzer' || document.querySelector('[id$="-modal"]:not(.hidden)')) return;
+  openNextEnemyPicker();
 }
 
 function dismissKeyboard() {
@@ -687,7 +702,7 @@ function closePicker(picked = false, onClosed = null) {
 }
 
 window.openBaseBuildPickerFromOverlay = function () {
-  if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
+  syncUserPrefs();
   openPicker('baseBuild', 0);
 };
 

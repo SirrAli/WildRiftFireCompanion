@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.22.0 -->
+<!-- OTA_ENGINE_VER: 4.23.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.22.0 • Patch 7.3h</title>
+  <title>Wild Rift Fire Companion v4.23.0 </title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -142,7 +142,25 @@
     }
     body.overlay-compact #draft-quick-nav {
       bottom: 0.65rem;
-      right: 0.6rem;
+      right: 0.3rem;
+    }
+    /* A free strip for the round buttons, so they never cover a champion's X or a Hide button */
+    body.overlay-compact.has-draft-nav main { padding-right: 48px !important; }
+    /* Three ban names do not fit beside their pictures in half a window */
+    body.overlay-compact .ban-tile { flex-direction: column; gap: 3px; text-align: center; }
+    body.overlay-compact .ban-tile > div:last-child { width: 100%; }
+    body.overlay-compact .enemy-lane-label { padding-left: 0; padding-right: 0; gap: 2px; letter-spacing: 0; }
+
+    /* Picking enemies in a low window: two slim bars, the rest is champions */
+    .picker-slim-only { display: none; }
+    @media (max-height: 480px) {
+      body.overlay-compact #picker-modal { padding: 3px; }
+      body.overlay-compact #picker-modal > div { max-height: 100%; border-radius: 12px; }
+      body.overlay-compact #picker-modal.enemy-mode .picker-hdr-bar { display: none; }
+      body.overlay-compact #picker-modal.enemy-mode .picker-slim-only { display: block; }
+      body.overlay-compact #picker-modal.enemy-mode #picker-enemy-chain { padding: 1px 6px; }
+      body.overlay-compact #picker-modal.enemy-mode .picker-search-bar { padding: 1px 6px; }
+      body.overlay-compact #picker-modal.enemy-mode #picker-grid { gap: 5px; padding: 5px 6px; }
     }
     body.overlay-compact #view-analyzer {
       gap: 0.65rem;
@@ -1053,7 +1071,7 @@
               </h1>
               <span id="live-sync-dot" title="Live WildRiftFire Sync Status" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             </div>
-            <p id="patch-badge" class="truncate text-[11px] font-bold text-hexGold">Patch 7.3h</p>
+            <p id="patch-badge" class="truncate text-[11px] font-bold text-hexGold">Patch</p>
             <p id="header-subtitle" class="hidden lg:block text-[11px] text-slate-400 truncate">144 Champions • 128 Items • All 5 Lanes &amp; Live Draft HUD</p>
           </div>
         </div>
@@ -1116,7 +1134,7 @@
     <!-- Loading Skeleton -->
     <div id="db-loading" class="hex-card rounded-2xl p-8 text-center space-y-2">
       <div class="w-8 h-8 border-2 border-hexCyan border-t-transparent rounded-full animate-spin mx-auto"></div>
-      <div class="text-sm font-bold text-champagne">Loading Patch 7.3h Master Database...</div>
+      <div class="text-sm font-bold text-champagne">Loading Master Database...</div>
     </div>
 
     <!-- ==================== TAB 1: ALL-LANE GUIDES (144 CHAMPIONS) ==================== -->
@@ -1146,7 +1164,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-400">
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-sustainGreen"></span>
-          <span>Showing <strong id="guide-count" class="text-champagne">144</strong> champions across all 5 lanes • <strong id="verified-count" class="text-hexGold">95</strong> Verified Patch 7.3h Guides.</span>
+          <span>Showing <strong id="guide-count" class="text-champagne">144</strong> champions across all 5 lanes • <strong id="verified-count" class="text-hexGold">95</strong> Verified Patch <span data-patch></span> Guides.</span>
         </div>
         <span class="hidden sm:inline text-[11px] text-hexCyan font-semibold">Tap any item icon to inspect stats • Tap card for 8 Counter Swaps</span>
       </div>
@@ -1264,12 +1282,12 @@
       <div id="analyzer-output" class="hidden space-y-5"></div>
     </section>
 
-    <!-- ==================== TAB 3: WILD RIFT CHAMPION TIER LIST (PATCH 7.3h) ==================== -->
+    <!-- ==================== TAB 3: WILD RIFT CHAMPION TIER LIST ==================== -->
     <section id="view-tierlist" class="hidden space-y-4">
       <div class="hex-card rounded-2xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="page-title">Champion Tier List <span id="tierlist-patch-tag" class="font-sans text-xs text-hexCyan font-extrabold ml-1">Patch 7.3h</span></h2>
+            <h2 class="page-title">Champion Tier List <span id="tierlist-patch-tag" class="font-sans text-xs text-hexCyan font-extrabold ml-1">Patch <span data-patch></span></span></h2>
             <p class="text-xs text-slate-400">All 5 roles ranked S+ to C (by iTzSTU4RT / WildRiftFire). Tap any champion to open full guide.</p>
           </div>
           <button type="button" data-action="open-external" data-url="https://www.wildriftfire.com/tier-list" class="px-3 py-1.5 rounded-xl bg-obsidian border border-hexGold/45 hover:border-hexCyan text-xs font-extrabold text-hexGold hover:text-hexCyan transition">🔥 WildRiftFire ↗</button>
@@ -1305,7 +1323,7 @@
               class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-obsidian border border-slate-700/80 text-sm text-champagne placeholder-slate-500 focus:outline-none focus:border-hexCyan transition" />
           </div>
           <div class="text-xs text-slate-400">
-            Showing <strong id="item-count" class="text-champagne">128</strong> Patch 7.3h items.
+            Showing <strong id="item-count" class="text-champagne">128</strong> Patch <span data-patch></span> items.
           </div>
         </div>
         <div id="item-cat-filters" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
@@ -1399,21 +1417,21 @@
           </div>
           <div class="space-y-2">
             <h2 class="text-sm sm:text-base font-black text-threatRed uppercase tracking-wide">
-              Removed Mechanics &amp; Strict Patch 7.3h Blacklist
+              Removed Mechanics &amp; Patch <span data-patch></span> Blacklist
             </h2>
             <p class="text-xs sm:text-sm text-champagne/90 leading-relaxed">
-              Permanently removed from Summoner's Rift (Patches 7.1–7.3h) and filtered out across all recommendations:
+              Permanently removed from Summoner's Rift (Patches 7.1–<span data-patch></span>) and filtered out across all recommendations:
             </p>
             <div id="meta-blacklist-chips" class="flex flex-wrap gap-1.5 pt-1"></div>
           </div>
         </div>
       </div>
 
-      <!-- Complete WildRiftFire Patch 7.3h Notes (Champions, Items, Teleport, Battlefield, ARAM, System) -->
+      <!-- Complete WildRiftFire Patch Notes (Champions, Items, Teleport, Battlefield, ARAM, System) -->
       <div class="hex-card rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h2 id="meta-patch-title" class="page-title">Patch Notes – Patch 7.3h</h2>
+            <h2 id="meta-patch-title" class="page-title">Patch Notes</h2>
             <p class="text-xs text-slate-400">Complete Champion buffs/nerfs, Item changes, Teleport cooldown, Bounty System, AAA ARAM &amp; VFX updates.</p>
           </div>
           <div class="flex items-center gap-1.5">
@@ -1430,7 +1448,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-black text-champagne">Tier 2 → Tier 3 Boot Upgrades (Unlocks at 10:00)</h2>
-            <p class="text-xs text-slate-400 mt-0.5">All 7 upgrade lines with HD icons &amp; verified Patch 7.3h values. Tap any boot to inspect.</p>
+            <p class="text-xs text-slate-400 mt-0.5">All 7 upgrade lines with HD icons &amp; Patch <span data-patch></span> values. Tap any boot to inspect.</p>
           </div>
           <span class="px-2.5 py-1 rounded-full bg-hexCyan/15 border border-hexCyan/45 text-hexCyan text-xs font-bold self-start">100% Real Icons</span>
         </div>
@@ -1440,7 +1458,7 @@
               <tr class="border-b border-hexGold/25 text-hexGold uppercase text-[11px] tracking-wider">
                 <th class="py-2.5 pr-4">Tier 2 Boots</th>
                 <th class="py-2.5 px-4">Tier 3 Upgrade (10:00+)</th>
-                <th class="py-2.5 pl-4">Patch 7.3h Stats &amp; Passive</th>
+                <th class="py-2.5 pl-4">Stats &amp; Passive</th>
               </tr>
             </thead>
             <tbody id="meta-boots-tbody" class="divide-y divide-slate-800/80"></tbody>
@@ -1452,7 +1470,7 @@
       <div class="hex-card rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h2 class="text-base font-black text-champagne">Complete Patch 7.3h Runes (13 Keystones + 39 Minor)</h2>
+            <h2 class="text-base font-black text-champagne">Complete Patch <span data-patch></span> Runes (13 Keystones + 39 Minor)</h2>
             <p class="text-xs text-slate-400">Includes Ice Overlord, Guardian, Legend: Haste, and the Sorcery tree (Inspiration removed).</p>
           </div>
           <span class="px-2.5 py-1 rounded-full bg-sustainGreen/15 border border-sustainGreen/45 text-sustainGreen text-xs font-bold">52 Runes</span>
@@ -1472,7 +1490,7 @@
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h2 class="text-sm sm:text-base font-black text-hexCyan">⚡ Zero-Touch WildRiftFire Auto-Sync (No APK Rebuild)</h2>
-            <p class="text-xs text-slate-300 mt-0.5">Running: <strong id="ota-status-label" class="text-hexGold">Patch 7.3h</strong> • Custom Loadouts protected: <strong id="custom-loadouts-count" class="text-emerald-300">0</strong></p>
+            <p class="text-xs text-slate-300 mt-0.5">Running: <strong id="ota-status-label" class="text-hexGold">Patch <span data-patch></span></strong> • Custom Loadouts protected: <strong id="custom-loadouts-count" class="text-emerald-300">0</strong></p>
           </div>
           <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-obsidian border border-slate-700 text-xs font-bold text-champagne cursor-pointer">
             <input id="chk-wrf-autosync" type="checkbox" checked class="accent-cyan-400 w-4 h-4" />
@@ -1555,7 +1573,7 @@
         <div>
           <div class="flex items-center gap-1.5">
             <span id="hud-champ-name" class="text-xs font-black text-champagne leading-tight">Caitlyn</span>
-            <span id="hud-counter-tag" class="px-1.5 py-0.5 rounded bg-hexCyan/15 border border-hexCyan/45 text-[9px] font-extrabold text-hexCyan uppercase">Base 7.3h</span>
+            <span id="hud-counter-tag" class="px-1.5 py-0.5 rounded bg-hexCyan/15 border border-hexCyan/45 text-[9px] font-extrabold text-hexCyan uppercase">Base</span>
           </div>
           <div id="hud-sustain-tag" class="text-[10px] text-sustainGreen font-bold leading-tight mt-0.5 truncate max-w-[150px]">♥ BT + Bloodline</div>
         </div>
@@ -1598,6 +1616,7 @@
 
   <!-- Floating Quick-Jump Capsule (Dynamic Section Stepper: Tap = Prev/Next Section • Hold = Top/Bottom) -->
   <div id="draft-quick-nav" style="z-index: 940;" class="fixed bottom-4 right-3 sm:bottom-5 sm:right-4 hidden flex flex-col items-center p-1 gap-1 rounded-full bg-obsidian/90 backdrop-blur-md border border-hexCyan/50 shadow-2xl select-none">
+    <button type="button" id="btn-draft-add-enemy" data-action="add-next-enemy" title="Add the next enemy" aria-label="Add the next enemy" class="hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-hexCyan text-obsidian font-black flex flex-col items-center justify-center leading-none select-none"><span class="text-[13px] leading-none">+</span><span id="draft-add-enemy-count" class="text-[9px] leading-none">0/5</span></button>
     <button type="button" id="btn-draft-nav-up" data-action="jump-draft-enemies" title="Tap: Previous Section • Hold: Jump to Top" aria-label="Previous Section (Hold for Top)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-cardLight/90 border border-hexCyan/60 text-hexCyan hover:bg-hexCyan hover:text-obsidian font-black text-xs sm:text-sm flex items-center justify-center transition select-none">▲</button>
     <button type="button" id="btn-draft-nav-down" data-action="jump-draft-counters" title="Tap: Next Section • Hold: Jump to Bottom" aria-label="Next Section (Hold for Bottom)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-cardLight/90 border border-hexGold/60 text-hexGold hover:bg-hexGold hover:text-obsidian font-black text-xs sm:text-sm flex items-center justify-center transition select-none">▼</button>
   </div>
@@ -1616,7 +1635,7 @@
       const TIER_ORDER = { 'S+': 4, 'S': 3, 'A': 2, 'B': 1, 'C': 0 };
 
       const SWAP_MODES = [
-        { id: 'base',    label: 'Base 7.3h' },
+        { id: 'base',    label: 'Base' },
         { id: 'healing', label: 'vs Healing' },
         { id: 'shields', label: '🛡 vs Shields' },
         { id: 'crit',    label: '🎯 vs Heavy Crit' },
@@ -2527,7 +2546,14 @@
         } catch (_) {}
       }
 
+      // Android calls this without an argument each time the draft window opens.
       window.syncUserPrefsFromStorage = function (forceRefresh = false) {
+        const changed = syncUserPrefs(forceRefresh);
+        if (!forceRefresh) offerFirstEnemy();
+        return changed;
+      };
+
+      function syncUserPrefs(forceRefresh = false) {
         let changed = false;
         try {
           const rawCb = localStorage.getItem('wrf_custom_builds_v1') || '{}';
@@ -2622,7 +2648,59 @@
             .catch(() => {});
         }
         return changed;
-      };
+      }
+
+      // === THE FLOATING WINDOW'S DRAFT ===
+      // Its page is thrown away when the window is closed or Android needs the memory. A draft from the
+      // last few minutes comes back, so a wrong tap on the window's X does not cost the picks.
+      const OVERLAY_DRAFT_KEY = 'wrf_overlay_draft_v1';
+      const OVERLAY_DRAFT_MS = 10 * 60 * 1000;
+      let overlayDraftReady = false; // the empty board drawn at start must not overwrite the saved one
+
+      function overlayDraftPicks() {
+        const name = c => c?.name || '';
+        return {
+          myRole: state.myRole, myChamp: name(state.myChamp), ally: name(state.allyPartner), allySpell: state.allyPartnerSpell || '',
+          enemies: state.enemies.map(name), fed: [...state.fedEnemies], threats: [...state.manualThreats],
+          excluded: [...state.excludedCounters], computed: Boolean(state.lastAnalysis)
+        };
+      }
+
+      let lastSavedOverlayDraft = '';
+      function saveOverlayDraft() {
+        if (!IS_OVERLAY_MODE || !overlayDraftReady) return;
+        const picks = overlayDraftPicks(), str = JSON.stringify(picks);
+        if (str === lastSavedOverlayDraft) return; // a redraw is not a change, so it does not make the draft younger
+        lastSavedOverlayDraft = str;
+        try { localStorage.setItem(OVERLAY_DRAFT_KEY, JSON.stringify({ t: Date.now(), ...picks })); } catch (_) {}
+      }
+
+      function restoreOverlayDraft() {
+        if (!IS_OVERLAY_MODE) return;
+        overlayDraftReady = true;
+        try {
+          const d = JSON.parse(localStorage.getItem(OVERLAY_DRAFT_KEY) || 'null');
+          const age = Date.now() - d?.t;
+          if (!d || !(age >= 0 && age < OVERLAY_DRAFT_MS) || !Array.isArray(d.enemies)) return;
+          if (!d.myChamp && !d.ally && !d.enemies.some(Boolean)) return;
+          const champ = n => CHAMPS_BY_NAME[n] || null;
+          const names = list => (Array.isArray(list) ? list : []).filter(champ);
+          if (ALL_ROLES.includes(d.myRole)) state.myRole = d.myRole;
+          state.myChamp = champ(d.myChamp);
+          state.allyPartner = champ(d.ally);
+          state.allyPartnerSpell = (state.allyPartner && d.allySpell) || null;
+          state.enemies = state.enemies.map((_, i) => champ(d.enemies[i]));
+          state.fedEnemies = new Set(names(d.fed));
+          state.excludedCounters = new Set(names(d.excluded));
+          state.manualThreats = new Set((Array.isArray(d.threats) ? d.threats : []).filter(id => THREAT_DEFS.some(t => t.id === id)));
+          if (d.computed) {
+            // Only drawn, not sent to the bar: it may hold a build the player pinned since.
+            state.lastAnalysis = computeLocalAnalysis();
+            renderAnalyzerOutput(state.lastAnalysis, { scroll: false });
+          }
+          renderDraftBoard();
+        } catch (_) {}
+      }
 
       function saveFavorites() {
         try {
@@ -3030,7 +3108,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.22.0';
+      const CURRENT_OTA_ENGINE_VER = '4.23.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -3222,6 +3300,7 @@
       }
 
       function renderAppVersion() {
+        document.querySelectorAll('[data-patch]').forEach(el => { el.textContent = DB.patch; });
         const badge = document.getElementById('patch-badge');
         if (badge) badge.textContent = `${DB.patch} • v${CURRENT_OTA_ENGINE_VER}`;
         document.title = `Wild Rift Fire Companion v${CURRENT_OTA_ENGINE_VER} • Patch ${DB.patch}`;
@@ -7266,7 +7345,7 @@
 
               <!-- Visual Runes + Summoner Spells (WildRiftFire Circular Style) -->
               <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <!-- Patch 7.3h Visual Rune Page -->
+                <!-- Visual Rune Page -->
                 <div class="lg:col-span-7 rounded-xl p-4 bg-obsidian/90 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/35'} space-y-3">
                   <div class="flex items-center justify-between gap-2">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-hexGold">Patch ${escapeHtml(DB.patch)} Rune Page <span class="text-slate-400 font-semibold normal-case">(Tap to inspect)</span></div>
@@ -8071,7 +8150,7 @@
             </div>
             <div class="grid grid-cols-3 gap-1.5">
               ${bans.map(b => `
-                <button type="button" data-action="open-guide" data-champ="${escapeHtml(b.champ.name)}" class="p-1.5 rounded-xl bg-obsidian/90 border border-threatRed/35 hover:border-threatRed flex items-center gap-1.5 min-w-0 text-left transition">
+                <button type="button" data-action="open-guide" data-champ="${escapeHtml(b.champ.name)}" class="ban-tile p-1.5 rounded-xl bg-obsidian/90 border border-threatRed/35 hover:border-threatRed flex items-center gap-1.5 min-w-0 text-left transition">
                   <div class="w-7 h-7 rounded-lg overflow-hidden border border-threatRed/50 shrink-0">${renderChampImg(b.champ)}</div>
                   <div class="min-w-0">
                     <div class="text-[10px] font-black text-champagne truncate">${escapeHtml(b.champ.name)}</div>
@@ -8170,7 +8249,7 @@
               </div>
               <span class="text-[10px] font-bold truncate w-full text-center ${isSwapSource ? 'text-hexGold' : (isFed ? 'text-amber-300' : (e ? 'text-rose-200' : (isSwapTarget || isDirectMirror ? 'text-hexCyan/85' : 'text-slate-500')))}">${e ? escapeHtml(e.name) : (isSwapTarget ? 'Move Here' : 'Pick')}</span>
             </button>
-            <button type="button" data-action="swap-enemy-slot" data-slot-index="${idx}" title="${e ? `Tap to swap ${e.name} with another lane` : `Tap to move swapped enemy to ${slotLane}`}" class="w-full py-1 px-1 rounded-lg border flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide leading-none transition ${lanePillCls}">
+            <button type="button" data-action="swap-enemy-slot" data-slot-index="${idx}" title="${e ? `Tap to swap ${e.name} with another lane` : `Tap to move swapped enemy to ${slotLane}`}" class="enemy-lane-label w-full py-1 px-1 rounded-lg border flex items-center justify-center gap-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide leading-none transition ${lanePillCls}">
               ${renderLaneIcon(slotLane, 'w-3 h-3 shrink-0')}
               <span class="truncate">${escapeHtml(slotLane)}</span>
             </button>
@@ -8305,6 +8384,7 @@
         }
 
         syncInGameFocusBtn();
+        saveOverlayDraft();
       }
 
       function syncInGameFocusBtn() {
@@ -8507,6 +8587,7 @@
           : '';
 
         bar.innerHTML = `
+          <button type="button" data-action="close-picker" title="Back to the draft" aria-label="Back to the draft" class="picker-slim-only shrink-0 h-[38px] w-[34px] rounded-xl border border-slate-700 bg-obsidian text-slate-300 text-sm font-black">←</button>
           <div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div>
           ${clearAllBtnHtml}
           ${swapBtnHtml}
@@ -8544,6 +8625,7 @@
           state.pickerRoleFilter = ENEMY_SLOT_LANES[state.pickerTarget.slotIndex] || 'All';
         }
         updatePickerHeaderTitle();
+        document.getElementById('picker-modal').classList.toggle('enemy-mode', type === 'enemy');
         const autoBtn = document.getElementById('picker-auto-btn');
         autoBtn.classList.toggle('hidden', type !== 'myChamp' && type !== 'allyPartner');
         autoBtn.textContent = type === 'allyPartner' ? 'None (Clear)' : 'AUTO Counter';
@@ -8558,6 +8640,18 @@
         if (pickerGridEl) pickerGridEl.scrollTop = 0;
         // Never auto-open the keyboard on mobile (Portrait, Landscape, or Overlay) — only open on explicit search tap!
         dismissKeyboard();
+      }
+
+      function openNextEnemyPicker() {
+        const idx = state.enemies.findIndex(e => !e);
+        if (idx !== -1) openPicker('enemy', idx);
+      }
+
+      // The first thing a new draft needs is the enemies, so the floating window starts there.
+      function offerFirstEnemy() {
+        if (!IS_OVERLAY_MODE || !DB || state.lastAnalysis || state.enemies.some(Boolean)) return;
+        if (state.activeTab !== 'analyzer' || document.querySelector('[id$="-modal"]:not(.hidden)')) return;
+        openNextEnemyPicker();
       }
 
       function dismissKeyboard() {
@@ -8594,7 +8688,7 @@
       }
 
       window.openBaseBuildPickerFromOverlay = function () {
-        if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
+        syncUserPrefs();
         openPicker('baseBuild', 0);
       };
 
@@ -9082,6 +9176,7 @@
 
       window.resetDraftFromOverlay = function () {
         resetFullDraftSession({ clearNativeHud: false, silent: true });
+        offerFirstEnemy();
       };
 
       function toggleInGameFocus() {
@@ -9205,8 +9300,13 @@
         const nav = document.getElementById('draft-quick-nav');
         if (!nav) return;
         const onDraft = state.activeTab === 'analyzer';
-        const show = onDraft && (Boolean(state.lastAnalysis) || getDraftNavSections().length >= 2);
+        // Before a result there is nothing to jump to, and the buttons would cover the last lane.
+        const show = onDraft && Boolean(state.lastAnalysis);
+        const picked = state.enemies.filter(Boolean).length;
         nav.classList.toggle('hidden', !show);
+        document.body.classList.toggle('has-draft-nav', show);
+        document.getElementById('btn-draft-add-enemy').classList.toggle('hidden', picked === 5);
+        document.getElementById('draft-add-enemy-count').textContent = `${picked}/5`;
         if (show) requestAnimationFrame(syncDraftQuickNavState);
       }
 
@@ -9374,7 +9474,7 @@
               ? `Cleared 🔥 Fed on ${opts.fedName}`
               : `🔥 ${opts.fedName} FED — Build already optimal!`);
           }
-        } else if (hasChanges) {
+        } else if (hasChanges && document.getElementById('picker-modal').classList.contains('hidden')) {
           showToast(`Live Update (${res.enemyNames.length}/5): ${changeLabels.slice(0, 2).join(', ')}`);
         }
         return true;
@@ -9390,7 +9490,8 @@
         if (IS_OVERLAY_MODE) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
         renderAnalyzerOutput(res, { scroll: shouldScroll, scrollTarget });
         const cntLabel = res.enemyNames.length ? ` vs ${res.enemyNames.length}/5 Enemies` : '';
-        showToast(`Computed ${res.champ.name} (${state.myRole})${cntLabel}!`);
+        // In the floating window the message would cover the counter picks it announces.
+        if (!IS_OVERLAY_MODE) showToast(`Computed ${res.champ.name} (${state.myRole})${cntLabel}!`);
         if (!IS_OVERLAY_MODE && state.autoSync && res.champ && res.champ.slug) {
           const lastKey = `wrf_guide_sync_${res.champ.slug}`;
           const lastTs = Number(localStorage.getItem(lastKey) || '0');
@@ -10222,7 +10323,7 @@
       }
 
       // =======================================================================
-      // 9. TAB 7: PATCH 7.3h NOTES, BOOTS, 52 RUNES, 9 SPELLS & ZERO-TOUCH AUTO-SYNC
+      // 9. TAB 7: PATCH NOTES, BOOTS, 52 RUNES, 9 SPELLS & ZERO-TOUCH AUTO-SYNC
       // =======================================================================
       function inferNewChampArchetypeAndTags(coreItems, lane) {
         const fakeChamp = { archetype: lane === 'Dragon' ? 'Crit' : (lane === 'Support' ? 'Enchanter' : (lane === 'Mid' ? 'AP Mage' : (lane === 'Baron' ? 'AD Bruiser' : 'AD Assassin'))), lanes: [lane || 'Mid'] };
@@ -11435,7 +11536,7 @@
       }
 
       window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
-        if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
+        syncUserPrefs();
         const found = CHAMPS_BY_NAME[champName];
         if (found) pinBaseBuildToOverlay(found, laneName || '', 'base');
       };
@@ -11687,9 +11788,11 @@
             }
           }
           switchTab('analyzer');
+          restoreOverlayDraft();
           if (window.AndroidBridge && typeof window.AndroidBridge.onOverlayWebReady === 'function') {
             try { window.AndroidBridge.onOverlayWebReady(); } catch (_) {}
           }
+          offerFirstEnemy();
         } else {
           switchTab('guides');
         }
@@ -12670,6 +12773,8 @@
           } else if (action === 'close-picker-search') {
             setPickerSearchOpen(false);
             renderPickerGrid();
+          } else if (action === 'add-next-enemy') {
+            openNextEnemyPicker();
           } else if (action === 'open-picker') {
             openPicker(el.dataset.pickerType, el.dataset.slotIndex);
           } else if (action === 'hide-keyboard') {
@@ -13258,7 +13363,7 @@
               localStorage.removeItem('wrf_ota_last_check');
               window.AndroidBridge.resetOtaDatabase();
             } else {
-              showToast('Already using bundled Patch 7.3h database.');
+              showToast('Already using the bundled database.');
             }
           }
         });

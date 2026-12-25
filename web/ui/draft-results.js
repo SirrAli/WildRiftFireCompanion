@@ -41,6 +41,7 @@ function resetFullDraftSession(opts = {}) {
 
 window.resetDraftFromOverlay = function () {
   resetFullDraftSession({ clearNativeHud: false, silent: true });
+  offerFirstEnemy();
 };
 
 function toggleInGameFocus() {
@@ -164,8 +165,13 @@ function updateDraftQuickNavVisibility() {
   const nav = document.getElementById('draft-quick-nav');
   if (!nav) return;
   const onDraft = state.activeTab === 'analyzer';
-  const show = onDraft && (Boolean(state.lastAnalysis) || getDraftNavSections().length >= 2);
+  // Before a result there is nothing to jump to, and the buttons would cover the last lane.
+  const show = onDraft && Boolean(state.lastAnalysis);
+  const picked = state.enemies.filter(Boolean).length;
   nav.classList.toggle('hidden', !show);
+  document.body.classList.toggle('has-draft-nav', show);
+  document.getElementById('btn-draft-add-enemy').classList.toggle('hidden', picked === 5);
+  document.getElementById('draft-add-enemy-count').textContent = `${picked}/5`;
   if (show) requestAnimationFrame(syncDraftQuickNavState);
 }
 
@@ -333,7 +339,7 @@ function refreshLiveAnalysisIfOpen(opts = {}) {
         ? `Cleared 🔥 Fed on ${opts.fedName}`
         : `🔥 ${opts.fedName} FED — Build already optimal!`);
     }
-  } else if (hasChanges) {
+  } else if (hasChanges && document.getElementById('picker-modal').classList.contains('hidden')) {
     showToast(`Live Update (${res.enemyNames.length}/5): ${changeLabels.slice(0, 2).join(', ')}`);
   }
   return true;
@@ -349,7 +355,8 @@ function runAnalysis(opts = {}) {
   if (IS_OVERLAY_MODE) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
   renderAnalyzerOutput(res, { scroll: shouldScroll, scrollTarget });
   const cntLabel = res.enemyNames.length ? ` vs ${res.enemyNames.length}/5 Enemies` : '';
-  showToast(`Computed ${res.champ.name} (${state.myRole})${cntLabel}!`);
+  // In the floating window the message would cover the counter picks it announces.
+  if (!IS_OVERLAY_MODE) showToast(`Computed ${res.champ.name} (${state.myRole})${cntLabel}!`);
   if (!IS_OVERLAY_MODE && state.autoSync && res.champ && res.champ.slug) {
     const lastKey = `wrf_guide_sync_${res.champ.slug}`;
     const lastTs = Number(localStorage.getItem(lastKey) || '0');
