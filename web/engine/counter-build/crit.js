@@ -1,7 +1,7 @@
 /** Armor against critical strikes and fast attackers. */
 function counterCrit(ctx) {
   const {
-    draftCtx, threatSet, group, placeCounterItem, items, notes, effArchetype, champObj, applyCounterSpell, answerThreat
+    draftCtx, threatSet, group, placeCounterItem, items, notes, effArchetype, champObj, answerThreat
   } = ctx;
 
   // 2B. vs Heavy Crit (Randuin's Omen) & High-AS / On-Hit Carries (Frozen Heart)
@@ -52,10 +52,7 @@ function counterCrit(ctx) {
       const r = placeCounterItem(critDefPick, critDefReason, [4, 3, 2, 1]);
       if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${critDefPick} (Slot #${r.idx + 1})`);
       else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept ${critDefPick} (Slot #${r.idx + 1})`); }
-      const sp = applyCounterSpell('Exhaust', 'Cuts fed crit carry damage by 40% & slows 35%.', ['Heal', 'Ignite']);
-      if (sp.status === 'swapped') parts.push(`Spell: ${sp.oldSpell} → Exhaust`);
-      else if (sp.status === 'kept') parts.push(`Spell: Exhaust active`);
-      notes.push(`vs Heavy Crit${critTag}: ${parts.join('; ')}.`);
+      if (parts.length) notes.push(`vs Heavy Crit${critTag}: ${parts.join('; ')}.`);
     } else if (_draftEnemiesEarly.length === 0) {
       // Single-threat Guide Simulator fallback for non-Tank carries clicking "vs Heavy Crit"
       if (group === 'AP') {

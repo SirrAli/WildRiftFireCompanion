@@ -118,6 +118,8 @@ function answerNeeds(ctx) {
   ctx.usefulness = (name) => Math.max(0, ...active
     .filter(need => ANSWERS_LEFT[need].isAnswer(name, ITEMS_BY_NAME[name]?.stats || ''))
     .map(need => sizes[need]));
+  // The spell comes first, because Cleanse can spare the build an item.
+  const spellNote = chooseSpell(ctx, sizes);
   const stages = [
     [counterHealing, sizes.healing],
     // The penetration a build already has gives way only to a larger need.
@@ -131,6 +133,7 @@ function answerNeeds(ctx) {
   else stages.splice(2, 0, [counterShields, sizes.shields]);
   const open = active.map(need => [() => answerIfOpen(ctx, need), sizes[need]]);
   [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
+  if (spellNote) ctx.notes.push(spellNote);
   addMoreVsTanks(ctx);
   buyReviveLate(ctx);
 }

@@ -86,6 +86,20 @@ champions, 25 December), and 3,000 random drafts with five enemies counted how o
   against the champion's average start. Fighters now buy Mortal Reminder, as the guides do.
 - Losing starts on the two unseen weeks: 4.1 -> 4.6% and 1.8 -> 1.9%.
 
+### The second spell, engine 4.21.0
+
+One place (`web/engine/counter-build/spells.js`) now picks it, by the need with the most enemies behind it.
+Before, it depended on which item stage ran: a marksman kept Ghost against assassins whenever the enemies
+also dealt magic damage, and a support could take Exhaust although more enemies heal.
+
+- Against 4.20.0 the spell changes in 134 of 9,120 drafts with five enemies (1.5%); items, boots and runes in none.
+- Broken spell rules in 13,680 random drafts (`node tests/rules.mjs 60 3 77`): 251 -> 0.
+- A mage gives up Ignite for Barrier against three enemies with burst, unless healing is as large a need. The
+  swap itself is guide advice; the number three is ours.
+- Barrier stays when no enemy is tagged as burst (18% of random teams): in 9 of 10 of those teams there is
+  still a mage or an all-in marksman.
+- No win rates of spells are available, so none of this is measured in games.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better

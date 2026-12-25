@@ -67,6 +67,33 @@ function needs(engine) {
   };
 }
 
+/** The second spell answers the largest need a spell can answer, and stays the usual one without a need. */
+function brokenSpell(engine, { champ, lane, enemies, fed = new Set(), manual = new Set() }, build, activeNeeds, weight) {
+  if (lane === 'Jungle') return [];
+  const spell = build.spellsObj.map(s => s.name).find(s => s !== 'Flash');
+  const size = (need) => (activeNeeds.includes(need) ? weight(need) : 0);
+  const sizes = `${spell}: healing ${size('healing')}, burst ${size('burst')}, CC ${size('cc')}, crit ${size('crit')}`;
+  const isEnchanter = build.effectiveGroup === 'ENCHANTER';
+  if (lane === 'Support') {
+    const danger = Math.max(size('burst'), isEnchanter ? size('crit') : 0);
+    if (size('healing') && size('healing') >= danger && spell !== 'Ignite') return [['a support spell for the smaller need', sizes]];
+    if (danger > size('healing') && spell !== 'Exhaust') return [['a support spell for the smaller need', sizes]];
+    return [];
+  }
+  const isMage = build.effectiveArchetype === 'AP Mage';
+  if (build.effectiveGroup !== 'ADC' && !isMage) return [];
+  const lockdown = enemies.filter(e => e && engine.HEAVY_LOCKDOWN_CC.has(e.name) && !engine.SUPPRESSION_CHAMPS.has(e.name));
+  const wantsCleanse = !engine.CC_IMMUNE_CHAMPS.has(champ.name)
+    && (lockdown.length >= 2 || lockdown.some(e => fed.has(e.name)) || manual.has('cc'));
+  if (wantsCleanse !== (spell === 'Cleanse')) return [['Cleanse without lockdown, or lockdown without Cleanse', sizes]];
+  if (wantsCleanse) return [];
+  if (size('burst') && ['Ghost', 'Heal'].includes(spell)) return [['a carry without Barrier against burst', sizes]];
+  if (isMage && spell === 'Ignite' && size('burst') >= 3 && size('burst') > size('healing')) return [['a carry without Barrier against burst', sizes]];
+  const laneSpells = ['Barrier', 'Ignite'];
+  if (!size('burst') && !build.activeBuildObj.spells.includes(spell) && !laneSpells.includes(spell)) return [['a spell without a reason', sizes]];
+  return [];
+}
+
 /** What is wrong with the build for this draft, as [rule, detail] pairs. */
 export function brokenRules(engine, draft, build) {
   const { champ, lane } = draft;
@@ -159,6 +186,7 @@ export function brokenRules(engine, draft, build) {
   if (new Set(spells).size !== 2) broken.push(['spells', spells.join(', ')]);
   if ((lane === 'Jungle') !== spells.includes('Smite')) broken.push(['spells', `${lane}: ${spells.join(', ')}`]);
   if (spells.includes('Cleanse') && !activeNeeds.includes('cc') && !build.activeBuildObj.spells.includes('Cleanse')) broken.push(['Cleanse without crowd control', '']);
+  broken.push(...brokenSpell(engine, draft, build, activeNeeds, weight));
   const runes = [...build.primaryRunes, build.secondaryRune];
   if (new Set(runes).size !== runes.length) broken.push(['twice the same rune', runes.join(', ')]);
 
