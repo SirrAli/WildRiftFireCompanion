@@ -97,8 +97,13 @@ test('a counter item that loses as the third item is bought later', () => {
   assert.ok(build.notes.some(n => n.includes('Mortal Reminder (Slot #4')), build.notes.join('\n'));
 });
 
-test('without another good start the counter item is left out, and the app says so', () => {
+test('an item of the build that was never measured third makes room for a losing counter item', () => {
   const build = vsHealing([[EZREAL_START, 53, 300], [REMINDER_START, 49, 300]]);
+  assert.deepEqual(names(build), ['Muramana', 'Trinity Force', 'Blade of the Ruined King', 'Mortal Reminder', 'Guardian Angel']);
+});
+
+test('without another good start the counter item is left out, and the app says so', () => {
+  const build = vsHealing([[EZREAL_START, 53, 300], [REMINDER_START, 49, 300], [['Muramana', 'Trinity Force', 'Blade of the Ruined King'], 48, 300]]);
   assert.deepEqual(names(build).slice(0, 3), EZREAL_START);
   assert.ok(!names(build).includes('Mortal Reminder'));
   assert.ok(build.measuredNotes.some(n => /with Mortal Reminder there, this start won 4\.0 points less/.test(n)));
@@ -317,4 +322,14 @@ test('the danger with the most enemies behind it decides the boots, and tenacity
     assert.equal(boots(name, lane, tied, { fed: ['Yasuo'] }), 'Plated Steelcaps', name);
     assert.equal(boots(name, lane, physical, { manual: ['cc'] }), "Mercury's Treads", name);
   }
+});
+
+test('anti-heal enters the build behind an item of its own when it would make a losing third item', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  // Healing and crowd control both pass their limits here.
+  const enemies = ['Pantheon', 'Xin Zhao', 'Twisted Fate', 'Miss Fortune', 'Thresh'];
+  const build = buildAgainst(engine, 'Smolder', 'Dragon', enemies);
+  assert.deepEqual(names(build), ['Muramana', 'Trinity Force', 'Spear of Shojin', 'Mortal Reminder', 'Mercurial Scimitar']);
+  assert.equal(build.items.filter(x => x.swapped).length, 2);
+  assert.ok(!build.spareItems.some(x => x.item === 'Mortal Reminder'));
 });
