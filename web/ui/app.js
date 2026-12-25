@@ -49,8 +49,7 @@ async function initApp() {
   }
 
   try {
-    const ota = localStorage.getItem('wrf_ota_url');
-    if (ota) document.getElementById('ota-url-input').value = ota;
+    document.getElementById('ota-url-input').value = OTA_DB_URL;
   } catch (_) {}
 
   loadUserPrefs();
@@ -1443,11 +1442,9 @@ async function initApp() {
     } else if (action === 'refresh-live-stats') {
       triggerLiveRankStatsSync(false);
     } else if (action === 'sync-ota') {
-      const url = (document.getElementById('ota-url-input').value || '').trim();
-      if (url) { try { localStorage.setItem('wrf_ota_url', url); } catch (_) {} }
       if (window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function') {
         showToast('📦 Downloading latest GitHub OTA database...');
-        window.AndroidBridge.syncOtaDatabase(url);
+        window.AndroidBridge.syncOtaDatabase(OTA_DB_URL);
       } else {
         showToast('OTA Sync runs inside the Android APK.');
       }

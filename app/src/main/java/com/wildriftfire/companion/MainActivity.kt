@@ -13,8 +13,10 @@ import android.provider.Settings
 import android.view.Display
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -25,6 +27,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.WebViewAssetLoader
 import com.companion.overlay.OverlayService
 import com.wildriftfire.companion.overlay.WrfOverlayService
@@ -39,7 +42,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,6 +58,7 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var pageLost = false
     private var pendingOverlayJson: String? = null
     private var syncWebView: WebView? = null
     private var batchSyncJob: Job? = null
@@ -62,6 +68,11 @@ class MainActivity : AppCompatActivity() {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    companion object {
+        /** One update at a time, also across a reopened page: they write the same files. */
+        private val updateLock = Mutex()
+    }
 
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -120,6 +131,16 @@ class MainActivity : AppCompatActivity() {
                     openInExternalBrowser(uri.toString())
                     return true
                 }
+
+                // Android frees the page's memory first when it runs low, often during a game. Without
+                // this, that ends the whole app, floating window included.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    view.destroy()
+                    pageLost = true
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recreate()
+                    return true
+                }
             }
         }
 
@@ -146,11 +167,18 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             isEnabled = false
                             onBackPressedDispatcher.onBackPressed()
+                            // Android 12+ keeps the app open behind the home screen, so Back must work again.
+                            isEnabled = true
                         }
                     }
                 }
             }
         })
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (pageLost) recreate()
     }
 
     override fun onResume() {
@@ -204,6 +232,10 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
         }
         scope.cancel()
+        if (!pageLost) {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.destroy()
+        }
         super.onDestroy()
     }
 
@@ -515,6 +547,13 @@ class MainActivity : AppCompatActivity() {
                             }
                             if (!result.isCompleted) result.complete("")
                         }
+                    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+                        view.destroy()
+                        if (syncWebView === view) syncWebView = null
+                        result.complete("")
+                        return true
                     }
                 }
                 wv.loadUrl(url)
@@ -1322,13 +1361,13 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun syncOtaDatabase(url: String) {
-            scope.launch(Dispatchers.IO) {
+            scope.launch(Dispatchers.IO) { updateLock.withLock {
                 try {
                     val targetUrl = url.ifBlank {
                         "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/master_wr_7.3g.json"
                     }
-                    if (!targetUrl.startsWith("https://")) {
-                        notifyOtaResult(false, "OTA URL must start with https://")
+                    if (!OtaFetch.isOwnUpdate(targetUrl)) {
+                        notifyOtaResult(false, "Updates only come from this app's own GitHub page.")
                         return@launch
                     }
                     val body = OtaFetch.text(httpClient, targetUrl, "WildRiftFireCompanion/4.0")
@@ -1396,7 +1435,7 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     notifyOtaResult(false, "OTA sync error: ${e.message ?: "unknown"}")
                 }
-            }
+            } }
         }
 
         @JavascriptInterface

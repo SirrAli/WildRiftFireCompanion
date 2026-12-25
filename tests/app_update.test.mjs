@@ -94,3 +94,10 @@ test('after the reload the app says which version runs', () => {
   firstRun.context.reportAppUpdateOnStart();
   assert.equal(firstRun.seen.toasts.length, 0);
 });
+
+test('an update address saved by an older version is ignored', async () => {
+  const { context, seen } = phone({ published: '4.15.0', stored: { wrf_ota_url: 'https://evil.example/master_wr_7.3g.json' } });
+  await context.checkForAppUpdate();
+  assert.ok(JSON.stringify(seen).includes('raw.githubusercontent.com'));
+  assert.ok(!JSON.stringify(seen).includes('evil.example'));
+});

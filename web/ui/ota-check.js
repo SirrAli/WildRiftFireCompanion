@@ -61,14 +61,12 @@ async function downloadUpdateFile(url) {
   }
 }
 
-function updateUrl() {
-  const saved = (localStorage.getItem('wrf_ota_url') || '').trim();
-  return saved.startsWith('https://') ? saved : OTA_BASE_URL + OTA_DB_FILE;
-}
+// An update replaces the app's own code, so it only ever comes from the app's own GitHub page.
+const OTA_DB_URL = OTA_BASE_URL + OTA_DB_FILE;
 
 async function findAppUpdate() {
-  const url = updateUrl();
-  const htmlUrl = (url.endsWith(OTA_DB_FILE) ? url.slice(0, -OTA_DB_FILE.length) : OTA_BASE_URL) + 'wrf_companion.html';
+  const url = OTA_DB_URL;
+  const htmlUrl = OTA_BASE_URL + 'wrf_companion.html';
   const [html, json] = await Promise.all([fetchUpdateFile(htmlUrl), fetchUpdateFile(url)]);
   const remote = JSON.parse(json);
   if (!remote || !remote.patch || !Array.isArray(remote.champions)) throw new Error('Unexpected database');
@@ -110,7 +108,7 @@ function downloadWithoutCheck() {
   if (!(window.AndroidBridge && typeof window.AndroidBridge.syncOtaDatabase === 'function')) return false;
   _otaCheck = Promise.resolve('updating');
   showToast('⬇ Downloading the latest version...', 15000);
-  window.AndroidBridge.syncOtaDatabase(updateUrl());
+  window.AndroidBridge.syncOtaDatabase(OTA_DB_URL);
   return true;
 }
 
