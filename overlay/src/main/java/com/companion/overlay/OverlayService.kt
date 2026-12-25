@@ -123,6 +123,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
     private var draftBox: LinearLayout? = null
     private var draftWebView: WebView? = null
     private var itemTipView: TextView? = null
+    private var itemViews: List<View> = emptyList()
     private var opacityBtnView: TextView? = null
     private var draftSizeBtnView: TextView? = null
     private var draftInGameBtnView: TextView? = null
@@ -793,6 +794,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
             )
         }
 
+        val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         val showItemsRow = isEmptyState || barDisplayMode == BarDisplayMode.ITEMS || barDisplayMode == BarDisplayMode.FULL
         val showRunesRow = !isEmptyState && (barDisplayMode == BarDisplayMode.RUNES || barDisplayMode == BarDisplayMode.FULL)
 
@@ -875,6 +877,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                 }
             } else {
                 val slotSz = if (barDisplayMode == BarDisplayMode.FULL) 36 else 38
+                val slotViews = mutableListOf<View>()
                 payload.slots.forEachIndexed { idx, slot ->
                     val isBought = purchasedSlots.contains(idx)
                     val badgeText = when {
@@ -924,10 +927,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                             val baseLabel = if (slot.isBoot) "${swapPrefix}${app.words.boots} • ${slot.name}" else "${swapPrefix}#${idx + 1} • ${slot.name}"
                             val rushSuffix = if (slot.rushTip.isNotBlank() && !isBought) "  •  ⚡ ${slot.rushTip}" else ""
                             val boughtTag = if (isBought) "  [✓ Bought • tap to undo]" else "  [tap to mark ✓]"
-                            itemTipView?.apply {
-                                text = "$baseLabel$rushSuffix$boughtTag"
-                                visibility = View.VISIBLE
-                            }
+                            showTip("$baseLabel$rushSuffix$boughtTag")
                         }
                         setOnLongClickListener {
                             try { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } catch (_: Exception) {}
@@ -938,42 +938,48 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                         }
                     }
                     itemsRow.addView(slotView)
+                    slotViews.add(slotView)
                 }
-                val topSpare = payload.spareSlots.firstOrNull()
-                if (topSpare != null) {
-                    val flexDivider = View(this).apply {
-                        setBackgroundColor(Color.parseColor("#66F59E0B"))
-                        layoutParams = LinearLayout.LayoutParams(dp(1), dp(slotSz - 10)).apply {
-                            leftMargin = dp(6)
-                            rightMargin = dp(6)
-                            gravity = Gravity.CENTER_VERTICAL
-                        }
+                itemViews = slotViews
+                // A narrow screen has room for two next to the items, and for one next to the skills as well.
+                val room = when {
+                    screenWidthDp >= 520 -> app.sparesShown
+                    barDisplayMode == BarDisplayMode.FULL -> 1
+                    else -> 2
+                }
+                payload.spareSlots.take(minOf(room, app.sparesShown)).forEachIndexed { idx, spare ->
+                    if (idx == 0) {
+                        itemsRow.addView(View(this).apply {
+                            setBackgroundColor(Color.parseColor("#66F59E0B"))
+                            layoutParams = LinearLayout.LayoutParams(dp(1), dp(slotSz - 10)).apply {
+                                leftMargin = dp(6)
+                                rightMargin = dp(6)
+                                gravity = Gravity.CENTER_VERTICAL
+                            }
+                        })
                     }
-                    itemsRow.addView(flexDivider)
-                    val flexCol = Color.parseColor("#F59E0B")
-                    val flexView = buildIconBox(
-                        url = topSpare.url,
-                        fallbackUrl = topSpare.fallbackUrl,
-                        initials = topSpare.initials,
-                        tier = topSpare.tier,
-                        isWr = topSpare.isWr,
-                        borderColor = flexCol,
+                    val badge = spare.badge.ifBlank { "FLEX" }
+                    val spareView = buildIconBox(
+                        url = spare.url,
+                        fallbackUrl = spare.fallbackUrl,
+                        initials = spare.initials,
+                        tier = spare.tier,
+                        isWr = spare.isWr,
+                        borderColor = Color.parseColor("#F59E0B"),
                         sizeDp = slotSz - 2,
-                        cornerBadge = "FLEX"
+                        cornerBadge = badge
                     ).apply {
                         layoutParams = LinearLayout.LayoutParams(dp(slotSz - 2), dp(slotSz - 2)).apply {
                             gravity = Gravity.CENTER_VERTICAL
+                            if (idx > 0) leftMargin = dp(6)
                         }
                         setOnClickListener {
                             selectedTipSlotIdx = null
-                            val tipBody = if (topSpare.rushTip.isNotBlank()) "  •  ⚡ ${topSpare.rushTip}" else ""
-                            itemTipView?.apply {
-                                text = "FLEX SPARE • ${topSpare.name}$tipBody"
-                                visibility = View.VISIBLE
-                            }
+                            val tipBody = if (spare.rushTip.isNotBlank()) "  •  ⚡ ${spare.rushTip}" else ""
+                            showTip("$badge SPARE • ${spare.name}$tipBody", spare.swapSlot)
                         }
                     }
-                    itemsRow.addView(flexView)
+                    itemsRow.addView(spareView)
                 }
             }
             leftBuildCol.addView(
@@ -1023,10 +1029,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                     setOnClickListener {
                         selectedTipSlotIdx = null
                         val sw = if (rune.isSwapped) "SWAP • " else ""
-                        itemTipView?.apply {
-                            text = "$sw${look.title} • ${rune.name}"
-                            visibility = View.VISIBLE
-                        }
+                        showTip("$sw${look.title} • ${rune.name}")
                     }
                 }
                 runesRow.addView(rBox)
@@ -1058,10 +1061,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                         setOnClickListener {
                             selectedTipSlotIdx = null
                             val sw = if (sp.isSwapped) "SWAP • " else ""
-                            itemTipView?.apply {
-                                text = "${sw}${app.words.spell} • ${sp.name}"
-                                visibility = View.VISIBLE
-                            }
+                            showTip("${sw}${app.words.spell} • ${sp.name}")
                         }
                     }
                     runesRow.addView(sBox)
@@ -1110,7 +1110,6 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
 
         if (showRightSkillCard) {
             // === 2-COLUMN BASE BUILD BODY: [Left: 6 Items + Runes/Spells] | [Right: Visual QUICK SKILL ORDER Card] ===
-            val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
             val isWideScreen = screenWidthDp >= 520
 
             val splitBody = LinearLayout(this).apply {
@@ -1259,6 +1258,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
             ellipsize = TextUtils.TruncateAt.END
             visibility = View.GONE
             setOnClickListener {
+                markSlotToDrop(-1)
                 val sIdx = selectedTipSlotIdx
                 if (sIdx != null && showItemsRow && !isEmptyState) {
                     try { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } catch (_: Exception) {}
@@ -2068,6 +2068,26 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
         }
     }
 
+    /** Shows a line under the bar. For a spare item, [dropSlot] is the item of the build it takes the place of. */
+    private fun showTip(words: String, dropSlot: Int = -1) {
+        markSlotToDrop(dropSlot)
+        itemTipView?.apply {
+            maxLines = if (dropSlot >= 0) 3 else 2
+            text = words
+            visibility = View.VISIBLE
+        }
+    }
+
+    private fun markSlotToDrop(slot: Int) {
+        itemViews.forEachIndexed { idx, view ->
+            view.foreground = if (idx == slot) {
+                roundedBox(Color.parseColor("#73F43F5E"), Color.parseColor("#F43F5E"), dp(8), dp(2.5f))
+            } else {
+                null
+            }
+        }
+    }
+
     private fun buildIconBox(
         url: String,
         fallbackUrl: String = "",
@@ -2287,10 +2307,7 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
 
         col.setOnClickListener {
             selectedTipSlotIdx = null
-            itemTipView?.apply {
-                text = "Max #$rank ($skillKey) • $resolvedName"
-                visibility = View.VISIBLE
-            }
+            showTip("Max #$rank ($skillKey) • $resolvedName")
         }
         return col
     }
