@@ -34,6 +34,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -240,7 +241,8 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                 switchMode(OverlayMode.DRAFT)
             }
             else -> {
-                val json = intent?.getStringExtra(EXTRA_PAYLOAD_JSON).orEmpty()
+                // Without an intent, Android is bringing the window back after stopping the app to free memory.
+                val json = if (intent == null) savedPayload() else intent.getStringExtra(EXTRA_PAYLOAD_JSON).orEmpty()
                 val parsed = HudPayload.fromJson(json, app.shortName)
                 if (parsed != null) {
                     currentPayload = parsed
@@ -362,8 +364,25 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
         super.onDestroy()
     }
 
-    private fun loadSavedOrDefaultPayload(): HudPayload {
-        return HudPayload.empty(currentOpacity)
+    /** The build that was last pinned. Closing or clearing the window removes it. */
+    private fun savedPayload(): String =
+        getSharedPreferences(app.prefsName, Context.MODE_PRIVATE).getString("last_payload", "").orEmpty()
+
+    /** Android can end the page's own process while a game needs the memory. The next ⚡ Draft tap makes a new page. */
+    private fun dropDraftPage() {
+        val page = draftWebView ?: return
+        val wasOpen = currentMode == OverlayMode.DRAFT
+        draftWebView = null
+        isDraftWebReady = false
+        draftBox?.let { rootView?.removeView(it) }
+        draftBox = null
+        updateDraftInGameBtnUi(false)
+        draftInGameBtnView = null
+        draftPeekBtnView = null
+        draftSizeBtnView = null
+        isDraftPeekMode = false
+        page.destroy()
+        if (wasOpen) switchMode(if (currentPayload?.isEmpty != false) OverlayMode.ORB else OverlayMode.BAR)
     }
 
     private fun clearHudAndDraft(alsoResetWebView: Boolean = true) {
@@ -1585,6 +1604,11 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                 addJavascriptInterface(OverlayJsBridge(), "AndroidBridge")
                 webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+                        dropDraftPage()
+                        return true
+                    }
+
                     override fun shouldInterceptRequest(
                         view: WebView,
                         request: WebResourceRequest
