@@ -122,7 +122,8 @@ function chooseRunes(ctx) {
     .filter(isClear)
     // Where the rune for the larger of these two is left out for losing games, the other is no answer to it.
     .filter(need => !isDiveOrPoke(need) || isOnPage(need) || byNeed(need, rivalOf(need)) < 0)
-    .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason, `vs ${COUNTER_RUNES[need].label}`));
+    .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason,
+      need === 'squishies' && !comp.isSquishyComp ? `All-in lane with ${ally.name}` : `vs ${COUNTER_RUNES[need].label}`));
 
   // An enemy still unknown may be the one a rune is for.
   if (draftEnemyList.length < ENEMY_SLOT_LANES.length) return notes;
