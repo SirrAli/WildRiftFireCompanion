@@ -274,185 +274,101 @@ def parse_wrf_tier_list(html: str, db: dict, session: requests.Session | None = 
     return updated
 
 
-def _download_wrf_icon(session: requests.Session | None, raw_src: str, dest_name: str) -> tuple[str, str]:
-    src = (raw_src or "").strip()
-    if src.startswith("//"):
-        src = "https:" + src
-    elif src.startswith("/"):
-        src = WRF_BASE + src
-    if not src.startswith("http"):
-        return "", ""
-    if session is not None:
-        try:
-            icons_dir = DB_PATH.parent / "icons"
-            icons_dir.mkdir(parents=True, exist_ok=True)
-            dest = icons_dir / dest_name
-            if not dest.exists():
-                ir = session.get(src, headers=UA, timeout=15)
-                if ir.status_code == 200 and len(ir.content) > 600:
-                    dest.write_bytes(ir.content)
-            if dest.exists():
-                return dest_name, src
-        except Exception:
-            pass
-    return "", src
+def read_tier_page(html: str) -> dict:
+    """{name: tier letter} of the site's item or rune tier list."""
+    out = {}
+    for block in BeautifulSoup(html or "", "html.parser").select(".wf-tier-list__tiers__block .tier"):
+        tier = next((c.upper() for c in block.get("class", []) if c.upper() in ("S", "A", "B", "C", "D")), None)
+        for holder in block.select(".ico-holder"):
+            name = holder.find("span")
+            if tier and name:
+                out[name.get_text(" ", strip=True)] = tier
+    return out
 
 
-def _fetch_dd_item_map(session: requests.Session | None, db: dict) -> dict:
-    if session is None:
-        return {}
-    ver = db.get("ddragonPrimary") or "16.23.1"
-    try:
-        r = session.get(f"https://ddragon.leagueoflegends.com/cdn/{ver}/data/en_US/item.json", headers=UA, timeout=20)
-        if r.status_code != 200:
-            return {}
-        data = (r.json() or {}).get("data") or {}
-        out = {}
-        for _, obj in data.items():
-            nm = obj.get("name") or ""
-            nk = norm(nm)
-            if len(nk) >= 3 and nk not in out:
-                out[nk] = obj
-        return out
-    except Exception:
-        return {}
+# Spelled in another way on the tier list than in the guides.
+SITE_NAMES = {"staffofflowingwater": "Staff of Flowing Waters", "eyeballcollector": "Eyeball Collection"}
 
 
-def parse_wrf_item_tiers(html: str, db: dict, session: requests.Session | None = None) -> int:
-    if not html:
-        return 0
-    soup = BeautifulSoup(html, "html.parser")
-    item_by_norm = {norm(i["name"]): i for i in db.get("items", [])}
-    bl_items = {norm(x) for x in (db.get("blacklist") or {}).get("items", [])}
-    champ_norms = {norm(c["name"]) for c in db.get("champions", [])}
-    dd_items_cache = None
-    updated = 0
-    added = 0
-    for block in soup.select("[class*='tier'], section"):
-        hdr = block.find(["h2", "h3", "h4", "span", "div"], string=re.compile(r"^\s*(S|A|B|C|D)\s*(?:Tier)?\s*$", re.I))
-        if not hdr:
-            continue
-        tm = re.search(r"(S|A|B|C|D)", hdr.get_text(strip=True), re.I)
-        if not tm:
-            continue
-        tval = tm.group(1).upper()
-        for el in block.select("img, a, span"):
-            raw_nm = (el.get("alt") or el.get("title") or (el.get_text(" ", strip=True) if el.name in ("a", "span") else "")).strip()
-            raw_nm = re.sub(r"\s+(?:icon|image|wild\s*rift|item|tier)$", "", raw_nm, flags=re.I).strip()
-            nk = norm(raw_nm)
-            if len(nk) < 3 or nk in bl_items or nk in champ_norms:
-                continue
-            it = item_by_norm.get(nk)
-            if it:
-                if it.get("tier") != tval:
-                    it["tier"] = tval
-                    updated += 1
-            elif el.name == "img" and 2 <= len(raw_nm) <= 44 and re.search(r"item", el.get("src") or el.get("data-src") or "", re.I):
-                slug_safe = re.sub(r"[^a-z0-9]+", "_", raw_nm.lower()).strip("_")
-                loc_f, rem_u = _download_wrf_icon(session, el.get("data-src") or el.get("src") or "", f"item_{slug_safe}.png")
-                low = raw_nm.lower()
-                is_sup = bool(re.search(r"atlas|bounty of worlds|bloodsong|celestial opposition|dream maker|realmspike", low))
-                is_ap = bool(re.search(r"seal|staff|orb|tome|veil|torch|crown|scepter|rod|codex|mask", low))
-                cat = "Support" if is_sup else ("Magic" if is_ap else "Physical")
-                if dd_items_cache is None:
-                    dd_items_cache = _fetch_dd_item_map(session, db)
-                dd_it = dd_items_cache.get(nk) or {}
-                raw_desc = str(dd_it.get("description") or "").replace("<br>", " • ").replace("</stats>", " | ")
-                clean_desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw_desc)).strip()
-                parts = clean_desc.split("|", 1)
-                dd_stats = parts[0].strip()[:120] if parts and parts[0].strip() else ""
-                dd_pass = parts[1].strip()[:280] if len(parts) > 1 and parts[1].strip() else ""
-                dd_cost = int((dd_it.get("gold") or {}).get("total") or 0)
-                meta_txt = f"{raw_nm} {dd_stats} {dd_pass}"
-                auto_tags = []
-                if is_sup: auto_tags.extend(["SUPPORT", "STARTER"])
-                elif is_ap or re.search(r"\+\d+\s*(?:AP|Ability Power)", dd_stats, re.I): auto_tags.append("AP")
-                else: auto_tags.append("AD")
-                if re.search(r"\+\d+%\s*Crit", dd_stats, re.I): auto_tags.append("CRIT")
-                if re.search(r"\+\d+%\s*(?:AS|Attack Speed)", dd_stats, re.I): auto_tags.append("AS")
-                if re.search(r"Grievous Wounds", dd_pass, re.I): auto_tags.append("ANTI_HEAL")
-                if re.search(r"Shield Reaver|reduces enemy shields", dd_pass, re.I): auto_tags.append("ANTI_SHIELD")
-                if re.search(r"\bSpellblade\b", dd_pass, re.I): auto_tags.append("SPELLBLADE")
-                if re.search(r"\bQuicksilver\b", dd_pass, re.I): auto_tags.append("CC_CLEANSE")
-                new_it = {
-                    "name": raw_nm,
-                    "category": cat,
-                    "sub": "Support Quest" if is_sup else "Auto-Synced",
-                    "cost": dd_cost or (500 if is_sup else 3000),
-                    "stats": dd_stats or "Auto-discovered Patch item from WildRiftFire",
-                    "passive": dd_pass or "Synced automatically from WildRiftFire Item Tier List.",
-                    "active": bool(re.search(r"\(Active\)|Active:", dd_pass, re.I)),
-                    "tags": list(dict.fromkeys(auto_tags)),
-                    "icon": {"source": "local", "file": loc_f, "remoteUrl": rem_u} if loc_f else {"source": "remote", "url": rem_u},
-                    "tier": tval,
-                    "wrfCats": ["Support" if is_sup else ("Magic" if "AP" in auto_tags else "Fighter")],
-                }
-                db.setdefault("items", []).append(new_it)
-                item_by_norm[nk] = new_it
-                added += 1
-                updated += 1
-                print(f"  + Auto-discovered NEW WildRiftFire item: {raw_nm} ({tval}-Tier)")
-    if updated or added:
-        print(f"  WildRiftFire Item Tiers updated: {updated} (new items: {added})")
-    return updated
+def _match_names(tiers: dict, known: list, left_out: list) -> tuple[dict, list]:
+    """Puts the app's names on a tier list. Also returns the names the app has never heard of."""
+    by_norm = {norm(n): n for n in known}
+    skipped = {norm(n) for n in left_out}
+    found, unknown = {}, []
+    for name, tier in tiers.items():
+        key = norm(name)
+        ours = by_norm.get(key) or SITE_NAMES.get(key)
+        if ours:
+            found[ours] = tier
+        elif key not in skipped:
+            unknown.append(name)
+    return found, unknown
 
 
-def parse_wrf_rune_tiers(html: str, db: dict, session: requests.Session | None = None) -> int:
-    if not html:
-        return 0
-    soup = BeautifulSoup(html, "html.parser")
-    all_runes = {}
-    for k in (db.get("runes") or {}).get("keystones", []):
-        all_runes[norm(k["name"])] = k["name"]
-    for rows in ((db.get("runes") or {}).get("trees") or {}).values():
-        for row in rows:
-            for entry in row:
-                rn = entry.split(" (")[0].strip()
-                all_runes[norm(rn)] = rn
-    all_runes[norm("Eyeball Collector")] = "Eyeball Collection"
-    bl_runes = {norm(x) for x in (db.get("blacklist") or {}).get("runes", [])}
-    item_norms = {norm(i["name"]) for i in db.get("items", [])}
-    champ_norms = {norm(c["name"]) for c in db.get("champions", [])}
+def apply_item_tiers(html: str, db: dict) -> tuple[int, list]:
+    items = db.get("items", [])
+    found, unknown = _match_names(read_tier_page(html), [i["name"] for i in items], (db.get("blacklist") or {}).get("items", []))
+    if len(found) < 60:
+        return 0, []
+    for item in items:
+        if item["name"] in found:
+            item["tier"] = found[item["name"]]
+    return len(found), unknown
 
-    new_tiers = {"S": [], "A": [], "B": [], "C": [], "D": []}
-    seen = set()
-    added = 0
-    for block in soup.select("[class*='tier'], section"):
-        hdr = block.find(["h2", "h3", "h4", "span", "div"], string=re.compile(r"^\s*(S|A|B|C|D)\s*(?:Tier)?\s*$", re.I))
-        if not hdr:
-            continue
-        tm = re.search(r"(S|A|B|C|D)", hdr.get_text(strip=True), re.I)
-        if not tm:
-            continue
-        tval = tm.group(1).upper()
-        for el in block.select("img, a, span"):
-            raw_nm = (el.get("alt") or el.get("title") or el.get_text(" ", strip=True)).strip()
-            raw_nm = re.sub(r"\s+(?:icon|image|wild\s*rift|rune|tier)$", "", raw_nm, flags=re.I).strip()
-            nk = norm(raw_nm)
-            if len(nk) < 3 or nk in bl_runes or nk in item_norms or nk in champ_norms:
-                continue
-            canon = all_runes.get(nk)
-            if not canon and el.name == "img" and 2 <= len(raw_nm) <= 40 and re.search(r"rune|perk", el.get("src") or el.get("data-src") or "", re.I):
-                slug_safe = re.sub(r"[^a-z0-9]+", "_", raw_nm.lower()).strip("_")
-                _download_wrf_icon(session, el.get("data-src") or el.get("src") or "", f"rune_{slug_safe}.png")
-                is_ks = bool(re.search(r"touch|tempo|harvest|strike|comet|rush|grasp|aery|electrocute|conqueror|footwork|empowerment|guardian", raw_nm, re.I))
-                if is_ks:
-                    db.setdefault("runes", {}).setdefault("keystones", []).append({"name": raw_nm, "cd": "Live", "desc": "Auto-discovered Patch Keystone from WildRiftFire."})
-                else:
-                    tree = "Sorcery" if re.search(r"velocity|hexflash|transcendence|manaflow|scorch|cloak|celerity|focus", raw_nm, re.I) else "Domination"
-                    db.setdefault("runes", {}).setdefault("trees", {}).setdefault(tree, [[], [], []])[1].append(f"{raw_nm} (Auto-discovered live rune)")
-                all_runes[nk] = raw_nm
-                canon = raw_nm
-                added += 1
-                print(f"  + Auto-discovered NEW WildRiftFire rune: {raw_nm} ({tval}-Tier)")
-            if canon and canon not in seen:
-                seen.add(canon)
-                new_tiers[tval].append(canon)
-    if len(seen) >= 25:
-        db["runeTiers"] = new_tiers
-        print(f"  WildRiftFire Rune Tiers updated: {len(seen)} runes (new runes: {added})")
-        return len(seen)
-    return 0
+
+def apply_rune_tiers(html: str, db: dict) -> tuple[int, list]:
+    runes = db.get("runes") or {}
+    names = [k["name"] for k in runes.get("keystones", [])]
+    names += [e.split(" (")[0].strip() for rows in (runes.get("trees") or {}).values() for row in rows for e in row]
+    found, unknown = _match_names(read_tier_page(html), names, (db.get("blacklist") or {}).get("runes", []))
+    if len(found) < 25:
+        return 0, []
+    db["runeTiers"] = {t: [n for n, tier in found.items() if tier == t] for t in "SABCD"}
+    return len(found), unknown
+
+
+def apply_item_changes(db: dict) -> list:
+    """Brings the prices and numbers of our item texts up to the stored patch notes, once for each patch.
+
+    A note reads "Price: 2800 → 2900" or "Damage Redirected: 12% → 10%". A number is replaced only where the
+    old one stands exactly once in the item's text. Returns the changes that need a person.
+    """
+    notes = db.get("patchNotesFull") or {}
+    if not notes.get("patch") or db.get("itemsPatch") == notes["patch"]:
+        return []
+    items = {norm(i["name"]): i for i in db.get("items", [])}
+    left = []
+    for entry in notes.get("items") or []:
+        item = items.get(norm(entry["name"]))
+        for change in entry.get("changes") or []:
+            if not (item and _apply_item_change(item, change)):
+                left.append(f"{entry['name']}: {change}")
+    db["itemsPatch"] = notes["patch"]
+    return left
+
+
+def _apply_item_change(item: dict, change: str) -> bool:
+    label, _, values = change.rpartition(":")
+    old, arrow, new = (v.strip() for v in values.partition("→"))
+    if not arrow:
+        return False
+    if re.search(r"\b(?:price|cost|gold)\b", label, re.I):
+        if not (old.isdigit() and new.isdigit() and int(old) == item.get("cost")):
+            return False
+        item["cost"] = int(new)
+        return True
+    # Only the number is ours to change: our texts are worded in their own way. Two numbers are for a person.
+    number = r"\d+(?:\.\d+)?%?"
+    if len(re.findall(number, old)) != 1 or len(re.findall(number, new)) != 1:
+        return False
+    before, after = re.search(number, old).group(), re.search(number, new).group()
+    pattern = re.compile(rf"(?<![\d.]){re.escape(before)}(?![\d%]|\.\d)")
+    places = [(field, m) for field in ("stats", "passive") for m in pattern.finditer(item.get(field) or "")]
+    if len(places) != 1:
+        return False
+    field, m = places[0]
+    item[field] = item[field][:m.start()] + after + item[field][m.end():]
+    return True
 
 
 def _patch_change_type(text: str) -> str:
@@ -602,16 +518,22 @@ def main():
     if parse_wrf_tier_list(fetch_html(session, f"{WRF_BASE}/tier-list"), db, session) < 50:
         failed.append("champion tiers")
 
-    # These two pages were removed from the site (404), so the stored tiers are kept until they return.
-    print("[3/8] Syncing WildRiftFire Item Tier List & Auto-Discovering New Items...")
-    parse_wrf_item_tiers(fetch_html(session, f"{WRF_BASE}/item-tier-list"), db, session)
-
-    print("[4/8] Syncing WildRiftFire Rune Tier List & Auto-Discovering New Runes...")
-    parse_wrf_rune_tiers(fetch_html(session, f"{WRF_BASE}/rune-tier-list"), db, session)
+    # A new item or rune needs its numbers and its place in the counter rules, so it is reported, not guessed.
+    for step, kind, page, apply in ((3, "item", "item-list", apply_item_tiers), (4, "rune", "rune-list", apply_rune_tiers)):
+        print(f"[{step}/8] Syncing WildRiftFire {kind} tiers...")
+        count, unknown = apply(fetch_html(session, f"{WRF_BASE}/{page}"), db)
+        print(f"  {count} {kind}s")
+        if not count:
+            failed.append(f"{kind} tiers")
+        if unknown:
+            failed.append(f"new {kind}s to add by hand ({'; '.join(unknown)})")
 
     print("[5/8] Syncing WildRiftFire Patch Notes...")
     if not parse_wrf_patch_notes(fetch_html(session, f"{WRF_BASE}/patch-notes"), db):
         failed.append("patch notes")
+    by_hand = apply_item_changes(db)
+    if by_hand:
+        failed.append(f"item numbers to change by hand ({'; '.join(by_hand)})")
 
     print("[6/8] Syncing WildRiftFire Official Champion Base Builds...")
     if sync_wrf_champion_guides(session, db) < len(db.get("champions", [])) * 0.8:
