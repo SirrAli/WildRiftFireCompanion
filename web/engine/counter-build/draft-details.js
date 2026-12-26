@@ -1,18 +1,16 @@
-/** Finishing rune and bot lane summoner spells for this exact draft. */
+/** Item order and bot lane summoner spells for this exact draft. */
 function adaptToDraft(ctx) {
   const {
-    draftCtx, activeLane, threatSet, champObj, group, primaryTree, primaryRunesObj, applyCounterRune, notes,
+    draftCtx, activeLane, threatSet, champObj, group, notes,
     effArchetype, isCritMeleeBuild, items, hasSmite, spellsObj, applyCounterSpell
   } = ctx;
 
-  // 6. Smart Cut Down vs Coup de Grace & Bot Lane Duo Spell Coordination (v3.5)
+  // 6. Bot Lane Duo Spell Coordination (v3.5)
   ctx.duoSynergyInfo = null;
   if (draftCtx) {
     const ctxRole = draftCtx.myRole || activeLane;
     const allyPartner = (ctxRole === 'Dragon' || ctxRole === 'Support') ? (draftCtx.allyPartner || null) : null;
     const compStats = analyzeEnemyComp(draftCtx.enemies || [], threatSet);
-    const hasEngageAlly = Boolean(allyPartner && ctxRole === 'Dragon' && ENGAGE_SUPPORTS.has(allyPartner.name));
-    const isAllInAdc = ALL_IN_ADCS.has(champObj.name);
 
     if (allyPartner) {
       ctx.duoSynergyInfo = checkBotSynergy(ctxRole, champObj, allyPartner) || {
@@ -20,34 +18,6 @@ function adaptToDraft(ctx) {
         styleTag: ENGAGE_SUPPORTS.has(allyPartner.name) ? 'Engage Bot Lane' : (allyPartner.archetype === 'Enchanter' ? 'Enchanter Bot Lane' : 'Bot Lane Sync'),
         reason: `Paired with ${allyPartner.name}`
       };
-    }
-
-    // 6A. Cut Down vs Coup de Grace (only when NOT facing heavy tanks & Precision Slot 2 has Cut Down)
-    if (!threatSet.has('tanks') && group === 'ADC' && primaryTree === 'Precision' && primaryRunesObj[1]?.name === 'Cut Down') {
-      if (isAllInAdc && (compStats.isSquishyComp || (hasEngageAlly && compStats.frontlineCount <= 1))) {
-        const reason = (compStats.isSquishyComp && hasEngageAlly)
-          ? `+8% dmg <40% HP for all-in kills vs squishy comp with ${allyPartner.name}.`
-          : (compStats.isSquishyComp
-              ? `+8% dmg <40% HP to finish fast skirmishes vs ${compStats.squishyCount} squishies.`
-              : `+8% dmg <40% HP for kill-heavy all-in lane with ${allyPartner.name}.`);
-        const rn = applyCounterRune('Coup de Grace', reason);
-        if (rn.status === 'swapped') {
-          const triggerLabel = (compStats.isSquishyComp && hasEngageAlly)
-            ? `All-In Synergy (${allyPartner.name}) + Squishy Comp (${compStats.squishyCount}/${compStats.total})`
-            : (compStats.isSquishyComp
-                ? `Squishy Enemy Comp (${compStats.squishyCount}/${compStats.total})`
-                : `All-In Bot Lane (${allyPartner.name})`);
-          notes.push(`${triggerLabel}: Swapped Rune Cut Down → Coup de Grace (+8% dmg <40% HP).`);
-        }
-      } else if (!isAllInAdc && compStats.isSquishyComp && hasEngageAlly) {
-        const reason = `+8% dmg <40% HP for kill-heavy all-in lane with ${allyPartner.name} vs ${compStats.squishyCount} squishies.`;
-        const rn = applyCounterRune('Coup de Grace', reason);
-        if (rn.status === 'swapped') {
-          notes.push(`Bot Synergy (${allyPartner.name}) + Squishy Comp (${compStats.squishyCount}/${compStats.total}): Swapped Rune Cut Down → Coup de Grace.`);
-        }
-      } else if (!isAllInAdc && compStats.isSquishyComp) {
-        notes.push(`Squishy Enemy Comp (${compStats.squishyCount}/${compStats.total}): Kept Cut Down for Dragon Lane poke/execute uptime — swap to Coup de Grace only if paired with an Engage Support.`);
-      }
     }
 
     // 6A-2. Squishy Comp Infinity Edge #3 Power Spike (Crit ADCs with LDR before IE):

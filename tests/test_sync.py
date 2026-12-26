@@ -137,6 +137,21 @@ class Situational(unittest.TestCase):
             "Plated Steelcaps": "Armored Advance", "Mercury's Treads": "Chainlaced Crushers"})
         self.assertEqual(wrf_guides._situational(page, known), {"healing": items[:2]})
 
+    def test_rune_and_spell_swaps_are_read(self):
+        def names(*pair):
+            return "".join(f'<div class="name">{n}</div>' for n in pair)
+
+        page = wrf_guides.BeautifulSoup(
+            f'<div class="section situation"><span class="situation">vs Burst Damage</span>{names("Second Wind", "Bone Plating")}</div>'
+            f'<div class="section situation"><span class="situation">vs Tanks</span>{names("Infinity Edge", "Terminus")}</div>'
+            '<div class="section situational-spells"><i class="sit-spells-tooltip" title="vs Assassins"></i>'
+            f'<div class="sit-slot">{names("Barrier", "Exhaust")}</div></div>', "html.parser")
+        known = wrf_guides.Lookups({
+            "runes": {"trees": {"Resolve": [["Second Wind (regen)", "Bone Plating"]]}},
+            "spells": [{"name": "Barrier"}, {"name": "Exhaust"}]}, {})
+        self.assertEqual(wrf_guides._situational_runes(page, known), {"burst": ["Second Wind", "Bone Plating"]})
+        self.assertEqual(wrf_guides._situational_spells(page, known), {"assassins": ["Barrier", "Exhaust"]})
+
 
 if __name__ == "__main__":
     unittest.main()

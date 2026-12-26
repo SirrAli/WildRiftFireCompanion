@@ -21,6 +21,8 @@ SITUATIONS = {
     "vscrowdcontrol": "cc", "vsburstdamage": "burst", "vsabilitypower": "ap", "vstanks": "tanks",
     "vscriticalstrikedamage": "crit", "vscritialstrikedamage": "crit",
 }
+RUNE_SITUATIONS = {**SITUATIONS, "vspoke": "poke", "vssquishies": "squishies"}
+SPELL_SITUATIONS = {**SITUATIONS, "vsassassins": "assassins"}
 
 
 def norm(s):
@@ -83,6 +85,31 @@ def _situational(blocks, known):
     return swaps
 
 
+def _situational_runes(blocks, known):
+    """{threat: [rune given up, rune taken]} from the guide's situational swaps."""
+    swaps = {}
+    for section in blocks.select(".section.situation"):
+        title = section.select_one("span.situation")
+        threat = RUNE_SITUATIONS.get(norm(title.get_text())) if title else None
+        pair = [known.minors.get(norm(n)) for n in _names(section, "")]
+        if threat and len(pair) == 2 and all(pair):
+            swaps.setdefault(threat, pair)
+    return swaps
+
+
+def _situational_spells(blocks, known):
+    """{threat: [spell given up, spell taken]} from the guide's situational swaps."""
+    swaps = {}
+    for section in blocks.select(".section.situational-spells"):
+        title = section.select_one(".sit-spells-tooltip")
+        threat = SPELL_SITUATIONS.get(norm(title.get("title"))) if title else None
+        for slot in section.select(".sit-slot"):
+            pair = [known.spells.get(norm(n)) for n in _names(slot, "")]
+            if threat and len(pair) == 2 and all(pair):
+                swaps.setdefault(threat, pair)
+    return swaps
+
+
 def _build(blocks, known):
     """The guide's build, or None when any part is missing or unknown to the app."""
     core, boots, unknown = [], "", []
@@ -121,6 +148,8 @@ def _build(blocks, known):
         "runes": {"keystone": keystone, "primary": minors[:3], "secondary": minors[3]},
         "spells": spells,
         "situational": _situational(blocks, known),
+        "situationalRunes": _situational_runes(blocks, known),
+        "situationalSpells": _situational_spells(blocks, known),
     }
     skill_order = _skill_order(blocks)
     if skill_order:

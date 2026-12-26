@@ -3,7 +3,7 @@ function counterCcAndBurst(ctx) {
   const {
     draftCtx, threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
     effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
-    applyCounterRune, isSupportRole, spellsObj, draftEnemyList, hasFedAp, isPureAdBurst, notes,
+    isSupportRole, spellsObj, draftEnemyList, hasFedAp, isPureAdBurst, notes,
     _critEnemies, answerThreat, isBurstLarger
   } = ctx;
 
@@ -112,11 +112,6 @@ function counterCcAndBurst(ctx) {
       else parts.push(`Kept protected Active ${r.oldItem} (Wild Rift 1-Active limit — skipped ${itemPick})`);
     }
 
-    // Rune counter vs CC: Perseverance (+10% Tenacity + Resists when CC'd)
-    const rn = applyCounterRune('Perseverance', '+10% Tenacity & Bonus Armor/MR when CC\'d.');
-    if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Perseverance`);
-    else if (rn.status === 'kept') parts.push(`Rune: Perseverance active`);
-
     if (!isSupportRole && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin')) {
       if (suppressors.length) {
         parts.push(`⚠️ Suppression/Un-cleansable (${suppressors.join(', ')}): Cleanse cannot break Suppression/Knockups — space carefully`);
@@ -171,15 +166,6 @@ function counterCcAndBurst(ctx) {
       else parts.push(`Kept protected Active ${r.oldItem} (Wild Rift 1-Active limit — skipped ${itemPick})`);
     }
 
-    // Rune counter vs Heavy AP (or Bone Plating when AD burst is mixed in)
-    const apRune = (apBurstOverride && draftAdBurstCount > 0) ? 'Bone Plating' : 'Nullifying Orb';
-    const apRuneReason = apRune === 'Bone Plating'
-      ? 'Blocks diver burst combo for 1.5s.'
-      : 'Grants 60–180 Shield below 35% HP vs AP burst.';
-    const rn = applyCounterRune(apRune, apRuneReason);
-    if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → ${apRune}`);
-    else if (rn.status === 'kept') parts.push(`Rune: ${apRune} active`);
-
     const apLabel = apBurstOverride ? (isPureAdBurst ? 'vs AD Burst + AP' : 'vs Burst + AP') : 'vs Heavy AP';
     notes.push(`${apLabel}: ${parts.join('; ')}.`);
   } else if (threatSet.has('burst')) {
@@ -231,11 +217,6 @@ function counterCcAndBurst(ctx) {
       else if (rFb.status === 'kept') { items[rFb.idx].locked = true; parts.push(`Kept Active ${r.oldItem} + ${fbPick} (Slot #${rFb.idx + 1})`); }
       else parts.push(`Kept protected Active ${r.oldItem} (Wild Rift 1-Active limit — skipped ${itemPick})`);
     }
-
-    // Rune counter vs Burst/Dive: Bone Plating (blocks burst combo for 1.5s)
-    const rn = applyCounterRune('Bone Plating', 'Blocks burst combo damage for 1.5s.');
-    if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Bone Plating`);
-    else if (rn.status === 'kept') parts.push(`Rune: Bone Plating active`);
 
     notes.push(`vs Burst/Dive: ${parts.join('; ')}.`);
   }
