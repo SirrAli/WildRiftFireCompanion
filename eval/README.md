@@ -181,6 +181,22 @@ most in slots 3 to 5 and that has work here. Mortal Reminder becomes Lord Domini
 - Judgement: the limit of two and the list of what each item is for (`ITEM_NEEDS`). No win rate of an item
   against one kind of enemy exists.
 
+### Tanks in the boots, engine 4.27.0
+
+Boots compare physical damage, magic damage and crowd control by the enemies behind each. Tanks counted for
+neither damage unless tagged as magic, so Poppy, Master Yi, Yasuo and Jhin were three physical enemies, one
+short of armor boots for a build without armor. Tanks now count by what most of their damaging abilities deal:
+physical for Poppy, K'Sante, Skarner, Volibear and Sion, magic for Cho'Gath, Dr. Mundo, Maokai, Nunu, Ornn,
+Rammus and Shen. A tank in the support slot counts only when fed.
+
+| 13,680 random drafts, one in four with a fed enemy | 4.26.0 | 4.27.0 |
+|---|---|---|
+| Defensive boots in place of offensive ones | 41% | 47% |
+
+- The boots of 5% of the drafts change. Items change in none.
+- Judgement: a tank counts as much as any other enemy, although it usually deals less. How much damage
+  champions really deal in games is not in our data, and neither are win rates of boots.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better

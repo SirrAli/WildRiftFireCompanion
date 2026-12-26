@@ -208,6 +208,10 @@ function harassesFromRange(champObj) {
 const AD_THREAT_ARCHETYPES = new Set([
   'Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin'
 ]);
+// Tanks by the damage most of their ability texts deal. Their class says nothing about it, so these are the
+// ones that the classes above and the magic damage tag leave out.
+const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Volibear', 'Sion']);
+const MAGIC_TANKS = new Set(["Cho'Gath", 'Dr. Mundo', 'Maokai', 'Nunu & Willump', 'Ornn', 'Rammus', 'Shen']);
 const HIGH_AS_ONHIT_NAMES = new Set([
   'Kayle', 'Irelia', 'Jax', 'Warwick', 'Gwen',
   'Yasuo', 'Yone', 'Tryndamere', 'Jinx', 'Ashe',

@@ -1,7 +1,7 @@
 /** Defensive boots only when the enemy team really asks for them. */
 function chooseBoots(ctx) {
   const {
-    draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftApCount, draftAdBurstCount,
+    draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftAdBurstCount,
     draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies, items
   } = ctx;
 
@@ -30,11 +30,17 @@ function chooseBoots(ctx) {
     } else {
       const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
       const draftHeavyCcCount = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length;
-      const draftAdCount = draftEnemyList.filter(e => AD_THREAT_ARCHETYPES.has(e.archetype)).length;
-      // A fed enemy counts twice. draftApCount already does that for magic damage.
       const isFed = (e) => Boolean(draftCtx.fedEnemies?.has(e.name));
+      // Tanks count by the damage they deal, except as a support, who has little gold for damage.
+      const support = draftCtx.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Support')]?.name;
+      const isDamageTank = (e, tanks) => tanks.has(e.name) && (e.name !== support || isFed(e));
+      const dealsPhysical = (e) => AD_THREAT_ARCHETYPES.has(e.archetype) || isDamageTank(e, PHYSICAL_TANKS);
+      const magicTanks = draftEnemyList.filter(e => isDamageTank(e, MAGIC_TANKS));
+      const draftAdCount = draftEnemyList.filter(dealsPhysical).length;
+      // A fed enemy counts twice. ctx.draftApCount already does that for the enemies tagged as magic damage.
+      const draftApCount = ctx.draftApCount + magicTanks.length + magicTanks.filter(isFed).length;
       const ccWeight = draftCcCount + draftEnemyList.filter(e => isFed(e) && hasAnswerableCc(e)).length;
-      const adWeight = draftAdCount + draftEnemyList.filter(e => isFed(e) && AD_THREAT_ARCHETYPES.has(e.archetype)).length;
+      const adWeight = draftAdCount + draftEnemyList.filter(e => isFed(e) && dealsPhysical(e)).length;
       const hasStat = (stat) => items.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
 
       // Which dangers are big enough for defensive boots.
