@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.23.2 -->
+<!-- OTA_ENGINE_VER: 4.24.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.23.2 </title>
+  <title>Wild Rift Fire Companion v4.24.0 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -3103,7 +3103,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.23.2';
+      const CURRENT_OTA_ENGINE_VER = '4.24.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -5211,10 +5211,10 @@
         }
       }
 
-      /** Penetration and tank-shredding items and runes. */
+      /** Penetration and tank-shredding items. */
       function counterTanks(ctx) {
         const {
-          threatSet, group, items, placeCounterItem, effArchetype, applyCounterRune, notes, isCritMeleeBuild,
+          threatSet, group, items, placeCounterItem, effArchetype, notes, isCritMeleeBuild,
           answerThreat
         } = ctx;
 
@@ -5231,9 +5231,6 @@
               const rPen = placeCounterItem(pick.item, pick.reason, pick.order);
               if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → ${pick.item} (Slot #${rPen.idx + 1})`);
             }
-            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
-            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
             if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
           } else if (group === 'AD_MELEE') {
             const parts = [];
@@ -5255,9 +5252,6 @@
               const r = placeCounterItem(pick.item, pick.reason, pick.order);
               if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1})`);
             }
-            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs high-HP frontline.');
-            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
             if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
           } else if (group === 'ADC') {
             const parts = [];
@@ -5274,9 +5268,6 @@
               parts.push(`Kept ${penItem.item} for Armor Pen`);
             }
 
-            const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
-            if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-            else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
             notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
           } else if (group === 'TANK') {
             const hasTankDmg = items.find(x => x.item === 'Abyssal Mask' || x.item === 'Sunfire Aegis' || x.item === 'Hollow Radiance');
@@ -5371,13 +5362,16 @@
       // enemies with burst are our own line.
       const MAGE_BARRIER_MIN_BURST = 3;
 
+      // The mages whose guide changes Barrier for Exhaust do it against assassins; how many is our own line.
+      const EXHAUST_MIN_ASSASSINS = 2;
+
       /**
        * The second summoner spell for the need with the most enemies behind it. `sizes` counts them, as in
        * answerNeeds, and healing wins a tie. Smite and Flash are locked, so a jungler always keeps Smite.
        * Returns the note for the player, or an empty string when the usual spell stays.
        */
       function chooseSpell(ctx, sizes) {
-        const { draftCtx, threatSet, group, effArchetype, champObj, isSupportRole, draftEnemyList, applyCounterSpell } = ctx;
+        const { b, draftCtx, threatSet, group, effArchetype, champObj, isSupportRole, draftEnemyList, applyCounterSpell } = ctx;
         const swap = (label, spell, reason, replaces) => {
           const { status, oldSpell } = applyCounterSpell(spell, reason, replaces);
           return status === 'swapped' ? `vs ${label}: Spell: ${oldSpell} → ${spell}.` : '';
@@ -5396,6 +5390,9 @@
             : swap('Heavy Crit', 'Exhaust', 'Cuts fed crit carry damage by 40% & slows 35%.', ['Heal', 'Ignite', 'Barrier']);
         }
 
+        const guideSwaps = (!b.isCustom && b.situationalSpells) || {};
+        // Ignite also cuts healing, so it stays while healing is the larger need.
+        const isIgniteFree = !has('healing') || sizes.burst > sizes.healing;
         const isMage = effArchetype === 'AP Mage' || group === 'ENCHANTER';
         if (has('cc') && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') && !CC_IMMUNE_CHAMPS.has(champObj.name)) {
           const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
@@ -5408,12 +5405,77 @@
           return swap('Heavy Crit', 'Exhaust', 'Cuts fed crit carry damage by 40% & slows 35%.', ['Heal', 'Ignite']);
         }
         if (has('burst') && (group === 'ADC' || isMage)) {
+          const assassins = draftEnemyList.filter(e => /Assassin/.test(e.archetype))
+            .reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0);
+          const [usual, taken] = guideSwaps.assassins || [];
+          if (taken === 'Exhaust' && assassins >= EXHAUST_MIN_ASSASSINS && (usual !== 'Ignite' || isIgniteFree)) {
+            return swap('Assassins', 'Exhaust', 'Cuts diver burst by 40% & slows 35%.', [usual]);
+          }
           const isDangerous = draftEnemyList.length === 0 || sizes.burst >= MAGE_BARRIER_MIN_BURST;
-          // Ignite also cuts healing, so it stays while healing is the larger need.
-          const givesUpIgnite = isMage && isDangerous && (!has('healing') || sizes.burst > sizes.healing);
+          const givesUpIgnite = isMage && (isDangerous || guideSwaps.burst?.[1] === 'Barrier') && isIgniteFree;
           return swap('Burst/Dive', 'Barrier', 'Instant 120–560 Shield vs burst.', givesUpIgnite ? ['Ghost', 'Heal', 'Ignite'] : ['Ghost', 'Heal']);
         }
+        // Fighters keep their spell unless their own guide gives it up.
+        if (has('burst') && guideSwaps.burst?.[1] === 'Barrier' && (guideSwaps.burst[0] !== 'Ignite' || isIgniteFree)) {
+          return swap('Burst/Dive', 'Barrier', 'Instant 120–560 Shield vs burst.', [guideSwaps.burst[0]]);
+        }
         return '';
+      }
+      // The minor rune for each kind of enemy team. Magic damage has none: Nullifying Orb works against any
+      // damage, no guide has it, and it is in under 1% of the pages strong players use.
+      const COUNTER_RUNES = {
+        burst: { label: 'Burst/Dive', rune: 'Bone Plating', reason: 'Blocks burst combo damage for 1.5s.' },
+        cc: { label: 'Hard CC', rune: 'Perseverance', reason: "+10% Tenacity & Bonus Armor/MR when CC'd." },
+        poke: { label: 'Poke', rune: 'Second Wind', reason: 'Regens missing HP after poke.' },
+        tanks: { label: 'Heavy Tanks', rune: 'Cut Down', reason: '+6.5% bonus damage vs targets above 60% HP.' },
+        squishies: { label: 'Squishy Comp', rune: 'Coup de Grace', reason: '+8% damage to targets below 40% HP.' }
+      };
+      // Share of a champion's measured pages in the lane that hold the rune in the same place. Below it the
+      // rune is no choice strong players make there, whoever they meet. The limit is our own.
+      const COUNTER_RUNE_MIN_SHARE = 0.05;
+
+      /** Whether the champion's guide names this swap, or strong players run the rune in that place. */
+      function isProvenRune(ctx, need, page, place) {
+        const { b, champObj, activeLane } = ctx;
+        const { rune } = COUNTER_RUNES[need];
+        const [from, to] = (!b.isCustom && b.situationalRunes?.[need]) || [];
+        if (to === rune && page[place] === from) return true;
+        const rows = champObj.measured?.[activeLane]?.runes || [];
+        const weight = (list) => list.reduce((sum, [, , w]) => sum + w, 0);
+        const total = weight(rows);
+        return total > 0 && weight(rows.filter(([names]) => names[place] === rune)) / total >= COUNTER_RUNE_MIN_SHARE;
+      }
+
+      /**
+       * Swaps minor runes for the enemy team, the need with the most enemies behind it first. A tie goes to
+       * the rune the page already has. Returns the notes for the player.
+       */
+      function chooseRunes(ctx, sizes) {
+        const { threatSet, draftCtx, champObj, activeLane, keystone, primaryRunesObj, secondaryRuneObj, primaryTree, applyCounterRune } = ctx;
+        const enemies = (draftCtx?.enemies || []).filter(Boolean);
+        const ally = activeLane === 'Dragon' ? draftCtx?.allyPartner : null;
+        const comp = analyzeEnemyComp(enemies, threatSet);
+        const isAllInLane = Boolean(ally) && ENGAGE_SUPPORTS.has(ally.name) && ALL_IN_ADCS.has(champObj.name)
+          && comp.frontlineCount <= 1 && !threatSet.has('tanks');
+        const isActive = (need) => (need === 'squishies' ? comp.isSquishyComp || isAllInLane : threatSet.has(need));
+        const page = () => [keystone, ...primaryRunesObj.map(r => r.name), secondaryRuneObj.name];
+        const isOnPage = (need) => page().includes(COUNTER_RUNES[need].rune);
+        const size = (need) => (need === 'squishies' ? comp.squishyCount : sizes[need]);
+        const needs = Object.keys(COUNTER_RUNES).filter(isActive)
+          .sort((a, z) => size(z) - size(a) || isOnPage(z) - isOnPage(a));
+
+        const notes = [];
+        for (const need of needs) {
+          const { label, rune, reason } = COUNTER_RUNES[need];
+          const { tree, slot } = RUNE_ICON_MAP[rune];
+          const place = tree === primaryTree ? slot + 1 : 4;
+          // It is the other half of Cut Down, not worth another rune.
+          if (need === 'squishies' && page()[place] !== 'Cut Down') continue;
+          if (!isOnPage(need) && !isProvenRune(ctx, need, page(), place)) continue;
+          const { status, oldRune } = applyCounterRune(rune, reason);
+          if (status === 'swapped') notes.push(`vs ${label}: Rune: ${oldRune} → ${rune}.`);
+        }
+        return notes;
       }
       // Two magic damage dealers are an ordinary team.
       const CLEAR_MAGIC_DAMAGE = 3;
@@ -5523,13 +5585,14 @@
           ap: size('ap', hasTag('ap')),
           burst: size('burst', hasTag('burst')),
           tanks: size('tanks', hasTag('tanks')),
-          crit: size('crit', isCritEnemyChamp)
+          crit: size('crit', isCritEnemyChamp),
+          poke: size('poke', hasTag('poke'))
         };
         // Lockdown, magic damage and burst share one stage, which answers one of them with its item.
         const main = threatSet.has('cc') ? 'cc' : 'ap';
         ctx.isBurstLarger = sizes.burst >= sizes[main];
         const active = Object.keys(sizes)
-          .filter(need => sizes[need] > 0 && ANSWERS_LEFT[need].items[group])
+          .filter(need => need !== 'poke' && sizes[need] > 0 && ANSWERS_LEFT[need].items[group])
           .filter(need => need !== 'ap' || sizes.ap >= CLEAR_MAGIC_DAMAGE);
         /** How many enemies an item of the build helps against, so the one that helps least makes room. */
         ctx.usefulness = (name) => Math.max(0, ...active
@@ -5551,6 +5614,7 @@
         const open = active.map(need => [() => answerIfOpen(ctx, need), sizes[need]]);
         [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
         if (spellNote) ctx.notes.push(spellNote);
+        ctx.notes.push(...chooseRunes(ctx, sizes));
         addMoreVsTanks(ctx);
         buyReviveLate(ctx);
       }
@@ -5755,7 +5819,7 @@
         const {
           draftCtx, threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
           effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
-          applyCounterRune, isSupportRole, spellsObj, draftEnemyList, hasFedAp, isPureAdBurst, notes,
+          isSupportRole, spellsObj, draftEnemyList, hasFedAp, isPureAdBurst, notes,
           _critEnemies, answerThreat, isBurstLarger
         } = ctx;
 
@@ -5864,11 +5928,6 @@
             else parts.push(`Kept protected Active ${r.oldItem} (Wild Rift 1-Active limit — skipped ${itemPick})`);
           }
 
-          // Rune counter vs CC: Perseverance (+10% Tenacity + Resists when CC'd)
-          const rn = applyCounterRune('Perseverance', '+10% Tenacity & Bonus Armor/MR when CC\'d.');
-          if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Perseverance`);
-          else if (rn.status === 'kept') parts.push(`Rune: Perseverance active`);
-
           if (!isSupportRole && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin')) {
             if (suppressors.length) {
               parts.push(`⚠️ Suppression/Un-cleansable (${suppressors.join(', ')}): Cleanse cannot break Suppression/Knockups — space carefully`);
@@ -5923,15 +5982,6 @@
             else parts.push(`Kept protected Active ${r.oldItem} (Wild Rift 1-Active limit — skipped ${itemPick})`);
           }
 
-          // Rune counter vs Heavy AP (or Bone Plating when AD burst is mixed in)
-          const apRune = (apBurstOverride && draftAdBurstCount > 0) ? 'Bone Plating' : 'Nullifying Orb';
-          const apRuneReason = apRune === 'Bone Plating'
-            ? 'Blocks diver burst combo for 1.5s.'
-            : 'Grants 60–180 Shield below 35% HP vs AP burst.';
-          const rn = applyCounterRune(apRune, apRuneReason);
-          if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → ${apRune}`);
-          else if (rn.status === 'kept') parts.push(`Rune: ${apRune} active`);
-
           const apLabel = apBurstOverride ? (isPureAdBurst ? 'vs AD Burst + AP' : 'vs Burst + AP') : 'vs Heavy AP';
           notes.push(`${apLabel}: ${parts.join('; ')}.`);
         } else if (threatSet.has('burst')) {
@@ -5983,11 +6033,6 @@
             else if (rFb.status === 'kept') { items[rFb.idx].locked = true; parts.push(`Kept Active ${r.oldItem} + ${fbPick} (Slot #${rFb.idx + 1})`); }
             else parts.push(`Kept protected Active ${r.oldItem} (Wild Rift 1-Active limit — skipped ${itemPick})`);
           }
-
-          // Rune counter vs Burst/Dive: Bone Plating (blocks burst combo for 1.5s)
-          const rn = applyCounterRune('Bone Plating', 'Blocks burst combo damage for 1.5s.');
-          if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Bone Plating`);
-          else if (rn.status === 'kept') parts.push(`Rune: Bone Plating active`);
 
           notes.push(`vs Burst/Dive: ${parts.join('; ')}.`);
         }
@@ -6087,11 +6132,12 @@
       /** Healing and regeneration against poke. */
       function addSustain(ctx) {
         const {
-          threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, losesStart, applyCounterRune,
+          threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, losesStart,
           primaryRunesObj, secondaryRuneObj, notes, champObj, isSupportRole, isJungleRole, isCritMeleeBuild
         } = ctx;
 
-        // 5. Sustain / vs Poke (Items + Boots + Second Wind / Legend: Bloodline!)
+        // 5. Sustain / vs Poke (Items + Boots). The runes were chosen before.
+        const runeNote = [...primaryRunesObj, secondaryRuneObj].some(r => r.name === 'Second Wind') ? '; Second Wind vs poke' : '';
         if (threatSet.has('sustain') || threatSet.has('poke')) {
           if (group === 'ADC') {
             const parts = [];
@@ -6117,12 +6163,8 @@
             } else {
               const rSus = placeCounterItem(sustainItem, sustainItem === 'Bloodthirster' ? '+15% LS + Overheal Shield.' : '+12% LS vs Poke.', [4, 3], { protectIE: true, nonCritOnly: minCritFloor > 0 });
               if (rSus.status === 'swapped') parts.push(`Swapped ${rSus.oldItem} → ${sustainItem} (Slot #${rSus.idx + 1})`);
-              else parts.push(`Protected 75% Crit core (using Second Wind; optional Vampiric Scepter 1100g early)`);
+              else parts.push(`Protected 75% Crit core (optional Vampiric Scepter 1100g early)`);
             }
-            // vs Poke: Apply Second Wind (Resolve Secondary) while preserving Legend: Alacrity AS feel!
-            const rnSw = applyCounterRune('Second Wind', 'Regens missing HP after lane poke.');
-            if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-            else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
             if (primaryRunesObj.some(r => r.name === 'Legend: Bloodline') || secondaryRuneObj.name === 'Legend: Bloodline') {
               parts.push(`Rune: Legend: Bloodline active`);
             }
@@ -6133,9 +6175,6 @@
             const r = placeCounterItem("Warmog's Armor", '3.5% Max HP/s regen out of combat (≥1250 bHP).', [2, 3, 4, 1]);
             if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Warmog's Armor (Slot #${r.idx + 1})`);
             else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept Warmog's Armor (Slot #${r.idx + 1})`); }
-            const rnSw = applyCounterRune('Second Wind', 'Regens missing HP after lane poke.');
-            if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-            else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
             if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
           } else if (group === 'AP') {
             const parts = [];
@@ -6146,18 +6185,15 @@
               items[existing].locked = true;
               parts.push(`Kept ${items[existing].item} (Slot #${existing + 1})`);
             } else if (isSupportRole || isJungleRole || effArchetype === 'AP Assassin' || champObj.name === 'Kayle') {
-              parts.push(`Core preserved (skipped Rod of Ages for ${isSupportRole ? 'Support' : (isJungleRole ? 'Jungle' : effArchetype)}; using Second Wind vs poke)`);
+              parts.push(`Core preserved (skipped Rod of Ages for ${isSupportRole ? 'Support' : (isJungleRole ? 'Jungle' : effArchetype)}${runeNote})`);
             } else if (isManalessAp || effArchetype === 'AP Bruiser') {
               const r = placeCounterItem('Riftmaker', '+70 AP + 350 HP + Omnivamp sustain vs poke.', [3, 4, 2]);
               if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Riftmaker (Slot #${r.idx + 1}, Omnivamp sustain)`);
-              else parts.push(`Core preserved (relying on Second Wind vs poke)`);
+              else parts.push(`Core preserved${runeNote && ' (Second Wind vs poke)'}`);
             } else {
               const r = placeCounterItem('Rod of Ages', 'Eternity HP/Mana sustain vs heavy poke.', [1, 2, 3]);
               if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Rod of Ages (Slot #${r.idx + 1})`);
             }
-            const rnSw = applyCounterRune('Second Wind', 'Regens missing HP after poke.');
-            if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-            else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
             if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
           } else if (group === 'AD_MELEE') {
             const parts = [];
@@ -6169,43 +6205,35 @@
               items[existing].locked = true;
               parts.push(`Kept ${items[existing].item} (Slot #${existing + 1})`);
             } else if (effArchetype === 'AD Assassin' || isCritMeleeBuild) {
-              parts.push(`${isCritMeleeBuild ? 'Crit' : 'Assassin'} core preserved (skipped Sundered Sky; relying on Second Wind vs poke)`);
+              parts.push(`${isCritMeleeBuild ? 'Crit' : 'Assassin'} core preserved (skipped Sundered Sky${runeNote})`);
             } else {
               const r = placeCounterItem('Sundered Sky', 'Lightshield Strike healing on engage.', [3, 4, 2]);
               if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Sundered Sky (Slot #${r.idx + 1})`);
             }
-            const rnSw = applyCounterRune('Second Wind', 'Doubled melee missing-HP regen vs poke.');
-            if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-            else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
             if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
           } else if (group === 'ENCHANTER') {
             const parts = [];
             const r = placeCounterItem('Diadem of Songs', 'Continuous AoE combat healing aura.', [3, 4, 2]);
             if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Diadem of Songs (Slot #${r.idx + 1})`);
             else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept Diadem of Songs (Slot #${r.idx + 1})`); }
-            const rnSw = applyCounterRune('Second Wind', 'Regens missing HP vs heavy bot poke.');
-            if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-            else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
             if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
           }
         }
       }
 
-      /** Finishing rune and bot lane summoner spells for this exact draft. */
+      /** Item order and bot lane summoner spells for this exact draft. */
       function adaptToDraft(ctx) {
         const {
-          draftCtx, activeLane, threatSet, champObj, group, primaryTree, primaryRunesObj, applyCounterRune, notes,
+          draftCtx, activeLane, threatSet, champObj, group, notes,
           effArchetype, isCritMeleeBuild, items, hasSmite, spellsObj, applyCounterSpell
         } = ctx;
 
-        // 6. Smart Cut Down vs Coup de Grace & Bot Lane Duo Spell Coordination (v3.5)
+        // 6. Bot Lane Duo Spell Coordination (v3.5)
         ctx.duoSynergyInfo = null;
         if (draftCtx) {
           const ctxRole = draftCtx.myRole || activeLane;
           const allyPartner = (ctxRole === 'Dragon' || ctxRole === 'Support') ? (draftCtx.allyPartner || null) : null;
           const compStats = analyzeEnemyComp(draftCtx.enemies || [], threatSet);
-          const hasEngageAlly = Boolean(allyPartner && ctxRole === 'Dragon' && ENGAGE_SUPPORTS.has(allyPartner.name));
-          const isAllInAdc = ALL_IN_ADCS.has(champObj.name);
 
           if (allyPartner) {
             ctx.duoSynergyInfo = checkBotSynergy(ctxRole, champObj, allyPartner) || {
@@ -6213,34 +6241,6 @@
               styleTag: ENGAGE_SUPPORTS.has(allyPartner.name) ? 'Engage Bot Lane' : (allyPartner.archetype === 'Enchanter' ? 'Enchanter Bot Lane' : 'Bot Lane Sync'),
               reason: `Paired with ${allyPartner.name}`
             };
-          }
-
-          // 6A. Cut Down vs Coup de Grace (only when NOT facing heavy tanks & Precision Slot 2 has Cut Down)
-          if (!threatSet.has('tanks') && group === 'ADC' && primaryTree === 'Precision' && primaryRunesObj[1]?.name === 'Cut Down') {
-            if (isAllInAdc && (compStats.isSquishyComp || (hasEngageAlly && compStats.frontlineCount <= 1))) {
-              const reason = (compStats.isSquishyComp && hasEngageAlly)
-                ? `+8% dmg <40% HP for all-in kills vs squishy comp with ${allyPartner.name}.`
-                : (compStats.isSquishyComp
-                    ? `+8% dmg <40% HP to finish fast skirmishes vs ${compStats.squishyCount} squishies.`
-                    : `+8% dmg <40% HP for kill-heavy all-in lane with ${allyPartner.name}.`);
-              const rn = applyCounterRune('Coup de Grace', reason);
-              if (rn.status === 'swapped') {
-                const triggerLabel = (compStats.isSquishyComp && hasEngageAlly)
-                  ? `All-In Synergy (${allyPartner.name}) + Squishy Comp (${compStats.squishyCount}/${compStats.total})`
-                  : (compStats.isSquishyComp
-                      ? `Squishy Enemy Comp (${compStats.squishyCount}/${compStats.total})`
-                      : `All-In Bot Lane (${allyPartner.name})`);
-                notes.push(`${triggerLabel}: Swapped Rune Cut Down → Coup de Grace (+8% dmg <40% HP).`);
-              }
-            } else if (!isAllInAdc && compStats.isSquishyComp && hasEngageAlly) {
-              const reason = `+8% dmg <40% HP for kill-heavy all-in lane with ${allyPartner.name} vs ${compStats.squishyCount} squishies.`;
-              const rn = applyCounterRune('Coup de Grace', reason);
-              if (rn.status === 'swapped') {
-                notes.push(`Bot Synergy (${allyPartner.name}) + Squishy Comp (${compStats.squishyCount}/${compStats.total}): Swapped Rune Cut Down → Coup de Grace.`);
-              }
-            } else if (!isAllInAdc && compStats.isSquishyComp) {
-              notes.push(`Squishy Enemy Comp (${compStats.squishyCount}/${compStats.total}): Kept Cut Down for Dragon Lane poke/execute uptime — swap to Coup de Grace only if paired with an Engage Support.`);
-            }
           }
 
           // 6A-2. Squishy Comp Infinity Edge #3 Power Spike (Crit ADCs with LDR before IE):

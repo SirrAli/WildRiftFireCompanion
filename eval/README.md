@@ -118,6 +118,26 @@ random drafts, how often the build or a spare answers a need that at least one e
   as physical damage. With five enemies, a team without any is rare (24 of 9,120); without a tank, 20%.
 - Items, boots, runes and spells of the build itself change in none of these drafts.
 
+### Runes, engine 4.24.0
+
+A minor rune now changes only for a need of this draft, the largest first, and only to a rune the
+champion's guide names for it or that at least 5% of the measured pages (Diamond and above) of that
+champion and lane hold in the same place. Before, every class got the same rune for a threat.
+
+| | 4.23.2 | 4.24.0 |
+|---|---|---|
+| Drafts with a rune swap (5,640) | 81% | 20% |
+| Final page is one of the measured pages of the champion and lane | 22% | 85% |
+| Broken rune rules in 13,680 drafts | 12,030 | 0 |
+
+- Nullifying Orb no longer answers magic damage. It works against any damage, no guide has it, and it is
+  in 0.7% of the measured pages; it used to be given in 30% of drafts.
+- The guides' own rune and spell swaps are read by the daily sync (63 rune swaps, 24 spell swaps).
+- The spell changes in 52 of 9,120 drafts, from those guide swaps. Items and boots change in none.
+- Judgement: the 5% limit, and two assassins for the guides that take Exhaust against them.
+- There are no win rates of a rune against one kind of enemy, so this shows what strong players run, not
+  that it wins more.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better

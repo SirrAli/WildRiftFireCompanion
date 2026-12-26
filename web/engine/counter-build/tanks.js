@@ -22,10 +22,10 @@ function lockPenVsTanks(ctx) {
   }
 }
 
-/** Penetration and tank-shredding items and runes. */
+/** Penetration and tank-shredding items. */
 function counterTanks(ctx) {
   const {
-    threatSet, group, items, placeCounterItem, effArchetype, applyCounterRune, notes, isCritMeleeBuild,
+    threatSet, group, items, placeCounterItem, effArchetype, notes, isCritMeleeBuild,
     answerThreat
   } = ctx;
 
@@ -42,9 +42,6 @@ function counterTanks(ctx) {
         const rPen = placeCounterItem(pick.item, pick.reason, pick.order);
         if (rPen.status === 'swapped') parts.push(`Swapped ${rPen.oldItem} → ${pick.item} (Slot #${rPen.idx + 1})`);
       }
-      const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
-      if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-      else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
       if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
     } else if (group === 'AD_MELEE') {
       const parts = [];
@@ -66,9 +63,6 @@ function counterTanks(ctx) {
         const r = placeCounterItem(pick.item, pick.reason, pick.order);
         if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1})`);
       }
-      const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs high-HP frontline.');
-      if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-      else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
       if (parts.length) notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
     } else if (group === 'ADC') {
       const parts = [];
@@ -85,9 +79,6 @@ function counterTanks(ctx) {
         parts.push(`Kept ${penItem.item} for Armor Pen`);
       }
 
-      const rn = applyCounterRune('Cut Down', '+6.5% bonus damage vs targets above 60% HP.');
-      if (rn.status === 'swapped') parts.push(`Rune: ${rn.oldRune} → Cut Down`);
-      else if (rn.status === 'kept') parts.push(`Rune: Cut Down active`);
       notes.push(`vs Heavy Tanks: ${parts.join('; ')}.`);
     } else if (group === 'TANK') {
       const hasTankDmg = items.find(x => x.item === 'Abyssal Mask' || x.item === 'Sunfire Aegis' || x.item === 'Hollow Radiance');

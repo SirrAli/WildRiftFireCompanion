@@ -5,13 +5,16 @@ const CLEANSE_MIN_LOCKDOWN = 2;
 // enemies with burst are our own line.
 const MAGE_BARRIER_MIN_BURST = 3;
 
+// The mages whose guide changes Barrier for Exhaust do it against assassins; how many is our own line.
+const EXHAUST_MIN_ASSASSINS = 2;
+
 /**
  * The second summoner spell for the need with the most enemies behind it. `sizes` counts them, as in
  * answerNeeds, and healing wins a tie. Smite and Flash are locked, so a jungler always keeps Smite.
  * Returns the note for the player, or an empty string when the usual spell stays.
  */
 function chooseSpell(ctx, sizes) {
-  const { draftCtx, threatSet, group, effArchetype, champObj, isSupportRole, draftEnemyList, applyCounterSpell } = ctx;
+  const { b, draftCtx, threatSet, group, effArchetype, champObj, isSupportRole, draftEnemyList, applyCounterSpell } = ctx;
   const swap = (label, spell, reason, replaces) => {
     const { status, oldSpell } = applyCounterSpell(spell, reason, replaces);
     return status === 'swapped' ? `vs ${label}: Spell: ${oldSpell} → ${spell}.` : '';
@@ -30,6 +33,9 @@ function chooseSpell(ctx, sizes) {
       : swap('Heavy Crit', 'Exhaust', 'Cuts fed crit carry damage by 40% & slows 35%.', ['Heal', 'Ignite', 'Barrier']);
   }
 
+  const guideSwaps = (!b.isCustom && b.situationalSpells) || {};
+  // Ignite also cuts healing, so it stays while healing is the larger need.
+  const isIgniteFree = !has('healing') || sizes.burst > sizes.healing;
   const isMage = effArchetype === 'AP Mage' || group === 'ENCHANTER';
   if (has('cc') && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') && !CC_IMMUNE_CHAMPS.has(champObj.name)) {
     const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
@@ -42,10 +48,19 @@ function chooseSpell(ctx, sizes) {
     return swap('Heavy Crit', 'Exhaust', 'Cuts fed crit carry damage by 40% & slows 35%.', ['Heal', 'Ignite']);
   }
   if (has('burst') && (group === 'ADC' || isMage)) {
+    const assassins = draftEnemyList.filter(e => /Assassin/.test(e.archetype))
+      .reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0);
+    const [usual, taken] = guideSwaps.assassins || [];
+    if (taken === 'Exhaust' && assassins >= EXHAUST_MIN_ASSASSINS && (usual !== 'Ignite' || isIgniteFree)) {
+      return swap('Assassins', 'Exhaust', 'Cuts diver burst by 40% & slows 35%.', [usual]);
+    }
     const isDangerous = draftEnemyList.length === 0 || sizes.burst >= MAGE_BARRIER_MIN_BURST;
-    // Ignite also cuts healing, so it stays while healing is the larger need.
-    const givesUpIgnite = isMage && isDangerous && (!has('healing') || sizes.burst > sizes.healing);
+    const givesUpIgnite = isMage && (isDangerous || guideSwaps.burst?.[1] === 'Barrier') && isIgniteFree;
     return swap('Burst/Dive', 'Barrier', 'Instant 120–560 Shield vs burst.', givesUpIgnite ? ['Ghost', 'Heal', 'Ignite'] : ['Ghost', 'Heal']);
+  }
+  // Fighters keep their spell unless their own guide gives it up.
+  if (has('burst') && guideSwaps.burst?.[1] === 'Barrier' && (guideSwaps.burst[0] !== 'Ignite' || isIgniteFree)) {
+    return swap('Burst/Dive', 'Barrier', 'Instant 120–560 Shield vs burst.', [guideSwaps.burst[0]]);
   }
   return '';
 }

@@ -1,11 +1,12 @@
 /** Healing and regeneration against poke. */
 function addSustain(ctx) {
   const {
-    threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, losesStart, applyCounterRune,
+    threatSet, group, effArchetype, items, minCritFloor, isCritItem, placeCounterItem, losesStart,
     primaryRunesObj, secondaryRuneObj, notes, champObj, isSupportRole, isJungleRole, isCritMeleeBuild
   } = ctx;
 
-  // 5. Sustain / vs Poke (Items + Boots + Second Wind / Legend: Bloodline!)
+  // 5. Sustain / vs Poke (Items + Boots). The runes were chosen before.
+  const runeNote = [...primaryRunesObj, secondaryRuneObj].some(r => r.name === 'Second Wind') ? '; Second Wind vs poke' : '';
   if (threatSet.has('sustain') || threatSet.has('poke')) {
     if (group === 'ADC') {
       const parts = [];
@@ -31,12 +32,8 @@ function addSustain(ctx) {
       } else {
         const rSus = placeCounterItem(sustainItem, sustainItem === 'Bloodthirster' ? '+15% LS + Overheal Shield.' : '+12% LS vs Poke.', [4, 3], { protectIE: true, nonCritOnly: minCritFloor > 0 });
         if (rSus.status === 'swapped') parts.push(`Swapped ${rSus.oldItem} → ${sustainItem} (Slot #${rSus.idx + 1})`);
-        else parts.push(`Protected 75% Crit core (using Second Wind; optional Vampiric Scepter 1100g early)`);
+        else parts.push(`Protected 75% Crit core (optional Vampiric Scepter 1100g early)`);
       }
-      // vs Poke: Apply Second Wind (Resolve Secondary) while preserving Legend: Alacrity AS feel!
-      const rnSw = applyCounterRune('Second Wind', 'Regens missing HP after lane poke.');
-      if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-      else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
       if (primaryRunesObj.some(r => r.name === 'Legend: Bloodline') || secondaryRuneObj.name === 'Legend: Bloodline') {
         parts.push(`Rune: Legend: Bloodline active`);
       }
@@ -47,9 +44,6 @@ function addSustain(ctx) {
       const r = placeCounterItem("Warmog's Armor", '3.5% Max HP/s regen out of combat (≥1250 bHP).', [2, 3, 4, 1]);
       if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Warmog's Armor (Slot #${r.idx + 1})`);
       else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept Warmog's Armor (Slot #${r.idx + 1})`); }
-      const rnSw = applyCounterRune('Second Wind', 'Regens missing HP after lane poke.');
-      if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-      else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
       if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
     } else if (group === 'AP') {
       const parts = [];
@@ -60,18 +54,15 @@ function addSustain(ctx) {
         items[existing].locked = true;
         parts.push(`Kept ${items[existing].item} (Slot #${existing + 1})`);
       } else if (isSupportRole || isJungleRole || effArchetype === 'AP Assassin' || champObj.name === 'Kayle') {
-        parts.push(`Core preserved (skipped Rod of Ages for ${isSupportRole ? 'Support' : (isJungleRole ? 'Jungle' : effArchetype)}; using Second Wind vs poke)`);
+        parts.push(`Core preserved (skipped Rod of Ages for ${isSupportRole ? 'Support' : (isJungleRole ? 'Jungle' : effArchetype)}${runeNote})`);
       } else if (isManalessAp || effArchetype === 'AP Bruiser') {
         const r = placeCounterItem('Riftmaker', '+70 AP + 350 HP + Omnivamp sustain vs poke.', [3, 4, 2]);
         if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Riftmaker (Slot #${r.idx + 1}, Omnivamp sustain)`);
-        else parts.push(`Core preserved (relying on Second Wind vs poke)`);
+        else parts.push(`Core preserved${runeNote && ' (Second Wind vs poke)'}`);
       } else {
         const r = placeCounterItem('Rod of Ages', 'Eternity HP/Mana sustain vs heavy poke.', [1, 2, 3]);
         if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Rod of Ages (Slot #${r.idx + 1})`);
       }
-      const rnSw = applyCounterRune('Second Wind', 'Regens missing HP after poke.');
-      if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-      else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
       if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
     } else if (group === 'AD_MELEE') {
       const parts = [];
@@ -83,23 +74,17 @@ function addSustain(ctx) {
         items[existing].locked = true;
         parts.push(`Kept ${items[existing].item} (Slot #${existing + 1})`);
       } else if (effArchetype === 'AD Assassin' || isCritMeleeBuild) {
-        parts.push(`${isCritMeleeBuild ? 'Crit' : 'Assassin'} core preserved (skipped Sundered Sky; relying on Second Wind vs poke)`);
+        parts.push(`${isCritMeleeBuild ? 'Crit' : 'Assassin'} core preserved (skipped Sundered Sky${runeNote})`);
       } else {
         const r = placeCounterItem('Sundered Sky', 'Lightshield Strike healing on engage.', [3, 4, 2]);
         if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Sundered Sky (Slot #${r.idx + 1})`);
       }
-      const rnSw = applyCounterRune('Second Wind', 'Doubled melee missing-HP regen vs poke.');
-      if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-      else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
       if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
     } else if (group === 'ENCHANTER') {
       const parts = [];
       const r = placeCounterItem('Diadem of Songs', 'Continuous AoE combat healing aura.', [3, 4, 2]);
       if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Diadem of Songs (Slot #${r.idx + 1})`);
       else if (r.status === 'kept') { items[r.idx].locked = true; parts.push(`Kept Diadem of Songs (Slot #${r.idx + 1})`); }
-      const rnSw = applyCounterRune('Second Wind', 'Regens missing HP vs heavy bot poke.');
-      if (rnSw.status === 'swapped') parts.push(`Rune: ${rnSw.oldRune} → Second Wind`);
-      else if (rnSw.status === 'kept') parts.push(`Rune: Second Wind active`);
       if (parts.length) notes.push(`Sustain vs Poke: ${parts.join('; ')}.`);
     }
   }

@@ -131,6 +131,62 @@ function brokenSpell(engine, { champ, lane, enemies, fed = new Set(), manual = n
   return [];
 }
 
+// The rune against each kind of enemy team. Nothing here for magic damage: no guide has a rune for it.
+const RUNE_FOR = { burst: 'Bone Plating', cc: 'Perseverance', poke: 'Second Wind', tanks: 'Cut Down', squishies: 'Coup de Grace' };
+const RUNE_MIN_SHARE = 0.05;
+const RUNE_MAX_LOSS = 0.5;
+
+/** The page can be made in the game, and each swap answers the largest need with a rune people run there. */
+function brokenRunes(engine, { champ, lane, enemies }, build, active, weight) {
+  const map = engine.RUNE_ICON_MAP;
+  const page = [build.keystone, ...build.primaryRunes, build.secondaryRune];
+  const { keystone, primary, secondary } = build.activeBuildObj.runes;
+  const usual = [keystone, ...primary, secondary];
+  const tree = map[page[1]]?.tree;
+  const isLegal = map[page[0]]?.slot === -1 && map[page[4]]?.slot >= 0 && map[page[4]].tree !== tree
+    && page.slice(1, 4).every((name, row) => map[name]?.tree === tree && map[name].slot === row);
+  if (!isLegal) return [['a rune page the game does not allow', page.join(', ')]];
+
+  const rows = champ.measured?.[lane]?.runes || [];
+  const total = rows.reduce((n, [, , w]) => n + w, 0);
+  const isPlayed = (rune, place) => total > 0
+    && rows.filter(([names]) => names[place] === rune).reduce((n, [, , w]) => n + w, 0) / total >= RUNE_MIN_SHARE;
+  const isInGuide = (need, place) => {
+    const [from, to] = build.activeBuildObj.situationalRunes?.[need] || [];
+    return to === RUNE_FOR[need] && from === usual[place];
+  };
+  const placeOf = (rune) => (map[rune].tree === tree ? map[rune].slot + 1 : 4);
+  const known = enemies.filter(Boolean);
+  const isFrontline = (e) => ['Tank', 'Engage Support', 'AD Bruiser', 'AP Bruiser'].includes(e.archetype) || (e.tags || []).includes('tanks');
+  const squishies = known.filter(e => !isFrontline(e)).length;
+  const size = (need) => {
+    if (need === 'squishies') return !active.has('tanks') && squishies >= 4 ? squishies : 0;
+    return active.has(need) ? weight(need) : 0;
+  };
+  const needOf = (rune) => Object.keys(RUNE_FOR).find(need => RUNE_FOR[need] === rune);
+  const broken = [];
+  page.forEach((rune, place) => {
+    // Alacrity comes in when the items leave a marksman without attack speed.
+    if (rune === usual[place] || rune === 'Legend: Alacrity') return;
+    const need = needOf(rune);
+    // One fed enemy can make a threat on its own, without the tag that is counted here.
+    if (!need || !(size(need) || active.has(need))) broken.push(['a rune swap without a reason', `${usual[place]} -> ${rune}`]);
+    else if (!isInGuide(need, place) && !isPlayed(rune, place)) broken.push(['a rune nobody runs there', `${usual[place]} -> ${rune}`]);
+  });
+  for (const need of Object.keys(RUNE_FOR)) {
+    const rune = RUNE_FOR[need];
+    const place = placeOf(rune);
+    if (!size(need) || page.includes(rune) || page[place] === 'Legend: Alacrity') continue;
+    if (need === 'squishies' && usual[place] !== 'Cut Down') continue;
+    if (!isInGuide(need, place) && !isPlayed(rune, place)) continue;
+    const holder = needOf(page[place]);
+    if (holder && size(holder) >= size(need)) continue;
+    const loses = [usual, page].some(from => engine.measuredLoss(rows, from, from.map((n, i) => (i === place ? rune : n))) > RUNE_MAX_LOSS);
+    if (!loses) broken.push(['a rune for a clear need is left out', `${need} ${size(need)}: ${rune} for ${page[place]}`]);
+  }
+  return broken;
+}
+
 /** What is wrong with the build for this draft, as [rule, detail] pairs. */
 export function brokenRules(engine, draft, build) {
   const { champ, lane } = draft;
@@ -225,8 +281,9 @@ export function brokenRules(engine, draft, build) {
   if ((lane === 'Jungle') !== spells.includes('Smite')) broken.push(['spells', `${lane}: ${spells.join(', ')}`]);
   if (spells.includes('Cleanse') && !activeNeeds.includes('cc') && !build.activeBuildObj.spells.includes('Cleanse')) broken.push(['Cleanse without crowd control', '']);
   broken.push(...brokenSpell(engine, draft, build, activeNeeds, weight));
-  const runes = [...build.primaryRunes, build.secondaryRune];
-  if (new Set(runes).size !== runes.length) broken.push(['twice the same rune', runes.join(', ')]);
+  const isPoke = (e) => (e.tags || []).includes('poke');
+  const runeWeight = (need) => (need === 'poke' ? enemies.filter(isPoke).reduce((n, e) => n + (fed.has(e.name) ? 2 : 1), 0) : weight(need));
+  broken.push(...brokenRunes(engine, draft, build, active, runeWeight));
 
   // Boots: when defensive ones are chosen, the danger behind them is the largest.
   if (build.bootSwapped && !manual.size) {
