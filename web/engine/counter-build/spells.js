@@ -41,7 +41,7 @@ function chooseSpell(ctx, sizes) {
   const isIgniteFree = !has('healing') || sizes.burst > sizes.healing;
   const isMage = effArchetype === 'AP Mage' || group === 'ENCHANTER';
   if (has('cc') && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') && !CC_IMMUNE_CHAMPS.has(champObj.name)) {
-    const cleansable = draftEnemyList.filter(e => lockdownWeight(e) === 1 && !STRONG_SLOW[e.name] && !SUPPRESSION_CHAMPS.has(e.name));
+    const cleansable = draftEnemyList.filter(e => cleansableSeconds(e) > 0);
     const isMarked = draftCtx?.manualThreats?.has('cc');
     if (draftEnemyList.length === 0 || isMarked || (cleansable.length && isHeavyCcTeam(draftEnemyList, draftCtx))) {
       return swap('Hard CC', 'Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);

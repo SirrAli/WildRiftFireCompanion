@@ -160,33 +160,6 @@ const HP_STACKER_TANKS = new Set([
   'Darius', 'Garen', 'Mordekaiser', 'Nunu & Willump', 'Olaf'
 ]);
 const CC_IMMUNE_CHAMPS = new Set(['Olaf', 'Sivir', 'Morgana', 'Dr. Mundo', 'Milio']);
-// As their ability texts say. Vi's ultimate is a knock-up, and Mordekaiser's is not called a suppression.
-const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Sett', 'Ambessa']);
-// Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
-// shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
-const AIRBORNE_ONLY_CC = new Set([
-  'Janna', 'Jarvan IV', 'Malphite', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
-]);
-// Without the tag, but by their ability texts they stun, root, silence or fear for a second or longer.
-const ALSO_LOCKS_DOWN = new Set([
-  'Aurelion Sol', 'Ekko', 'Garen', 'Heimerdinger', 'Irelia', 'Kassadin', 'Rengar', 'Soraka', 'Urgot', 'Viego'
-]);
-// Lockdown under a second, or only through a trap, a wall, a mark or a zone that can be left. Half an enemy.
-const BRIEF_LOCKDOWN = new Set([
-  'Ambessa', 'Bard', 'Blitzcrank', 'Caitlyn', 'Camille', 'Jhin', 'Jinx', "K'Sante", 'Kennen', 'Poppy', 'Rell', 'Riven',
-  'Singed', 'Sylas', 'Taliyah', 'Vayne', 'Vex', 'Viktor', 'Xayah'
-]);
-// Slows that take someone out of a fight like a stun does, and that tenacity shortens too. Nasus' Wither
-// is aimed, lasts five seconds and slows attacks as well: a whole enemy. The others slow by 60% or more
-// for two seconds or longer and can be walked out of: half.
-const STRONG_SLOW = { Nasus: 1, "Kog'Maw": 0.5, Nami: 0.5 };
-/** How much crowd control that tenacity, Cleanse or Quicksilver can answer: 1, 0.5 for brief lockdown, or 0. */
-function lockdownWeight(champObj) {
-  if (STRONG_SLOW[champObj.name]) return STRONG_SLOW[champObj.name];
-  if (BRIEF_LOCKDOWN.has(champObj.name)) return 0.5;
-  return HEAVY_LOCKDOWN_CC.has(champObj.name) || ALSO_LOCKS_DOWN.has(champObj.name)
-    || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name)) ? 1 : 0;
-}
 function hasAnswerableCc(champObj) {
   return lockdownWeight(champObj) > 0;
 }
@@ -194,13 +167,6 @@ function hasAnswerableCc(champObj) {
 function sumLockdown(enemies, fedEnemies) {
   return enemies.reduce((n, e) => n + lockdownWeight(e) * (fedEnemies?.has(e.name) ? 2 : 1), 0);
 }
-const HEAVY_LOCKDOWN_CC = new Set([
-  'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
-  'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',
-  'Rammus', 'Thresh', 'Varus', 'Seraphine', 'Maokai', 'Veigar', 'Zoe',
-  'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
-  'Shen', 'Warwick', 'Skarner', 'Lulu'
-]);
 const HEAVY_CC_MIN_LOCKDOWN = 3;
 /**
  * Whether crowd control decides this match: three of the five can hold you by what their abilities do, or

@@ -7,17 +7,12 @@ import { random } from './helpers.mjs';
 
 const MAX_COUNTER_ITEMS = 2;
 
-// Read from the ability texts apart from the engine's own lists, so that a wrong list shows up here:
-// the longest stun, root, silence, fear, charm, taunt, sleep or suppression in seconds, what it depends on,
-// `slow` for a slow that holds like a stun (1) or half as well (0.5),
-// how often the texts name physical and magic damage, and what the champion mostly deals in the usual build.
+// Read from the ability texts apart from the engine's own lists, so that a wrong list shows up here: how often
+// the texts name physical and magic damage, and what the champion mostly deals in the usual build.
 export const FACTS = JSON.parse(readFileSync(new URL('./champion-facts.json', import.meta.url), 'utf8'));
-/** One enemy's crowd control that tenacity and Cleanse shorten: half when brief or conditional. */
+/** One enemy's crowd control; tests/champion-kits.test.mjs compares the table behind it with the ability texts. */
 export function lockdownOf(engine, champ) {
-  const facts = FACTS[champ.name];
-  if (!facts) return engine.lockdownWeight(champ);
-  if (!facts.lockdown) return facts.slow || 0;
-  return facts.lockdown >= 1 && !facts.condition ? 1 : 0.5;
+  return engine.lockdownWeight(champ);
 }
 /** Three of the five who can hold someone, or a fed one. Boots, rune and spell then answer it together. */
 export function isHeavyCc(engine, { enemies, fed = new Set(), manual = new Set() }) {
@@ -169,7 +164,7 @@ function brokenSpell(engine, draft, build, activeNeeds, weight) {
   }
   const isMage = build.effectiveArchetype === 'AP Mage';
   if (build.effectiveGroup !== 'ADC' && !isMage) return [];
-  const lockdown = enemies.filter(e => e && lockdownOf(engine, e) === 1 && !FACTS[e.name]?.slow && !engine.SUPPRESSION_CHAMPS.has(e.name));
+  const lockdown = enemies.filter(e => e && engine.cleansableSeconds(e) > 0);
   const wantsCleanse = !engine.CC_IMMUNE_CHAMPS.has(champ.name)
     && (manual.has('cc') || (lockdown.length > 0 && isHeavyCc(engine, draft)));
   if (wantsCleanse !== (spell === 'Cleanse')) return [['Cleanse without lockdown, or lockdown without Cleanse', sizes]];

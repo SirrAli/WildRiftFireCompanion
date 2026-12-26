@@ -98,10 +98,10 @@
  {
   "draft": "Ezreal Mid against Tryndamere, Dr. Mundo, Aurelion Sol, Senna, Soraka",
   "picks": "Zyra, Kassadin, Ahri, Orianna",
-  "items": "Muramana, Trinity Force, Mortal Reminder, Blade of the Ruined King, Mercurial Scimitar",
-  "boots": "Chainlaced Crushers",
-  "runes": "Conqueror, Brutal, Cut Down, Legend: Bloodline, Perseverance",
-  "spells": "Flash, Cleanse"
+  "items": "Muramana, Trinity Force, Mortal Reminder, Blade of the Ruined King, Guardian Angel",
+  "boots": "Immortal Treads",
+  "runes": "Conqueror, Brutal, Cut Down, Legend: Bloodline, Second Wind",
+  "spells": "Flash, Ghost"
  },
  {
   "draft": "Riven Jungle against Mordekaiser, Fizz, Zoe, Vayne, Morgana",
@@ -124,7 +124,7 @@
   "picks": "Braum, Brand, Hwei, Lissandra",
   "items": "Black Mist Scythe, Malignance, Morellonomicon, Rabadon's Deathcap, Banshee's Veil",
   "boots": "Chainlaced Crushers",
-  "runes": "First Strike, Cheap Shot, Chain Assault, Eyeball Collection, Perseverance",
+  "runes": "First Strike, Cheap Shot, Chain Assault, Eyeball Collection, Legend: Haste",
   "spells": "Flash, Ignite"
  },
  {
@@ -146,9 +146,9 @@
  {
   "draft": "Irelia Baron against Singed, Xin Zhao, Zoe, Smolder, Seraphine",
   "picks": "Shen, Teemo, Olaf, Dr. Mundo",
-  "items": "Blade of the Ruined King, Hullbreaker, Death's Dance, Maw of Malmortius, Mortal Reminder",
+  "items": "Blade of the Ruined King, Hullbreaker, Mortal Reminder, Sterak's Gage, Amaranth's Twinguard",
   "boots": "Chainlaced Crushers",
-  "runes": "Conqueror, Brutal, Last Stand, Legend: Bloodline, Nullifying Orb",
+  "runes": "Conqueror, Brutal, Last Stand, Legend: Bloodline, Perseverance",
   "spells": "Flash, Barrier"
  },
  {
@@ -332,7 +332,7 @@
   "picks": "Shen, Teemo, Olaf, Garen",
   "items": "Unending Despair, Warmog's Armor, Amaranth's Twinguard, Thornmail, Frozen Heart",
   "boots": "Chainlaced Crushers",
-  "runes": "Ice Overlord, Unshakeable, Bone Plating, Perseverance, Legend: Haste",
+  "runes": "Ice Overlord, Unshakeable, Bone Plating, Overgrowth, Legend: Haste",
   "spells": "Flash, Ignite"
  },
  {

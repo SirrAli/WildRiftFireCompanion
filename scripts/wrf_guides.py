@@ -264,3 +264,31 @@ def apply_guides(champ, guides, source):
         order = sorted(by_lane, key=lambda ln: ln != main_lane)
         champ["counteredBy"] = list(dict.fromkeys(n for ln in order for n in by_lane[ln]))
     return guides
+
+
+# Sentences that say what an ability does to someone who wants to get away.
+CONTROL = re.compile(
+    r"stun|root|silenc|charm|fear|taunt|asleep|suppress|knock|airborne|pull|drag|slow|immobiliz|polymorph|blind"
+    r"|into the air|dash|leap|blink|jump|lunge|vault|charge|untargetable", re.I)
+
+
+def ability_texts(html):
+    """Every ability on a champion page as [key, name, text]; P is the passive and 4 the ultimate."""
+    out = []
+    for block in BeautifulSoup(html or "", "html.parser").select(".statsBlock.abilities .statsBlock__block"):
+        key = block.select_one(".name span").get_text(strip=True)
+        name = block.select_one(".name").get_text(" ", strip=True)[len(key):].strip()
+        text = " ".join(p.get_text() for p in block.select(".lower p")) or block.select_one(".lower").get_text(" ")
+        out.append([key, name, re.sub(r"\s+", " ", text).strip()])
+    return out
+
+
+def control_sentences(texts):
+    return {s for _, _, text in texts for s in re.split(r"(?<=[.!?])\s+", text) if CONTROL.search(s)}
+
+
+def changed_controls(known, texts):
+    """Names of the abilities whose control sentences differ from the ones the table was read from."""
+    before, now = control_sentences(known), control_sentences(texts)
+    return sorted({name for rows, other in ((texts, before), (known, now)) for key, name, text in rows
+                   if control_sentences([[key, name, text]]) - other})

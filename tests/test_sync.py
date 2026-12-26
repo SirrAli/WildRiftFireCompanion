@@ -199,5 +199,18 @@ class Situational(unittest.TestCase):
         self.assertEqual(wrf_guides._situational_spells(page, known), {"assassins": ["Barrier", "Exhaust"]})
 
 
+class Abilities(unittest.TestCase):
+    def test_texts_are_read_and_only_a_change_in_control_is_reported(self):
+        def page(damage, seconds):
+            return ('<div class="statsBlock abilities"><div class="statsBlock__block">'
+                    '<div class="name"><span>3</span> Charm</div><div class="lower">'
+                    f'<p>Deals {damage} magic damage.</p><p>Charms for {seconds} seconds.</p></div></div></div>')
+
+        texts = wrf_guides.ability_texts(page(80, 2))
+        self.assertEqual(texts, [["3", "Charm", "Deals 80 magic damage. Charms for 2 seconds."]])
+        self.assertEqual(wrf_guides.changed_controls(texts, wrf_guides.ability_texts(page(95, 2))), [])
+        self.assertEqual(wrf_guides.changed_controls(texts, wrf_guides.ability_texts(page(80, 1.5))), ["Charm"])
+
+
 if __name__ == "__main__":
     unittest.main()

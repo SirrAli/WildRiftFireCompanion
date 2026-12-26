@@ -453,13 +453,10 @@ test('against much crowd control boots, rune and spell hold together, also with 
   assert.equal(buildVsTeam(engine, 'Ezreal', 'Dragon', alone, ['Nasus']).bootT2, "Mercury's Treads");
 });
 
-test('the lists of crowd control and damage agree with the ability texts', () => {
+test('the lists of damage agree with the ability texts', () => {
   const engine = loadEngine(readDatabase(FROZEN_DATABASE));
   const known = Object.values(engine.CHAMPS()).filter(c => FACTS[c.name]);
   const slots = [{ isSupport: false }, { isSupport: true }, { isSupport: true, isFed: true }];
-  const wrong = known.filter(c => engine.lockdownWeight(c) !== lockdownOf(engine, c)
-    || slots.some(s => JSON.stringify(engine.damageWeights(c, s)) !== JSON.stringify(damageOf(engine, c, s))));
+  const wrong = known.filter(c => slots.some(s => JSON.stringify(engine.damageWeights(c, s)) !== JSON.stringify(damageOf(engine, c, s))));
   assert.deepEqual(wrong.map(c => c.name), []);
-  // Cleanse is for lockdown that lasts: no knock-up, and no slow, as its text in this game names none.
-  assert.deepEqual([...engine.HEAVY_LOCKDOWN_CC].filter(n => FACTS[n].lockdown < 1), []);
 });

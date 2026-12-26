@@ -12,6 +12,8 @@ import cn_measured
 import wrf_guides
 
 DB_PATH = Path("app/src/main/assets/master_wr_7.3g.json")
+# What web/engine/champion-kits.js was read from.
+ABILITY_TEXTS = Path("tests/ability-texts.json")
 WRF_BASE = "https://www.wildriftfire.com"
 CN_STATS_URL = "https://mlol.qt.qq.com/go/lgame_battle_info/hero_rank_list_v2"
 UA = {
@@ -463,8 +465,13 @@ BOOT_T2_TO_T3 = {
 }
 
 
-def sync_wrf_champion_guides(session: requests.Session, db: dict) -> int:
-    """Syncs every lane's build and countered-by list from wildriftfire.com/guide/<slug>."""
+def sync_wrf_champion_guides(session: requests.Session, db: dict) -> tuple[int, list[str]]:
+    """Syncs every lane's build and countered-by list from wildriftfire.com/guide/<slug>.
+
+    Also returns the champions whose abilities somebody has to read: new ones, and those whose text changed.
+    """
+    read = json.loads(ABILITY_TEXTS.read_text(encoding="utf-8")) if ABILITY_TEXTS.exists() else {}
+    unread = []
     known = wrf_guides.Lookups(db, BOOT_T2_TO_T3)
     source = f"WRF {db.get('patch', '7.3h')} (Auto-Synced)"
     pages = builds = counters = 0
@@ -473,6 +480,11 @@ def sync_wrf_champion_guides(session: requests.Session, db: dict) -> int:
         slug = (c.get("slug") or "").strip().lower()
         html_txt = fetch_html(session, f"{WRF_BASE}/guide/{slug}") if slug else ""
         guides = wrf_guides.parse_guides(html_txt, known) if len(html_txt) >= 1500 else {}
+        texts = wrf_guides.ability_texts(html_txt)
+        if c["name"] not in read:
+            unread.append(f"{c['name']}: new")
+        elif texts and (changed := wrf_guides.changed_controls(read[c["name"]], texts)):
+            unread.append(f"{c['name']}: {', '.join(changed)}")
         if not guides:
             skipped.append(f"{c['name']}: no guide found on the page")
             continue
@@ -488,7 +500,7 @@ def sync_wrf_champion_guides(session: requests.Session, db: dict) -> int:
     print(f"  WildRiftFire guides synced: {pages}/{total} champions, {builds} lane builds, {counters} countered-by lists")
     for line in skipped:
         print(f"  [warn] {line}")
-    return pages
+    return pages, unread
 
 
 def sync_latest_ddragon_ver(session: requests.Session, db: dict):
@@ -536,8 +548,12 @@ def main():
         failed.append(f"item numbers to change by hand ({'; '.join(by_hand)})")
 
     print("[6/8] Syncing WildRiftFire Official Champion Base Builds...")
-    if sync_wrf_champion_guides(session, db) < len(db.get("champions", [])) * 0.8:
+    pages, unread = sync_wrf_champion_guides(session, db)
+    if pages < len(db.get("champions", [])) * 0.8:
         failed.append("champion builds")
+    # What an ability does to a carry is read by a person into the table the counter build counts from.
+    if unread:
+        failed.append(f"abilities to read into web/engine/champion-kits.js ({'; '.join(unread)})")
 
     print("[7/8] Syncing measured matchups, rune pages and item cores...")
     if cn_measured.sync(session, UA, db, os.environ.get("MEASURED_DAY")) < 0.8:

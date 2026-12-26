@@ -244,11 +244,11 @@ run on the same random drafts, eight for every champion and lane. How often a cl
 
 | | 4.7.0 | 4.18.0 | 4.19.0 | 4.24.0 | 4.28.1 | 4.29.0 |
 |---|---|---|---|---|---|---|
-| Heavy crowd control: tenacity boots | 73% | 73% | 45% | 44% | 49% | 100% |
-| Heavy crowd control: Cleanse on a carry | 84% | 84% | 39% | 39% | 37% | 85% |
+| Heavy crowd control: tenacity boots | 73% | 73% | 45% | 44% | 48% | 100% |
+| Heavy crowd control: Cleanse on a carry | 84% | 84% | 38% | 38% | 36% | 85% |
 | Heavy crowd control: Perseverance | 99% | 96% | 83% | 25% | 25% | 100% |
-| Four physical, little crowd control: armor boots | 94% | 94% | 64% | 69% | 84% | 100% |
-| Three divers, little crowd control: Bone Plating | 9% | 10% | 33% | 43% | 88% | 98% |
+| Four physical, little crowd control: armor boots | 94% | 94% | 64% | 69% | 86% | 100% |
+| Three divers, little crowd control: Bone Plating | 9% | 10% | 33% | 42% | 88% | 98% |
 | Three divers: survival item, marksman | 53% | 52% | 66% | 52% | 49% | 85% |
 | Three divers: survival item, mage | 98% | 69% | 66% | 70% | 71% | 99% |
 | Three who heal: anti-heal | 87% | 94% | 97% | 99% | 99% | 98% |
@@ -268,6 +268,23 @@ What the rules are now:
 
 Not taken back from 4.7.0: it swapped a rune in every draft, gave Perseverance in about nine of ten whatever the
 enemy team, changed the first two items in a quarter of the drafts, and had no limit on counter items.
+
+### What every ability does to a carry
+
+Crowd control is now counted from one table, `web/engine/champion-kits.js`: every passive and ability of all 144
+champions, read one by one from the guides, with what it does to a carry who wants to get away, how strong, how long
+and on what condition. The four hand-made lists it replaces are gone. `tests/champion-kits.test.mjs` compares every
+line, percentage and duration with the ability texts in `tests/ability-texts.json`, and finds a stun, root, charm,
+fear, taunt, sleep, silence or suppression the table leaves out. The daily sync reports a new champion and any
+ability whose sentences about control or movement changed.
+
+- One second or more of stun, root, charm, fear, taunt, sleep or suppression is a whole enemy, also when it needs a
+  mark or a full bar the champion sets up alone (Seraphine, Jhin, Kennen, Syndra).
+- Under a second, only through a trap, a wall or a second enemy, or silence alone is half an enemy.
+- A slow of 60% for two seconds is half an enemy, and one of five seconds (Nasus) a whole one.
+- Knock-ups and pulls count as none, since neither tenacity nor Cleanse answers them.
+- Against 4.28.1, Nasus, Jhin, K'Sante, Kennen and Singed count more (whole), and Nami, Kog'Maw and Norra (half);
+  Cho'Gath, Garen, Kassadin and Soraka count less, as they silence (Soraka roots only who stays in her zone).
 
 Known limits. Tenacity shortens slows by an older item text; whether Cleanse removes slows is not known, so a slow
 alone never brings it. Neither answers knock-ups (Yone, Yasuo), and Cleanse does not remove Zed's Death Mark.
