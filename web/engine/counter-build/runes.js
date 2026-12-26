@@ -14,6 +14,7 @@ const KEEP_RUNE_MIN = 2;
 const TAKE_RUNE_MIN = 3;
 // For a rune that neither the guide nor strong players run on this champion.
 const TAKE_RARE_RUNE_MIN = 4;
+const DIVERS_WHO_DECIDE = 2;
 // Share of a champion's measured pages in the lane that hold the rune in the same place.
 const COMMON_RUNE_MIN_SHARE = 0.05;
 // For a second tree when the champion has no measured page to take the rune from.
@@ -73,6 +74,19 @@ function findGeneralRune(ctx, page, place) {
 }
 
 /**
+ * Whether the page answers those who dive or those who poke, which share one place. Poke costs health in
+ * the lane, a dive costs the game: so two who dive are enough, however many poke, except for a tank, who
+ * survives them. Below that the larger number decides, and a dive wins a tie. What the player marked
+ * comes first. With neither, Second Wind regenerates a little against anyone.
+ */
+function answerDiveOrPoke({ group, runeNeeds, draftCtx }) {
+  const isMarked = (need) => Boolean(draftCtx?.manualThreats?.has(need));
+  if (isMarked('burst') !== isMarked('poke')) return isMarked('burst') ? 'burst' : 'poke';
+  const { burst, poke } = runeNeeds.inTeam;
+  return burst > 0 && (burst >= poke || (group !== 'TANK' && burst >= DIVERS_WHO_DECIDE)) ? 'burst' : 'poke';
+}
+
+/**
  * Fits the minor runes to the five enemies: the need with the most behind it first, and a rune that
  * answers nobody goes. How often strong players run a rune only sets how clear its need has to be.
  * Returns the notes for the player.
@@ -90,24 +104,27 @@ function chooseRunes(ctx) {
     return tree === primaryTree ? slot + 1 : 4;
   };
   const size = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds[need]);
-  // Two needs compare by how many of the five are behind them, then by who is met early. So two who poke
-  // in the lane don't outweigh three who dive. Dying to a dive costs more than poke, so it wins a tie.
+  // Heavy crowd control comes first, together with the boots and the spell. Other needs compare by how many
+  // of the five are behind them, then by who is met early.
   const inTeam = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds.inTeam[need]);
+  const isHeavyCc = isHeavyCcTeam(draftEnemyList, draftCtx) || (!draftEnemyList.length && threatSet.has('cc'));
+  const isFirst = (need) => isHeavyCc && need === 'cc';
+  const byNeed = (a, z) => isFirst(z) - isFirst(a) || inTeam(z) - inTeam(a) || size(z) - size(a) || isOnPage(z) - isOnPage(a);
   const isDiveOrPoke = (need) => need === 'burst' || need === 'poke';
-  const byNeed = (a, z) => inTeam(z) - inTeam(a) || size(z) - size(a)
-    || (isDiveOrPoke(a) && isDiveOrPoke(z) ? (a === 'burst' ? -1 : 1) : isOnPage(z) - isOnPage(a));
-  const rivalOf = (need) => (need === 'burst' ? 'poke' : 'burst');
+  const answered = answerDiveOrPoke(ctx);
   // One of these two is on every page that starts with Resolve. There, and where the page has the other one
-  // in the same place, the larger need simply decides.
-  const isChoiceOfTwo = (need) => isDiveOrPoke(need) && (primaryTree === 'Resolve' || isOnPage(rivalOf(need)));
+  // in the same place, the need that matters more simply decides.
+  const isChoiceOfTwo = (need) => isDiveOrPoke(need)
+    && (primaryTree === 'Resolve' || isOnPage(need === 'burst' ? 'poke' : 'burst'));
   const isClear = (need) => {
+    if (isFirst(need)) return true;
     const place = placeOf(need);
     const current = page()[place];
     if (need === 'squishies') return (comp.isSquishyComp || isAllInLane) && current === 'Cut Down';
     if (isOnPage(need) || isChoiceOfTwo(need)) return size(need) >= KEEP_RUNE_MIN;
     if (need === 'tanks' && current === 'Coup de Grace') return threatSet.has('tanks');
     const isCommon = isCommonRune(ctx, need, page(), place);
-    // Tenacity is worth little without fights to stay in, and bonus damage without damage.
+    // Below heavy crowd control tenacity is for those who run it anyway, and bonus damage for who deals some.
     const isForFew = need === 'cc' || (need === 'tanks' && (group === 'TANK' || group === 'ENCHANTER'));
     return size(need) >= (isCommon ? TAKE_RUNE_MIN : TAKE_RARE_RUNE_MIN) && (isCommon || !isForFew);
   };
@@ -118,10 +135,9 @@ function chooseRunes(ctx) {
     if (status === 'swapped') notes.push(`${label}: Rune: ${oldRune} → ${rune}.`);
   };
   Object.keys(COUNTER_RUNES)
+    .filter(need => !isDiveOrPoke(need) || need === answered)
     .sort(byNeed)
     .filter(isClear)
-    // Where the rune for the larger of these two is left out for losing games, the other is no answer to it.
-    .filter(need => !isDiveOrPoke(need) || isOnPage(need) || byNeed(need, rivalOf(need)) < 0)
     .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason,
       need === 'squishies' && !comp.isSquishyComp ? `All-in lane with ${ally.name}` : `vs ${COUNTER_RUNES[need].label}`));
 
@@ -131,9 +147,7 @@ function chooseRunes(ctx) {
     const place = placeOf(need);
     if (page()[place] !== COUNTER_RUNES[need].rune || size(need) >= KEEP_RUNE_MIN) continue;
     if (isChoiceOfTwo(need)) {
-      const other = rivalOf(need);
-      // Second Wind regenerates a little against anyone, so it is the one to be left with.
-      if (byNeed(other, need) < 0 || (need === 'burst' && !size(need))) swap(COUNTER_RUNES[other].rune, COUNTER_RUNES[other].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
+      if (answered !== need) swap(COUNTER_RUNES[answered].rune, COUNTER_RUNES[answered].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
       continue;
     }
     const general = findGeneralRune(ctx, page(), place);

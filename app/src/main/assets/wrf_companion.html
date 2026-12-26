@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.28.1 -->
+<!-- OTA_ENGINE_VER: 4.29.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.28.1 </title>
+  <title>Wild Rift Fire Companion v4.29.0 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -3105,7 +3105,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.28.1';
+      const CURRENT_OTA_ENGINE_VER = '4.29.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4142,7 +4142,7 @@
       // Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
       // shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
       const AIRBORNE_ONLY_CC = new Set([
-        'Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Nasus', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
+        'Janna', 'Jarvan IV', 'Malphite', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
       ]);
       // Without the tag, but by their ability texts they stun, root, silence or fear for a second or longer.
       const ALSO_LOCKS_DOWN = new Set([
@@ -4153,8 +4153,13 @@
         'Ambessa', 'Bard', 'Blitzcrank', 'Caitlyn', 'Camille', 'Jhin', 'Jinx', "K'Sante", 'Kennen', 'Poppy', 'Rell', 'Riven',
         'Singed', 'Sylas', 'Taliyah', 'Vayne', 'Vex', 'Viktor', 'Xayah'
       ]);
+      // Slows that take someone out of a fight like a stun does, and that tenacity shortens too. Nasus' Wither
+      // is aimed, lasts five seconds and slows attacks as well: a whole enemy. The others slow by 60% or more
+      // for two seconds or longer and can be walked out of: half.
+      const STRONG_SLOW = { Nasus: 1, "Kog'Maw": 0.5, Nami: 0.5 };
       /** How much crowd control that tenacity, Cleanse or Quicksilver can answer: 1, 0.5 for brief lockdown, or 0. */
       function lockdownWeight(champObj) {
+        if (STRONG_SLOW[champObj.name]) return STRONG_SLOW[champObj.name];
         if (BRIEF_LOCKDOWN.has(champObj.name)) return 0.5;
         return HEAVY_LOCKDOWN_CC.has(champObj.name) || ALSO_LOCKS_DOWN.has(champObj.name)
           || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name)) ? 1 : 0;
@@ -4173,6 +4178,22 @@
         'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
         'Shen', 'Warwick', 'Skarner', 'Lulu'
       ]);
+      const HEAVY_CC_MIN_LONG = 2;
+      const HEAVY_CC_MIN_LOCKDOWN = 4;
+      /** Whether an enemy can hold someone for long enough to die: a long stun or root, or a slow as good as one. */
+      function holdsForLong(champObj) {
+        return HEAVY_LOCKDOWN_CC.has(champObj.name) || STRONG_SLOW[champObj.name] === 1;
+      }
+      /**
+       * Whether crowd control decides this match: two enemies who hold for long, a fed one counting as two, or
+       * four with any. Then boots, rune and spell answer it together, before physical damage: whoever cannot
+       * walk away dies with armor too. The limits are the ones the engine had from the start.
+       */
+      function isHeavyCcTeam(enemies, draftCtx) {
+        const long = enemies.filter(holdsForLong).reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0);
+        return Boolean(draftCtx?.manualThreats?.has('cc')) || long >= HEAVY_CC_MIN_LONG
+          || sumLockdown(enemies, draftCtx?.fedEnemies) >= HEAVY_CC_MIN_LOCKDOWN;
+      }
       // Not tagged as magic damage dealers, but by their ability texts at least as much magic as physical damage.
       const ALSO_MAGIC_DAMAGE = new Set([
         'Alistar', 'Blitzcrank', 'Braum', "Cho'Gath", 'Dr. Mundo', 'Ezreal', 'Hecarim', 'Irelia', 'Janna', 'Jax', 'Jayce',
@@ -4210,7 +4231,8 @@
       // Tanks by the damage most of their ability texts deal. Their class says nothing about it.
       const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Sion']);
       // Physical attacks with mostly magic damage from the abilities or on every hit: half an enemy for each.
-      const MIXED_DAMAGE = new Set(['Irelia', 'Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick', 'Yone']);
+      // Irelia and Yone are not here: their attacks and main ability deal mostly physical damage.
+      const MIXED_DAMAGE = new Set(['Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick']);
       const SUPPORT_ARCHETYPES = new Set(['Enchanter', 'Engage Support']);
       /**
        * How much physical and magic damage this enemy adds to the team. Tanks and support champions count by
@@ -5412,9 +5434,8 @@
           }
         }
       }
-      // No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown. Two such
-      // enemies are our own line: one is dodged or answered with an item.
-      const CLEANSE_MIN_LOCKDOWN = 2;
+      // No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown: see
+      // isHeavyCcTeam. At least one of them has to be someone whose lockdown Cleanse surely removes.
       // Ignite is lane pressure, which guides give up for Barrier when the matchup is dangerous. Three enemies
       // with burst are our own line, as are three who heal for taking Ignite.
       const GIVE_UP_IGNITE_MIN_BURST = 3;
@@ -5457,8 +5478,8 @@
         const isMage = effArchetype === 'AP Mage' || group === 'ENCHANTER';
         if (has('cc') && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') && !CC_IMMUNE_CHAMPS.has(champObj.name)) {
           const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
-          const isMarked = draftCtx?.manualThreats?.has('cc') || cleansable.some(e => draftCtx?.fedEnemies?.has(e.name));
-          if (draftEnemyList.length === 0 || cleansable.length >= CLEANSE_MIN_LOCKDOWN || isMarked) {
+          const isMarked = draftCtx?.manualThreats?.has('cc');
+          if (draftEnemyList.length === 0 || isMarked || (cleansable.length && isHeavyCcTeam(draftEnemyList, draftCtx))) {
             return swap('Hard CC', 'Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);
           }
         }
@@ -5506,6 +5527,7 @@
       const TAKE_RUNE_MIN = 3;
       // For a rune that neither the guide nor strong players run on this champion.
       const TAKE_RARE_RUNE_MIN = 4;
+      const DIVERS_WHO_DECIDE = 2;
       // Share of a champion's measured pages in the lane that hold the rune in the same place.
       const COMMON_RUNE_MIN_SHARE = 0.05;
       // For a second tree when the champion has no measured page to take the rune from.
@@ -5565,6 +5587,19 @@
       }
 
       /**
+       * Whether the page answers those who dive or those who poke, which share one place. Poke costs health in
+       * the lane, a dive costs the game: so two who dive are enough, however many poke, except for a tank, who
+       * survives them. Below that the larger number decides, and a dive wins a tie. What the player marked
+       * comes first. With neither, Second Wind regenerates a little against anyone.
+       */
+      function answerDiveOrPoke({ group, runeNeeds, draftCtx }) {
+        const isMarked = (need) => Boolean(draftCtx?.manualThreats?.has(need));
+        if (isMarked('burst') !== isMarked('poke')) return isMarked('burst') ? 'burst' : 'poke';
+        const { burst, poke } = runeNeeds.inTeam;
+        return burst > 0 && (burst >= poke || (group !== 'TANK' && burst >= DIVERS_WHO_DECIDE)) ? 'burst' : 'poke';
+      }
+
+      /**
        * Fits the minor runes to the five enemies: the need with the most behind it first, and a rune that
        * answers nobody goes. How often strong players run a rune only sets how clear its need has to be.
        * Returns the notes for the player.
@@ -5582,24 +5617,27 @@
           return tree === primaryTree ? slot + 1 : 4;
         };
         const size = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds[need]);
-        // Two needs compare by how many of the five are behind them, then by who is met early. So two who poke
-        // in the lane don't outweigh three who dive. Dying to a dive costs more than poke, so it wins a tie.
+        // Heavy crowd control comes first, together with the boots and the spell. Other needs compare by how many
+        // of the five are behind them, then by who is met early.
         const inTeam = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds.inTeam[need]);
+        const isHeavyCc = isHeavyCcTeam(draftEnemyList, draftCtx) || (!draftEnemyList.length && threatSet.has('cc'));
+        const isFirst = (need) => isHeavyCc && need === 'cc';
+        const byNeed = (a, z) => isFirst(z) - isFirst(a) || inTeam(z) - inTeam(a) || size(z) - size(a) || isOnPage(z) - isOnPage(a);
         const isDiveOrPoke = (need) => need === 'burst' || need === 'poke';
-        const byNeed = (a, z) => inTeam(z) - inTeam(a) || size(z) - size(a)
-          || (isDiveOrPoke(a) && isDiveOrPoke(z) ? (a === 'burst' ? -1 : 1) : isOnPage(z) - isOnPage(a));
-        const rivalOf = (need) => (need === 'burst' ? 'poke' : 'burst');
+        const answered = answerDiveOrPoke(ctx);
         // One of these two is on every page that starts with Resolve. There, and where the page has the other one
-        // in the same place, the larger need simply decides.
-        const isChoiceOfTwo = (need) => isDiveOrPoke(need) && (primaryTree === 'Resolve' || isOnPage(rivalOf(need)));
+        // in the same place, the need that matters more simply decides.
+        const isChoiceOfTwo = (need) => isDiveOrPoke(need)
+          && (primaryTree === 'Resolve' || isOnPage(need === 'burst' ? 'poke' : 'burst'));
         const isClear = (need) => {
+          if (isFirst(need)) return true;
           const place = placeOf(need);
           const current = page()[place];
           if (need === 'squishies') return (comp.isSquishyComp || isAllInLane) && current === 'Cut Down';
           if (isOnPage(need) || isChoiceOfTwo(need)) return size(need) >= KEEP_RUNE_MIN;
           if (need === 'tanks' && current === 'Coup de Grace') return threatSet.has('tanks');
           const isCommon = isCommonRune(ctx, need, page(), place);
-          // Tenacity is worth little without fights to stay in, and bonus damage without damage.
+          // Below heavy crowd control tenacity is for those who run it anyway, and bonus damage for who deals some.
           const isForFew = need === 'cc' || (need === 'tanks' && (group === 'TANK' || group === 'ENCHANTER'));
           return size(need) >= (isCommon ? TAKE_RUNE_MIN : TAKE_RARE_RUNE_MIN) && (isCommon || !isForFew);
         };
@@ -5610,10 +5648,9 @@
           if (status === 'swapped') notes.push(`${label}: Rune: ${oldRune} → ${rune}.`);
         };
         Object.keys(COUNTER_RUNES)
+          .filter(need => !isDiveOrPoke(need) || need === answered)
           .sort(byNeed)
           .filter(isClear)
-          // Where the rune for the larger of these two is left out for losing games, the other is no answer to it.
-          .filter(need => !isDiveOrPoke(need) || isOnPage(need) || byNeed(need, rivalOf(need)) < 0)
           .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason,
             need === 'squishies' && !comp.isSquishyComp ? `All-in lane with ${ally.name}` : `vs ${COUNTER_RUNES[need].label}`));
 
@@ -5623,9 +5660,7 @@
           const place = placeOf(need);
           if (page()[place] !== COUNTER_RUNES[need].rune || size(need) >= KEEP_RUNE_MIN) continue;
           if (isChoiceOfTwo(need)) {
-            const other = rivalOf(need);
-            // Second Wind regenerates a little against anyone, so it is the one to be left with.
-            if (byNeed(other, need) < 0 || (need === 'burst' && !size(need))) swap(COUNTER_RUNES[other].rune, COUNTER_RUNES[other].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
+            if (answered !== need) swap(COUNTER_RUNES[answered].rune, COUNTER_RUNES[answered].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
             continue;
           }
           const general = findGeneralRune(ctx, page(), place);
@@ -6270,7 +6305,7 @@
       function chooseBoots(ctx) {
         const {
           draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftAdBurstCount,
-          draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies, items
+          draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies
         } = ctx;
 
         // 3B. Smart Realistic Boots Engine (All 144 Champions, All 5 Lanes):
@@ -6296,7 +6331,7 @@
               notes.push(`Boots: ${msg}.`);
             }
           } else {
-            const draftHeavyCcCount = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length;
+            const draftHeavyCcCount = draftEnemyList.filter(holdsForLong).length;
             const isFed = (e) => Boolean(draftCtx.fedEnemies?.has(e.name));
             const support = draftCtx.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Support')]?.name;
             const isSupport = (e) => (draftCtx.enemySlots ? e.name === support : SUPPORT_ARCHETYPES.has(e.archetype));
@@ -6309,40 +6344,24 @@
             const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
             const draftApCount = damage.filter(d => d.magic).length;
             const draftAdCount = damage.filter(d => d.physical).length;
-            const hasStat = (stat, among = items) => among.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
 
-            // Which dangers are big enough for defensive boots.
-            const passes = isDefBaseBoot
-              // Frontliners / Defensive-boot champions dynamically pick Mercs vs Steelcaps for the comp
-              ? {
-                  cc: draftHeavyCcCount >= 2 || ccWeight >= 4 || (ccWeight >= 3 && apWeight >= 2),
-                  ap: apWeight >= 3 || (apWeight >= 2 && apWeight >= adWeight),
-                  ad: adWeight >= 4 || (adWeight >= 3 && (draftAdBurstCount >= 2 || apWeight <= 1))
-                    || threatSet.has('crit')
-                }
-              // Offensive / Core-boot champions across ALL lanes (ADC, Mages, Assassins, Enchanters, Fighters)
-              // None of the site's guides that start from offensive boots ever swaps them, while every guide
-              // with defensive ones does. So only an extreme team, a team the items leave unanswered or the
-              // player's own mark is reason enough.
-              : {
-                  cc: draftHeavyCcCount >= 3 || ccWeight >= 4,
-                  ap: apWeight >= 4 || (apWeight >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i))
-                    || draftApBurstCount >= 3 || hasFedAp,
-                  ad: draftAdBurstCount >= 3 || adWeight >= 5
-                    // Boots are bought early, and armor in the last two items comes too late to stand in for them.
-                    || (adWeight >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i, items.slice(0, 3)))
-                    || hasFedCrit || hasFedAdBurst
-                };
+            // Which dangers are big enough for defensive boots. The limits are close to the ones the engine had from the start.
+            const passes = {
+              cc: isHeavyCcTeam(draftEnemyList, draftCtx) || (isDefBaseBoot && ccWeight >= 3 && apWeight >= 2),
+              ap: apWeight >= 3 || draftApBurstCount >= 2 || hasFedAp || (isDefBaseBoot && apWeight >= 2 && apWeight >= adWeight),
+              ad: adWeight >= 3.5 || (adWeight >= 3 && (draftAdBurstCount >= 2 || _critEnemies.length >= 2))
+                || hasFedCrit || hasFedAdBurst || (isDefBaseBoot && adWeight >= 3 && apWeight <= 1)
+            };
             const marked = {
               cc: draftManual.has('cc'),
               ap: draftManual.has('ap'),
               ad: draftManual.has('crit') || (draftManual.has('burst') && !(draftApBurstCount >= 2 && draftAdBurstCount === 0))
             };
-            // The danger with the most enemies behind it decides. What the player marked comes first, and on a
-            // tie the order here does: tenacity, then magic, then physical.
+            // What the player marked comes first. Then crowd control, even with more physical damage in the team:
+            // whoever cannot walk away dies with armor too. Between magic and physical the larger decides.
             const danger = [['cc', ccWeight], ['ap', apWeight], ['ad', adWeight]]
               .filter(([kind]) => passes[kind] || marked[kind])
-              .sort(([a, m], [z, n]) => (marked[z] - marked[a]) || (n - m))[0]?.[0];
+              .sort(([a, m], [z, n]) => (marked[z] - marked[a]) || ((z === 'cc') - (a === 'cc')) || (n - m))[0]?.[0];
 
             if (danger === 'cc' || danger === 'ap') {
               const reason = danger === 'cc'
@@ -8211,7 +8230,7 @@
         if (counts.tanks >= 2) set.add('tanks');
         if (counts.burst >= 2) set.add('burst');
         // Almost half of all champions have some crowd control, so two of them is an ordinary team.
-        if (sumLockdown(enemies) >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
+        if (sumLockdown(enemies) >= 3 || isHeavyCcTeam(enemies, state)) set.add('cc');
         if (counts.ap >= 2) set.add('ap');
         if (counts.poke >= 2) set.add('poke');
         const critEnemyCount = enemies.filter(isCritEnemyChamp).length;

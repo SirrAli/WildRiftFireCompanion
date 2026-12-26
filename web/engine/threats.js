@@ -59,7 +59,7 @@ function getCombinedThreats() {
   if (counts.tanks >= 2) set.add('tanks');
   if (counts.burst >= 2) set.add('burst');
   // Almost half of all champions have some crowd control, so two of them is an ordinary team.
-  if (sumLockdown(enemies) >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
+  if (sumLockdown(enemies) >= 3 || isHeavyCcTeam(enemies, state)) set.add('cc');
   if (counts.ap >= 2) set.add('ap');
   if (counts.poke >= 2) set.add('poke');
   const critEnemyCount = enemies.filter(isCritEnemyChamp).length;

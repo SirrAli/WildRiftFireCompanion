@@ -165,7 +165,7 @@ const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Sett', 'Ambessa']);
 // Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
 // shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
 const AIRBORNE_ONLY_CC = new Set([
-  'Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Nasus', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
+  'Janna', 'Jarvan IV', 'Malphite', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
 ]);
 // Without the tag, but by their ability texts they stun, root, silence or fear for a second or longer.
 const ALSO_LOCKS_DOWN = new Set([
@@ -176,8 +176,13 @@ const BRIEF_LOCKDOWN = new Set([
   'Ambessa', 'Bard', 'Blitzcrank', 'Caitlyn', 'Camille', 'Jhin', 'Jinx', "K'Sante", 'Kennen', 'Poppy', 'Rell', 'Riven',
   'Singed', 'Sylas', 'Taliyah', 'Vayne', 'Vex', 'Viktor', 'Xayah'
 ]);
+// Slows that take someone out of a fight like a stun does, and that tenacity shortens too. Nasus' Wither
+// is aimed, lasts five seconds and slows attacks as well: a whole enemy. The others slow by 60% or more
+// for two seconds or longer and can be walked out of: half.
+const STRONG_SLOW = { Nasus: 1, "Kog'Maw": 0.5, Nami: 0.5 };
 /** How much crowd control that tenacity, Cleanse or Quicksilver can answer: 1, 0.5 for brief lockdown, or 0. */
 function lockdownWeight(champObj) {
+  if (STRONG_SLOW[champObj.name]) return STRONG_SLOW[champObj.name];
   if (BRIEF_LOCKDOWN.has(champObj.name)) return 0.5;
   return HEAVY_LOCKDOWN_CC.has(champObj.name) || ALSO_LOCKS_DOWN.has(champObj.name)
     || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name)) ? 1 : 0;
@@ -196,6 +201,22 @@ const HEAVY_LOCKDOWN_CC = new Set([
   'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
   'Shen', 'Warwick', 'Skarner', 'Lulu'
 ]);
+const HEAVY_CC_MIN_LONG = 2;
+const HEAVY_CC_MIN_LOCKDOWN = 4;
+/** Whether an enemy can hold someone for long enough to die: a long stun or root, or a slow as good as one. */
+function holdsForLong(champObj) {
+  return HEAVY_LOCKDOWN_CC.has(champObj.name) || STRONG_SLOW[champObj.name] === 1;
+}
+/**
+ * Whether crowd control decides this match: two enemies who hold for long, a fed one counting as two, or
+ * four with any. Then boots, rune and spell answer it together, before physical damage: whoever cannot
+ * walk away dies with armor too. The limits are the ones the engine had from the start.
+ */
+function isHeavyCcTeam(enemies, draftCtx) {
+  const long = enemies.filter(holdsForLong).reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0);
+  return Boolean(draftCtx?.manualThreats?.has('cc')) || long >= HEAVY_CC_MIN_LONG
+    || sumLockdown(enemies, draftCtx?.fedEnemies) >= HEAVY_CC_MIN_LOCKDOWN;
+}
 // Not tagged as magic damage dealers, but by their ability texts at least as much magic as physical damage.
 const ALSO_MAGIC_DAMAGE = new Set([
   'Alistar', 'Blitzcrank', 'Braum', "Cho'Gath", 'Dr. Mundo', 'Ezreal', 'Hecarim', 'Irelia', 'Janna', 'Jax', 'Jayce',
@@ -233,7 +254,8 @@ const AD_THREAT_ARCHETYPES = new Set([
 // Tanks by the damage most of their ability texts deal. Their class says nothing about it.
 const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Sion']);
 // Physical attacks with mostly magic damage from the abilities or on every hit: half an enemy for each.
-const MIXED_DAMAGE = new Set(['Irelia', 'Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick', 'Yone']);
+// Irelia and Yone are not here: their attacks and main ability deal mostly physical damage.
+const MIXED_DAMAGE = new Set(['Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick']);
 const SUPPORT_ARCHETYPES = new Set(['Enchanter', 'Engage Support']);
 /**
  * How much physical and magic damage this enemy adds to the team. Tanks and support champions count by

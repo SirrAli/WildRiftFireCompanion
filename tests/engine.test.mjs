@@ -310,18 +310,16 @@ test('offensive boots stay against an ordinary team and give way when magic dama
   assert.ok(checked > 30);
 });
 
-test('the danger with the most enemies behind it decides the boots, and tenacity wins a tie', () => {
+test('heavy crowd control decides the boots before physical damage, and without it the larger danger does', () => {
   const engine = loadEngine(readDatabase());
   const boots = (name, lane, enemies, options) => buildAgainst(engine, name, lane, enemies, options).bootT2;
-  // Four physical enemies, three of the five with lockdown.
-  const physical = ['Darius', 'Pantheon', 'Zed', 'Ashe', 'Leona'];
-  // The same number of each: four physical, four with crowd control.
-  const tied = ['Renekton', 'Pantheon', 'Yasuo', 'Ashe', 'Leona'];
-  for (const [name, lane] of [['Malphite', 'Baron'], ['Ahri', 'Mid']]) {
-    assert.equal(boots(name, lane, physical), 'Plated Steelcaps', name);
-    assert.equal(boots(name, lane, tied), "Mercury's Treads", name);
-    assert.equal(boots(name, lane, tied, { fed: ['Yasuo'] }), 'Plated Steelcaps', name);
-    assert.equal(boots(name, lane, physical, { manual: ['cc'] }), "Mercury's Treads", name);
+  // Four physical enemies each time: with two who hold for long, and with none.
+  const locked = ['Darius', 'Pantheon', 'Zed', 'Ashe', 'Leona'];
+  const free = ['Darius', 'Xin Zhao', 'Zed', 'Draven', 'Janna'];
+  for (const [name, lane] of [['Malphite', 'Baron'], ['Ahri', 'Mid'], ['Ezreal', 'Dragon']]) {
+    assert.equal(boots(name, lane, locked), "Mercury's Treads", name);
+    assert.equal(boots(name, lane, free), 'Plated Steelcaps', name);
+    assert.equal(boots(name, lane, free, { manual: ['cc'] }), "Mercury's Treads", name);
   }
 });
 
@@ -329,7 +327,7 @@ test('boots answer what the finished items leave open, also after a swap against
   const engine = loadEngine(readDatabase(FROZEN_DATABASE));
   // The swap against poke takes out the only armor, and four of the five enemies deal physical damage.
   const drafts = [
-    ['Janna', ['Smolder', 'Twitch', 'Veigar', 'Ezreal', 'Pyke'], 'Veigar'],
+    ['Janna', ['Smolder', 'Twitch', 'Veigar', 'Ezreal', 'Pyke'], 'Smolder'],
     ['Karma', ['Kayle', 'Zed', 'Jayce', 'Ezreal', 'Ashe'], ''],
   ];
   for (const [name, enemies, fed] of drafts) {
@@ -390,7 +388,8 @@ test('a tank counts for the boots by the damage it deals, but not as an ordinary
     return engine.applyThreatsToBuild(engine.CHAMPS().Sivir, engine.getCombinedThreats(), 'primary', draft).bootT2;
   };
   assert.equal(boots(['Poppy', 'Master Yi', 'Yasuo', 'Jhin', 'Karma']), 'Plated Steelcaps');
-  assert.equal(boots(['Karma', 'Master Yi', 'Yasuo', 'Jhin', 'Poppy']), 'Gluttonous Greaves');
+  assert.equal(boots(['Poppy', 'Olaf', 'Jayce', 'Ezreal', 'Karma']), 'Plated Steelcaps');
+  assert.equal(boots(['Karma', 'Olaf', 'Jayce', 'Ezreal', 'Poppy']), 'Gluttonous Greaves');
   assert.equal(boots(['Ornn', 'Amumu', 'Orianna', 'Ziggs', 'Yuumi']), "Mercury's Treads");
 });
 
@@ -421,6 +420,27 @@ test('four physical enemies with three divers get armor boots and no rune for po
   assert.equal(buildVsTeam(engine, 'Sivir', 'Dragon', enemies).secondaryRune, 'Bone Plating');
 });
 
+test('against much crowd control boots, rune and spell hold together, also with four physical enemies', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  // A real match: Nasus' slow did not count, and the page got Second Wind and Immortal Treads.
+  const enemies = ['Nasus', 'Zed', 'Yone', 'Ashe', 'Seraphine'];
+  const others = Object.values(engine.CHAMPS()).filter(c => !enemies.includes(c.name));
+  for (const champ of others) {
+    for (const lane of champ.lanes) {
+      const build = buildVsTeam(engine, champ.name, lane, enemies);
+      assert.equal(build.bootT2, "Mercury's Treads", `${champ.name} ${lane}`);
+      if (lane === 'Dragon' && build.effectiveGroup === 'ADC' && !engine.CC_IMMUNE_CHAMPS.has(champ.name)) {
+        assert.ok(build.spellsObj.some(s => s.name === 'Cleanse'), champ.name);
+        assert.ok([...build.primaryRunes, build.secondaryRune].includes('Perseverance'), champ.name);
+      }
+    }
+  }
+  // A stacked Nasus counts twice, so he alone is reason enough for the boots.
+  const alone = ['Nasus', 'Zed', 'Yone', 'Draven', 'Janna'];
+  assert.equal(buildVsTeam(engine, 'Ezreal', 'Dragon', alone).bootT2, 'Plated Steelcaps');
+  assert.equal(buildVsTeam(engine, 'Ezreal', 'Dragon', alone, ['Nasus']).bootT2, "Mercury's Treads");
+});
+
 test('the lists of crowd control and damage agree with the ability texts', () => {
   const engine = loadEngine(readDatabase(FROZEN_DATABASE));
   const known = Object.values(engine.CHAMPS()).filter(c => FACTS[c.name]);
@@ -428,6 +448,6 @@ test('the lists of crowd control and damage agree with the ability texts', () =>
   const wrong = known.filter(c => engine.lockdownWeight(c) !== lockdownOf(engine, c)
     || slots.some(s => JSON.stringify(engine.damageWeights(c, s)) !== JSON.stringify(damageOf(engine, c, s))));
   assert.deepEqual(wrong.map(c => c.name), []);
-  // Cleanse is for lockdown that lasts, and no knock-up or slow shortens with tenacity.
+  // Cleanse is for lockdown that lasts: no knock-up, and no slow, as its text in this game names none.
   assert.deepEqual([...engine.HEAVY_LOCKDOWN_CC].filter(n => FACTS[n].lockdown < 1), []);
 });
