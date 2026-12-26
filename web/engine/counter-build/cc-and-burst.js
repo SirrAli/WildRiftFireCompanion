@@ -1,7 +1,7 @@
 /** Tenacity, cleanse and survival against lockdown, magic damage and burst. */
 function counterCcAndBurst(ctx) {
   const {
-    draftCtx, threatSet, group, draftAdBurstCount, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
+    draftCtx, threatSet, group, isPureHeavyApBurst, hasSuppressionEnemy, champObj, items,
     effArchetype, isCritMeleeBuild, draftApCount, pickAdcDefensiveItem, hasMilioAlly, placeCounterItem,
     isSupportRole, spellsObj, draftEnemyList, hasFedAp, isPureAdBurst, notes,
     _critEnemies, answerThreat, isBurstLarger
@@ -14,11 +14,10 @@ function counterCcAndBurst(ctx) {
     // The guide's own swap is for crowd control alone; answers to a second threat stay the engine's.
     let guideCanAnswer = !hasSuppressionEnemy || group !== 'AD_MELEE';
     const suppressors = draftEnemyList.filter(e => SUPPRESSION_CHAMPS.has(e.name)).map(e => e.name);
-    // The item answers burst instead when that is the larger need. Otherwise Cleanse is enough while
-    // burst waits for its turn.
+    // The item answers burst instead when that is the larger need, or when Cleanse covers the crowd control.
     const isItemForBurst = threatSet.has('burst') && isBurstLarger;
-    const isSpellEnough = threatSet.has('burst') && !isBurstLarger && spellsObj.some(s => s.name === 'Cleanse');
-    const isApVsAdBurst = group === 'AP' && isItemForBurst && draftAdBurstCount >= 1 && !isPureHeavyApBurst;
+    const isApVsAdBurst = group === 'AP' && isItemForBurst && !isPureHeavyApBurst
+      && draftEnemyList.some(e => divesOrBursts(e) && !(e.tags || []).includes('ap'));
     const isAdcBurstOverride = group === 'ADC' && isItemForBurst && !hasSuppressionEnemy;
     const isMeleeCritCarry = group === 'AD_MELEE' && (isCritEnemyChamp(champObj) || items.some(x => x.item === 'Immortal Shieldbow'));
     if (group === 'ENCHANTER') {
@@ -92,7 +91,7 @@ function counterCcAndBurst(ctx) {
       ? answerThreat('cc', itemPick, itemReason, ccOrder)
       : { item: itemPick, reason: itemReason, order: ccOrder };
     itemPick = ccPick.item;
-    const r = isSpellEnough || isCoveredByKit
+    const r = isCoveredByKit
       ? { status: 'covered' }
       : placeCounterItem(itemPick, ccPick.reason, ccPick.order, { protectIE: group === 'ADC' || isCritMeleeBuild });
     if (isCoveredByKit) parts.push(ccPick.reason.replace(/\.$/, ''));

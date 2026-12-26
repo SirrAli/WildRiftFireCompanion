@@ -7,16 +7,19 @@ import { random } from './helpers.mjs';
 
 const MAX_COUNTER_ITEMS = 2;
 
-// Read from the ability texts apart from the engine's own lists, so that a wrong list shows up here:
-// the longest stun, root, silence, fear, charm, taunt, sleep or suppression in seconds, what it depends on,
-// how often the texts name physical and magic damage, and what the champion mostly deals in the usual build.
+// Read from the ability texts apart from the engine's own lists, so that a wrong list shows up here: how often
+// the texts name physical and magic damage, and what the champion mostly deals in the usual build.
 export const FACTS = JSON.parse(readFileSync(new URL('./champion-facts.json', import.meta.url), 'utf8'));
-/** One enemy's crowd control that tenacity and Cleanse shorten: half when brief or conditional. */
+/** One enemy's crowd control; tests/champion-kits.test.mjs compares the table behind it with the ability texts. */
 export function lockdownOf(engine, champ) {
-  const facts = FACTS[champ.name];
-  if (!facts) return engine.lockdownWeight(champ);
-  if (!facts.lockdown) return 0;
-  return facts.lockdown >= 1 && !facts.condition ? 1 : 0.5;
+  return engine.lockdownWeight(champ);
+}
+/** Three of the five who can hold someone, or a fed one. Boots, rune and spell then answer it together. */
+export function isHeavyCc(engine, { enemies, fed = new Set(), manual = new Set() }) {
+  const known = enemies.filter(Boolean);
+  const count = (weight) => known.reduce((n, e) => n + weight(e) * (fed.has(e.name) ? 2 : 1), 0);
+  return manual.has('cc') || known.some(e => fed.has(e.name) && lockdownOf(engine, e) === 1)
+    || count(e => lockdownOf(engine, e)) >= 3;
 }
 /** One enemy's share of the physical and magic damage. A tank or support in the support slot has little. */
 export function damageOf(engine, champ, { isSupport = false, isFed = false } = {}) {
@@ -80,7 +83,7 @@ function needs(engine) {
     },
     ap: { causedBy: tag('ap'), item: magicResist, boots: TENACITY_BOOTS, groups: ['ADC', 'AD_MELEE', 'AP', 'TANK', 'ENCHANTER'] },
     burst: {
-      causedBy: tag('burst'),
+      causedBy: engine.divesOrBursts,
       item: (n) => BURST_ANSWERS.has(n) || magicResist(n) || armor(n),
       boots: new Set([...TENACITY_BOOTS, ...ARMOR_BOOTS]),
       groups: ['ADC', 'AD_MELEE', 'AP', 'TANK', 'ENCHANTER'],
@@ -143,7 +146,7 @@ function brokenSpares(engine, { enemies, manual = new Set() }, build, all, build
 
 /** The second spell answers the largest need a spell can answer, and stays the usual one without a need. */
 function brokenSpell(engine, draft, build, activeNeeds, weight) {
-  const { champ, lane, enemies, fed = new Set(), manual = new Set() } = draft;
+  const { champ, lane, enemies, manual = new Set() } = draft;
   if (lane === 'Jungle') return [];
   const spell = build.spellsObj.map(s => s.name).find(s => s !== 'Flash');
   const size = (need) => (activeNeeds.includes(need) ? weight(need) : 0);
@@ -161,9 +164,9 @@ function brokenSpell(engine, draft, build, activeNeeds, weight) {
   }
   const isMage = build.effectiveArchetype === 'AP Mage';
   if (build.effectiveGroup !== 'ADC' && !isMage) return [];
-  const lockdown = enemies.filter(e => e && engine.HEAVY_LOCKDOWN_CC.has(e.name) && !engine.SUPPRESSION_CHAMPS.has(e.name));
+  const lockdown = enemies.filter(e => e && engine.cleansableSeconds(e) > 0);
   const wantsCleanse = !engine.CC_IMMUNE_CHAMPS.has(champ.name)
-    && (lockdown.length >= 2 || lockdown.some(e => fed.has(e.name)) || manual.has('cc'));
+    && (manual.has('cc') || (lockdown.length > 0 && isHeavyCc(engine, draft)));
   if (wantsCleanse !== (spell === 'Cleanse')) return [['Cleanse without lockdown, or lockdown without Cleanse', sizes]];
   if (wantsCleanse) return [];
   if (size('burst') && ['Ghost', 'Heal'].includes(spell)) return [['a carry without Barrier against burst', sizes]];
@@ -209,15 +212,25 @@ function brokenRunes(engine, draft, build, active) {
     if (need === 'tanks') return known.filter(e => (e.tags || []).includes('tanks')).reduce((n, e) => n + (draft.fed?.has(e.name) ? 2 : 1), 0) + (draft.manual?.has('tanks') ? 10 : 0);
     return early(need);
   };
-  // The more of the five, the larger the need. Who is met early only decides between equal numbers.
-  // A dive wins a tie against poke. With neither, Second Wind may stay, which helps a little against anyone.
+  // Heavy crowd control comes first. Otherwise the more of the five, the larger the need, and who is met
+  // early only decides between equal numbers.
+  // Against poke a dive wins a tie, and two who dive are enough unless the player is a tank.
+  const [dive, poke] = [early('burst', 0), early('poke', 0)];
+  const marked = ['burst', 'poke'].filter(need => draft.manual?.has(need));
+  const divesDecide = marked.length === 1 ? marked[0] === 'burst'
+    : dive > 0 && (dive >= poke || (build.effectiveGroup !== 'TANK' && dive >= 2));
+  const heavyCc = isHeavyCc(engine, draft);
   const isLarger = (a, b) => {
     const inTeam = (need) => (['burst', 'cc', 'poke'].includes(need) ? early(need, 0) : size(need));
-    return inTeam(a) - inTeam(b) || size(a) - size(b) || (a === 'burst' && b === 'poke' && size(a) ? 1 : 0);
+    if (heavyCc && [a, b].includes('cc')) return a === 'cc' ? 1 : -1;
+    if ([a, b].includes('burst') && [a, b].includes('poke')) return divesDecide === (a === 'burst') ? 1 : -1;
+    return inTeam(a) - inTeam(b) || size(a) - size(b);
   };
   const needOf = (rune) => Object.keys(RUNE_FOR).find(need => RUNE_FOR[need] === rune);
   const rows = champ.measured?.[lane]?.runes || [];
-  const loses = (place, rune) => [usual, page].some(from => engine.measuredLoss(rows, from, from.map((n, i) => (i === place ? rune : n))) > RUNE_MAX_LOSS);
+  // Three of the five outweigh a page's average win rate.
+  const isNeeded = (need) => ['burst', 'cc', 'poke'].includes(need) && (early(need, 0) >= 3 || (need === 'cc' && heavyCc));
+  const loses = (place, rune) => !isNeeded(needOf(rune)) && [usual, page].some(from => engine.measuredLoss(rows, from, from.map((n, i) => (i === place ? rune : n))) > RUNE_MAX_LOSS);
   const total = rows.reduce((n, [, , w]) => n + w, 0);
   const isCommon = (rune, place) => total > 0
     && rows.filter(([names]) => names[place] === rune).reduce((n, [, , w]) => n + w, 0) / total >= RUNE_MIN_SHARE;
@@ -236,17 +249,23 @@ function brokenRunes(engine, draft, build, active) {
     const before = needOf(usual[place]);
     const isLeft = isKnownTeam && before && size(before) < 2;
     if (!(need ? size(need) >= 2 || isLeft : isLeft)) broken.push(['a rune swap without a reason', `${usual[place]} -> ${rune}`]);
-    if (need && before && isLarger(before, need) > 0) broken.push(['a rune for the smaller need', `${rune} ${size(need)} for ${usual[place]} ${size(before)}`]);
+    // Where those who dive outrank those who poke, it is their need the new rune is measured against.
+    const rival = before === 'poke' && divesDecide && size('burst') >= 2 && !loses(place, RUNE_FOR.burst) ? 'burst' : before;
+    if (need && rival && need !== rival && isLarger(rival, need) > 0) broken.push(['a rune for the smaller need', `${rune} ${size(need)} for ${usual[place]} ${size(before)}`]);
   });
   // Whoever faces more divers than pokers does not get the rune for poke, unless the usual page has it
   // and Bone Plating there measurably loses.
   const windAt = page.indexOf('Second Wind');
-  if (windAt > 0 && !page.includes('Bone Plating') && isKnownTeam && isLarger('burst', 'poke') > 0
+  if (windAt > 0 && !page.includes('Bone Plating') && isKnownTeam && size('burst') >= 2 && isLarger('burst', 'poke') > 0
     && !(usual[windAt] === 'Second Wind' && loses(windAt, 'Bone Plating'))) broken.push(['Second Wind against divers', `burst ${size('burst')}, poke ${size('poke')}`]);
   for (const need of ['burst', 'poke', 'cc']) {
     const rune = RUNE_FOR[need];
     const place = map[rune].tree === tree ? map[rune].slot + 1 : 4;
     if (page.includes(rune) || page[place] === 'Legend: Alacrity' || loses(place, rune)) continue;
+    if (need === 'cc' && heavyCc) {
+      broken.push(['heavy crowd control without its rune', `${page[place]}: cc ${size('cc')}`]);
+      continue;
+    }
     const holder = needOf(page[place]);
     // The rune for poke is no answer to divers, and the other way round.
     const rival = { burst: 'poke', poke: 'burst' }[need];
@@ -260,16 +279,12 @@ function brokenRunes(engine, draft, build, active) {
 }
 
 /**
- * Defensive boots are for the danger with the most enemies behind it, are there when a danger is clear and
- * the build has no other answer, and are not there without a reason.
+ * Tenacity boots against heavy crowd control, also when more enemies deal physical damage. Without it the
+ * larger of magic and physical damage decides, from about three or four of the five. Never without a reason.
  */
-function brokenBoots(engine, { enemies: slots, fed = new Set(), manual = new Set() }, build) {
+function brokenBoots(engine, draft, build) {
+  const { enemies: slots, fed = new Set(), manual = new Set() } = draft;
   const enemies = slots.filter(Boolean);
-  const stats = (name) => engine.ITEMS()[name]?.stats || '';
-  const items = build.items.map(x => x.item);
-  // Boots come early, and armor in the last two items comes too late to stand in for them.
-  const hasArmor = items.slice(0, 3).some(n => /\+\d+ Armor(?! Pen)/.test(stats(n)));
-  const hasMagicResist = items.some(n => /\+\d+ MR\b/.test(stats(n)));
   const damage = enemies.map(e => ({ e, isFed: fed.has(e.name), ...damageOf(engine, e, { isSupport: e === slots[4], isFed: fed.has(e.name) }) }));
   const sum = (kind) => damage.reduce((n, d) => n + d[kind] * (d.isFed ? 2 : 1), 0);
   const [ad, ap] = [sum('physical'), sum('magic')];
@@ -279,22 +294,19 @@ function brokenBoots(engine, { enemies: slots, fed = new Set(), manual = new Set
   const isCarryFed = damage.some(d => d.isFed && (isBurst(d.e) || d.magic || engine.isCritEnemyChamp(d.e)));
   const kind = ARMOR_BOOTS.has(build.bootT2) ? 'armor' : (TENACITY_BOOTS.has(build.bootT2) ? 'tenacity' : 'usual');
   const sizes = `${build.bootT2} for ${build.activeBuildObj.bootT2}: physical ${ad}, magic ${ap}, CC ${cc}`;
-  const magicOrCc = Math.max(cc, ap);
-  const isUsuallyDefensive = [...ARMOR_BOOTS, ...TENACITY_BOOTS].some(n => n === build.activeBuildObj.bootT2);
   if (manual.size) {
     if (['cc', 'ap'].some(need => manual.has(need)) && !manual.has('crit') && !manual.has('burst') && kind !== 'tenacity') return [['boots against the mark', sizes]];
-    if (manual.has('crit') && kind !== 'armor') return [['boots against the mark', sizes]];
+    if (manual.has('crit') && !manual.has('cc') && kind !== 'armor') return [['boots against the mark', sizes]];
     return [];
   }
+  if (isHeavyCc(engine, draft)) return kind === 'tenacity' ? [] : [['heavy crowd control without its boots', sizes]];
   const broken = [];
-  if (kind === 'armor' && build.bootSwapped && ad < magicOrCc && (cc >= 4 || (ap >= 4 && !hasMagicResist))) broken.push(['boots for the smaller danger', sizes]);
-  if (kind === 'tenacity' && build.bootSwapped && magicOrCc < ad && ad >= 4 && !hasArmor) broken.push(['boots for the smaller danger', sizes]);
-  // Offensive boots stay for an ordinary team, and go for a clear danger.
-  if (kind === 'usual' && (cc >= 4 || ap >= 4 || ad >= 5 || (ad >= 4 && !hasArmor) || (ap >= 3 && !hasMagicResist))) broken.push(['offensive boots against a clear danger', sizes]);
+  if (kind === 'armor' && build.bootSwapped && ap >= 3 && ad < ap) broken.push(['boots for the smaller danger', sizes]);
+  if (kind === 'tenacity' && build.bootSwapped && ad >= 3.5 && ad > ap) broken.push(['boots for the smaller danger', sizes]);
+  if (kind === 'usual' && (ap >= 3 || ad >= 3.5)) broken.push(['offensive boots against a clear danger', sizes]);
+  const isUsuallyDefensive = [...ARMOR_BOOTS, ...TENACITY_BOOTS].includes(build.activeBuildObj.bootT2);
   if (!isUsuallyDefensive && kind !== 'usual' && !isCarryFed) {
-    const isCalledFor = kind === 'armor'
-      ? ad >= 4 || burst('physical') >= 3
-      : cc >= 3 || ap >= 3 || burst('magic') >= 3;
+    const isCalledFor = kind === 'armor' ? ad >= 3 : ap >= 3 || burst('magic') >= 2;
     if (!isCalledFor) broken.push(['defensive boots without a danger', sizes]);
   }
   return broken;
@@ -308,8 +320,11 @@ export function brokenRules(engine, draft, build) {
   const manual = draft.manual || new Set();
   const all = needs(engine);
   const active = engine.getCombinedThreats();
-  const weight = (need) => enemies.filter(all[need].causedBy).reduce((n, e) => n + (all[need].size?.(e) ?? 1) * (fed.has(e.name) ? 2 : 1), 0)
+  const count = (need) => enemies.filter(all[need].causedBy).reduce((n, e) => n + (all[need].size?.(e) ?? 1) * (fed.has(e.name) ? 2 : 1), 0)
     + (manual.has(need) ? 10 : 0);
+  // A carry who is dived survives first: cutting shields saves nobody.
+  const isDivedCarry = ['ADC', 'AP'].includes(build.effectiveGroup) && count('burst') > 0 && active.has('burst') && !manual.has('shields');
+  const weight = (need) => (need === 'shields' && isDivedCarry ? Math.min(count(need), count('burst') - 0.5) : count(need));
   const items = build.items.map(x => x.item);
   const usual = build.activeBuildObj.core;
   const counters = items.filter(n => !usual.includes(n) && !engine.SUPPORT_STARTER_ITEMS.has(n));

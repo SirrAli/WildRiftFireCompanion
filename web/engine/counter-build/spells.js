@@ -1,6 +1,5 @@
-// No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown. Two such
-// enemies are our own line: one is dodged or answered with an item.
-const CLEANSE_MIN_LOCKDOWN = 2;
+// No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown: see
+// isHeavyCcTeam. At least one of them has to be someone whose lockdown Cleanse surely removes.
 // Ignite is lane pressure, which guides give up for Barrier when the matchup is dangerous. Three enemies
 // with burst are our own line, as are three who heal for taking Ignite.
 const GIVE_UP_IGNITE_MIN_BURST = 3;
@@ -42,9 +41,9 @@ function chooseSpell(ctx, sizes) {
   const isIgniteFree = !has('healing') || sizes.burst > sizes.healing;
   const isMage = effArchetype === 'AP Mage' || group === 'ENCHANTER';
   if (has('cc') && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') && !CC_IMMUNE_CHAMPS.has(champObj.name)) {
-    const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
-    const isMarked = draftCtx?.manualThreats?.has('cc') || cleansable.some(e => draftCtx?.fedEnemies?.has(e.name));
-    if (draftEnemyList.length === 0 || cleansable.length >= CLEANSE_MIN_LOCKDOWN || isMarked) {
+    const cleansable = draftEnemyList.filter(e => cleansableSeconds(e) > 0);
+    const isMarked = draftCtx?.manualThreats?.has('cc');
+    if (draftEnemyList.length === 0 || isMarked || (cleansable.length && isHeavyCcTeam(draftEnemyList, draftCtx))) {
       return swap('Hard CC', 'Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);
     }
   }
@@ -62,7 +61,12 @@ function chooseSpell(ctx, sizes) {
     if (taken === 'Exhaust' && assassins >= EXHAUST_MIN_ASSASSINS && (usual !== 'Ignite' || isIgniteFree)) {
       return swap('Assassins', 'Exhaust', 'Cuts diver burst by 40% & slows 35%.', [usual]);
     }
-    const isDangerous = draftEnemyList.length === 0 || sizes.burst >= GIVE_UP_IGNITE_MIN_BURST;
+    // Fighters are made to meet divers, so only those count who kill in one combo.
+    const kills = (e) => (e.tags || []).includes('burst') || /Assassin/.test(e.archetype);
+    const danger = group === 'AD_MELEE' && !draftCtx?.manualThreats?.has('burst')
+      ? draftEnemyList.filter(kills).reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0)
+      : sizes.burst;
+    const isDangerous = draftEnemyList.length === 0 || danger >= GIVE_UP_IGNITE_MIN_BURST;
     const givesUpIgnite = (isDangerous || guideSwaps.burst?.[1] === 'Barrier') && isIgniteFree;
     // A fighter runs people down with Ghost, so it takes the same danger to give that up.
     const givesUpGhost = group === 'ADC' || isMage || isDangerous || guideSwaps.burst?.[1] === 'Barrier';

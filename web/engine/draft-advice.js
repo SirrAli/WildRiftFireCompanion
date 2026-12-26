@@ -70,7 +70,7 @@ function buildOfflineGameplan(champObj, buildRes, enemies, fedSet, threats, dmgS
       const oppTags = opp.tags || [];
       const tip = oppTags.includes('poke')
         ? 'dodge poke angles & look for all-in windows when spells are down'
-        : (oppTags.includes('cc') || HEAVY_LOCKDOWN_CC.has(opp.name)
+        : (oppTags.includes('cc') || lockdownWeight(opp) === 1
             ? 'respect their engage range & track key CC cooldowns'
             : (oppTags.includes('burst') ? 'avoid face-checking & hold defensive cooldowns for their combo' : 'play wave tempo & trade around key cooldowns'));
       bullets.push(`🎯 ${laneCtx.myRole} Matchup (vs ${oppLabel}): Skill matchup — ${tip}.`);
@@ -89,8 +89,8 @@ function buildOfflineGameplan(champObj, buildRes, enemies, fedSet, threats, dmgS
   // 2. Key Spell / Active Hold Target
   const fedList = enemies.filter(e => fedSet && fedSet.has(e.name));
   // Cleanse removes neither a knock-up nor a suppression. The longest lockdown first.
-  const ccTargets = enemies.filter(e => lockdownWeight(e) === 1 && !SUPPRESSION_CHAMPS.has(e.name))
-    .sort((a, z) => HEAVY_LOCKDOWN_CC.has(z.name) - HEAVY_LOCKDOWN_CC.has(a.name));
+  const ccTargets = enemies.filter(e => cleansableSeconds(e) > 0)
+    .sort((a, z) => cleansableSeconds(z) - cleansableSeconds(a));
   const burstTargets = enemies.filter(e => (e.tags || []).includes('burst'));
   const spellNames = (buildRes.spellsObj || []).map(s => s.name);
   if (fedList.length) {

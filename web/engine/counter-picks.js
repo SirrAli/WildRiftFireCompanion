@@ -15,6 +15,15 @@ const SYNERGY_POINT_VALUE = 0.05;
 // A matchup seen less than this was off by 1.5 to 2.7 points a week later, the others by 0.9.
 const MATCHUP_STEADY_WEIGHT = 10;
 
+// Who stands for heavy lockdown when champions are picked. The accuracy of the picks was measured with it.
+const HEAVY_LOCKDOWN_CC = new Set([
+  'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
+  'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',
+  'Rammus', 'Thresh', 'Varus', 'Seraphine', 'Maokai', 'Veigar', 'Zoe',
+  'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
+  'Shen', 'Warwick', 'Skarner', 'Lulu'
+]);
+
 /** The site's own list is a guide; a counter we carry over from another lane's results is an estimate. */
 function counterSource(victim, lane, name) {
   const own = lane && victim.counteredByLane?.[lane];

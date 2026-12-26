@@ -19,9 +19,11 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
   suggestSpares(ctx);
 
   const {
-    champObj: champ, activeLane, runeSwaps, b, notes, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+    champObj: champ, activeLane, runeSwaps, b, keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
     runeSwapped, spellsObj, spellSwapped, effArchetype, group, spareItems
   } = ctx;
+  // A stage that found no room has nothing to say.
+  const notes = ctx.notes.filter(note => !/: \.$/.test(note));
   const runeSwapLabel = runeSwaps.length ? `${runeSwaps.length} RUNE SWAP${runeSwaps.length > 1 ? 'S' : ''}` : '';
   const items = explainItems(ctx.items, champ, b, activeLane);
   const bootWhy = explainBoots(champ, b, activeLane, ctx.bootSwapped, ctx.bootReason);

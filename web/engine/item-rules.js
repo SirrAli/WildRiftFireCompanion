@@ -160,28 +160,6 @@ const HP_STACKER_TANKS = new Set([
   'Darius', 'Garen', 'Mordekaiser', 'Nunu & Willump', 'Olaf'
 ]);
 const CC_IMMUNE_CHAMPS = new Set(['Olaf', 'Sivir', 'Morgana', 'Dr. Mundo', 'Milio']);
-// As their ability texts say. Vi's ultimate is a knock-up, and Mordekaiser's is not called a suppression.
-const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Sett', 'Ambessa']);
-// Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
-// shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
-const AIRBORNE_ONLY_CC = new Set([
-  'Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Nasus', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
-]);
-// Without the tag, but by their ability texts they stun, root, silence or fear for a second or longer.
-const ALSO_LOCKS_DOWN = new Set([
-  'Aurelion Sol', 'Ekko', 'Garen', 'Heimerdinger', 'Irelia', 'Kassadin', 'Rengar', 'Soraka', 'Urgot', 'Viego'
-]);
-// Lockdown under a second, or only through a trap, a wall, a mark or a zone that can be left. Half an enemy.
-const BRIEF_LOCKDOWN = new Set([
-  'Ambessa', 'Bard', 'Blitzcrank', 'Caitlyn', 'Camille', 'Jhin', 'Jinx', "K'Sante", 'Kennen', 'Poppy', 'Rell', 'Riven',
-  'Singed', 'Sylas', 'Taliyah', 'Vayne', 'Vex', 'Viktor', 'Xayah'
-]);
-/** How much crowd control that tenacity, Cleanse or Quicksilver can answer: 1, 0.5 for brief lockdown, or 0. */
-function lockdownWeight(champObj) {
-  if (BRIEF_LOCKDOWN.has(champObj.name)) return 0.5;
-  return HEAVY_LOCKDOWN_CC.has(champObj.name) || ALSO_LOCKS_DOWN.has(champObj.name)
-    || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name)) ? 1 : 0;
-}
 function hasAnswerableCc(champObj) {
   return lockdownWeight(champObj) > 0;
 }
@@ -189,13 +167,17 @@ function hasAnswerableCc(champObj) {
 function sumLockdown(enemies, fedEnemies) {
   return enemies.reduce((n, e) => n + lockdownWeight(e) * (fedEnemies?.has(e.name) ? 2 : 1), 0);
 }
-const HEAVY_LOCKDOWN_CC = new Set([
-  'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
-  'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',
-  'Rammus', 'Thresh', 'Varus', 'Seraphine', 'Maokai', 'Veigar', 'Zoe',
-  'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
-  'Shen', 'Warwick', 'Skarner', 'Lulu'
-]);
+const HEAVY_CC_MIN_LOCKDOWN = 3;
+/**
+ * Whether crowd control decides this match: three of the five can hold you by what their abilities do, or
+ * one who can is fed and kills whoever is held. Then boots, rune and spell answer it together, before physical damage: whoever
+ * cannot walk away dies with armor too. The limit is our own line.
+ */
+function isHeavyCcTeam(enemies, draftCtx) {
+  const fed = draftCtx?.fedEnemies;
+  return Boolean(draftCtx?.manualThreats?.has('cc')) || enemies.some(e => fed?.has(e.name) && lockdownWeight(e) === 1)
+    || sumLockdown(enemies, fed) >= HEAVY_CC_MIN_LOCKDOWN;
+}
 // Not tagged as magic damage dealers, but by their ability texts at least as much magic as physical damage.
 const ALSO_MAGIC_DAMAGE = new Set([
   'Alistar', 'Blitzcrank', 'Braum', "Cho'Gath", 'Dr. Mundo', 'Ezreal', 'Hecarim', 'Irelia', 'Janna', 'Jax', 'Jayce',
@@ -233,7 +215,8 @@ const AD_THREAT_ARCHETYPES = new Set([
 // Tanks by the damage most of their ability texts deal. Their class says nothing about it.
 const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Sion']);
 // Physical attacks with mostly magic damage from the abilities or on every hit: half an enemy for each.
-const MIXED_DAMAGE = new Set(['Irelia', 'Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick', 'Yone']);
+// Irelia and Yone are not here: their attacks and main ability deal mostly physical damage.
+const MIXED_DAMAGE = new Set(['Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick']);
 const SUPPORT_ARCHETYPES = new Set(['Enchanter', 'Engage Support']);
 /**
  * How much physical and magic damage this enemy adds to the team. Tanks and support champions count by
