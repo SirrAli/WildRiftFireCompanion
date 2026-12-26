@@ -294,7 +294,7 @@ test('Cleanse and Quicksilver are not suggested against knock-ups', () => {
 
 test('offensive boots stay against an ordinary team and give way when magic damage has no other answer', () => {
   const engine = loadEngine(readDatabase());
-  const ordinary = ['Jax', 'Lee Sin', 'Ahri', 'Caitlyn', 'Karma'];
+  const ordinary = ['Jayce', 'Lee Sin', 'Ahri', 'Caitlyn', 'Yuumi'];
   assert.equal(buildAgainst(engine, 'Jinx', 'Dragon', ordinary).bootSwapped, false);
   assert.equal(buildAgainst(engine, 'Jinx', 'Dragon', ordinary, { manual: ['cc'] }).bootT2, "Mercury's Treads");
   const pick = random(12);
@@ -357,12 +357,24 @@ test('a build that already holds what its class swaps in still gets two spares',
 
 test('anti-heal enters the build behind an item of its own when it would make a losing third item', () => {
   const engine = loadEngine(readDatabase(FROZEN_DATABASE));
-  // Healing and crowd control both pass their limits here.
+  // Healing passes its limit here, and three of them dive.
   const enemies = ['Pantheon', 'Xin Zhao', 'Twisted Fate', 'Miss Fortune', 'Thresh'];
   const build = buildAgainst(engine, 'Smolder', 'Dragon', enemies);
-  assert.deepEqual(names(build), ['Muramana', 'Trinity Force', 'Spear of Shojin', 'Mortal Reminder', 'Mercurial Scimitar']);
-  assert.equal(build.items.filter(x => x.swapped).length, 2);
+  assert.deepEqual(names(build), ['Muramana', 'Trinity Force', 'Spear of Shojin', 'Mortal Reminder', 'Guardian Angel']);
+  assert.equal(build.items.filter(x => x.swapped).length, 1);
   assert.ok(!build.spareItems.some(x => x.item === 'Mortal Reminder'));
+});
+
+test('a marksman whom divers reach gets a revive, and Cleanse leaves the item slot to it', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const enemies = ['Nasus', 'Zed', 'Yone', 'Ashe', 'Seraphine'];
+  for (const champion of ['Ezreal', 'Vayne', 'Varus', 'Jinx', "Kai'Sa"]) {
+    const build = buildAgainst(engine, champion, 'Dragon', enemies);
+    assert.ok(names(build).includes('Guardian Angel'), `${champion}: ${names(build)}`);
+    assert.ok(!names(build).includes("Amaranth's Twinguard"), `${champion}: ${names(build)}`);
+    assert.ok(build.spellsObj.some(s => s.name === 'Cleanse'), champion);
+    assert.ok(!build.notes.some(note => note.endsWith(': .')), build.notes.join('\n'));
+  }
 });
 
 test('no champion gets a build that breaks a counter rule, in any lane', () => {
@@ -435,7 +447,7 @@ test('against much crowd control boots, rune and spell hold together, also with 
       }
     }
   }
-  // A stacked Nasus counts twice, so he alone is reason enough for the boots.
+  // Nasus alone is no team of crowd control, but reason enough once fed.
   const alone = ['Nasus', 'Zed', 'Yone', 'Draven', 'Janna'];
   assert.equal(buildVsTeam(engine, 'Ezreal', 'Dragon', alone).bootT2, 'Plated Steelcaps');
   assert.equal(buildVsTeam(engine, 'Ezreal', 'Dragon', alone, ['Nasus']).bootT2, "Mercury's Treads");

@@ -57,9 +57,10 @@ function getCombinedThreats() {
     set.add('shields');
   }
   if (counts.tanks >= 2) set.add('tanks');
-  if (counts.burst >= 2) set.add('burst');
+  // By the tags, or by what the abilities of three of them do.
+  if (counts.burst >= 2 || enemies.filter(divesOrBursts).length >= 3) set.add('burst');
   // Almost half of all champions have some crowd control, so two of them is an ordinary team.
-  if (sumLockdown(enemies) >= 3 || isHeavyCcTeam(enemies, state)) set.add('cc');
+  if (isHeavyCcTeam(enemies, state)) set.add('cc');
   if (counts.ap >= 2) set.add('ap');
   if (counts.poke >= 2) set.add('poke');
   const critEnemyCount = enemies.filter(isCritEnemyChamp).length;

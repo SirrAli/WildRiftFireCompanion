@@ -28,7 +28,6 @@ function chooseBoots(ctx) {
         notes.push(`Boots: ${msg}.`);
       }
     } else {
-      const draftHeavyCcCount = draftEnemyList.filter(holdsForLong).length;
       const isFed = (e) => Boolean(draftCtx.fedEnemies?.has(e.name));
       const support = draftCtx.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Support')]?.name;
       const isSupport = (e) => (draftCtx.enemySlots ? e.name === support : SUPPORT_ARCHETYPES.has(e.archetype));
@@ -44,7 +43,7 @@ function chooseBoots(ctx) {
 
       // Which dangers are big enough for defensive boots. The limits are close to the ones the engine had from the start.
       const passes = {
-        cc: isHeavyCcTeam(draftEnemyList, draftCtx) || (isDefBaseBoot && ccWeight >= 3 && apWeight >= 2),
+        cc: isHeavyCcTeam(draftEnemyList, draftCtx),
         ap: apWeight >= 3 || draftApBurstCount >= 2 || hasFedAp || (isDefBaseBoot && apWeight >= 2 && apWeight >= adWeight),
         ad: adWeight >= 3.5 || (adWeight >= 3 && (draftAdBurstCount >= 2 || _critEnemies.length >= 2))
           || hasFedCrit || hasFedAdBurst || (isDefBaseBoot && adWeight >= 3 && apWeight <= 1)
@@ -62,7 +61,7 @@ function chooseBoots(ctx) {
 
       if (danger === 'cc' || danger === 'ap') {
         const reason = danger === 'cc'
-          ? `30% Tenacity + MR vs heavy CC (${draftCcCount} CC${draftHeavyCcCount ? `, ${draftHeavyCcCount} long lockdown` : ''}).`
+          ? `30% Tenacity + MR vs heavy CC (${draftCcCount} CC).`
           : `+30 MR + Magic Shield vs heavy AP (${draftApCount} AP${draftApBurstCount >= 2 ? `, ${draftApBurstCount} AP burst` : ''}).`;
         const msg = setCounterBoots("Mercury's Treads", 'Chainlaced Crushers', reason);
         notes.push(`Boots: ${msg} (${reason.replace(/\.$/, '')}).`);

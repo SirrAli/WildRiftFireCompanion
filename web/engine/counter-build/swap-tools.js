@@ -117,7 +117,12 @@ function addSwapTools(ctx) {
     }
     // The item that helps least against this team makes room, unless the guide names another one.
     if (ctx.usefulness) {
-      const loss = (idx) => (idx === guideSlots.get(itemName) || !items[idx] ? 0 : ctx.usefulness(items[idx].item));
+      const loss = (idx) => {
+        if (idx === guideSlots.get(itemName) || !items[idx]) return 0;
+        // A marksman has room for one defensive item, so the revive takes the place of the other.
+        if (group === 'ADC' && itemName === 'Guardian Angel' && items[idx].item === "Amaranth's Twinguard") return -1;
+        return ctx.usefulness(items[idx].item);
+      };
       effectiveIndices = [...effectiveIndices].sort((x, y) => loss(x) - loss(y));
     }
     // Cores that counters broke up won about 3 points less than the ones they replaced (see
@@ -235,8 +240,8 @@ function addSwapTools(ctx) {
   // - If targetRune is already present in primary or secondary -> keeps & locks it (zero duplicates!)
   // - If targetRune belongs to primaryTree -> swaps exact slot (0, 1, or 2) in Primary Tree if unlocked
   // - Otherwise -> swaps Secondary Rune if unlocked
-  // - A page that measurably wins less than the current one is never made
-  const applyCounterRune = (targetRune, reason) => {
+  // - A page that measurably wins less than the current one is only made when the match clearly needs it
+  const applyCounterRune = (targetRune, reason, { isNeeded = false } = {}) => {
     const pIdx = primaryRunesObj.findIndex(r => r.name === targetRune);
     if (pIdx !== -1) {
       primaryRunesObj[pIdx].locked = true;
@@ -251,7 +256,7 @@ function addSwapTools(ctx) {
     const page = [keystone, ...primaryRunesObj.map(r => r.name), secondaryRuneObj.name];
     const slotIdx = meta.tree === primaryTree && meta.slot >= 0 && meta.slot < primaryRunesObj.length ? meta.slot + 1 : 4;
     const loss = measuredLoss(champObj.measured?.[activeLane]?.runes, page, page.map((name, i) => (i === slotIdx ? targetRune : name)));
-    if (loss > COUNTER_RUNE_MAX_LOSS) return { status: 'skip', oldRune: null, newRune: targetRune };
+    if (loss > COUNTER_RUNE_MAX_LOSS && !isNeeded) return { status: 'skip', oldRune: null, newRune: targetRune };
     if (meta.tree === primaryTree && meta.slot >= 0 && meta.slot < primaryRunesObj.length) {
       const slotObj = primaryRunesObj[meta.slot];
       if (slotObj.locked) return { status: 'locked', oldRune: null, newRune: targetRune };

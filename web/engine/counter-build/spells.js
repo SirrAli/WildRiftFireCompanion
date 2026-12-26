@@ -41,7 +41,7 @@ function chooseSpell(ctx, sizes) {
   const isIgniteFree = !has('healing') || sizes.burst > sizes.healing;
   const isMage = effArchetype === 'AP Mage' || group === 'ENCHANTER';
   if (has('cc') && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') && !CC_IMMUNE_CHAMPS.has(champObj.name)) {
-    const cleansable = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) && !SUPPRESSION_CHAMPS.has(e.name));
+    const cleansable = draftEnemyList.filter(e => lockdownWeight(e) === 1 && !STRONG_SLOW[e.name] && !SUPPRESSION_CHAMPS.has(e.name));
     const isMarked = draftCtx?.manualThreats?.has('cc');
     if (draftEnemyList.length === 0 || isMarked || (cleansable.length && isHeavyCcTeam(draftEnemyList, draftCtx))) {
       return swap('Hard CC', 'Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);
@@ -61,7 +61,12 @@ function chooseSpell(ctx, sizes) {
     if (taken === 'Exhaust' && assassins >= EXHAUST_MIN_ASSASSINS && (usual !== 'Ignite' || isIgniteFree)) {
       return swap('Assassins', 'Exhaust', 'Cuts diver burst by 40% & slows 35%.', [usual]);
     }
-    const isDangerous = draftEnemyList.length === 0 || sizes.burst >= GIVE_UP_IGNITE_MIN_BURST;
+    // Fighters are made to meet divers, so only those count who kill in one combo.
+    const kills = (e) => (e.tags || []).includes('burst') || /Assassin/.test(e.archetype);
+    const danger = group === 'AD_MELEE' && !draftCtx?.manualThreats?.has('burst')
+      ? draftEnemyList.filter(kills).reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0)
+      : sizes.burst;
+    const isDangerous = draftEnemyList.length === 0 || danger >= GIVE_UP_IGNITE_MIN_BURST;
     const givesUpIgnite = (isDangerous || guideSwaps.burst?.[1] === 'Barrier') && isIgniteFree;
     // A fighter runs people down with Ghost, so it takes the same danger to give that up.
     const givesUpGhost = group === 'ADC' || isMage || isDangerous || guideSwaps.burst?.[1] === 'Barrier';

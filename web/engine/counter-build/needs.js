@@ -66,13 +66,13 @@ const NEED_LABELS = { healing: 'Healing', shields: 'Shields', cc: 'Hard CC', ap:
 /** Gives a need that is still open one of the class's other items, if a slot is free for it. */
 function answerIfOpen(ctx, need) {
   const { items, spellsObj, group, isCritMeleeBuild, answerThreat, placeCounterItem, notes } = ctx;
+  if (need === 'cc' && spellsObj.some(s => s.name === 'Cleanse')) return;
   const { isAnswer, items: byClass, reason } = ANSWERS_LEFT[need];
   const answer = items.find(x => isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || ''));
   if (answer) {
     answer.locked = true;
     return;
   }
-  if (need === 'cc' && spellsObj.some(s => s.name === 'Cleanse')) return;
   const names = byClass[group] || [];
   const picks = names.map(name => ({ item: name, reason: GUIDE_SWAP_REASONS[name] || reason, order: [4, 3, 2] }));
   if (picks.length) picks.unshift(answerThreat(need, names[0], picks[0].reason, picks[0].order));
@@ -104,36 +104,39 @@ function answerNeeds(ctx) {
     shields: size('shields', shieldsInFights),
     cc: threatSet.has('cc') ? sumLockdown(enemies, draftCtx?.fedEnemies) + (draftCtx?.manualThreats?.has('cc') ? 10 : 0) : 0,
     ap: size('ap', hasTag('ap')),
-    burst: size('burst', hasTag('burst')),
+    burst: size('burst', divesOrBursts),
     tanks: size('tanks', hasTag('tanks')),
     crit: size('crit', isCritEnemyChamp)
   };
   // Lockdown, magic damage and burst share one stage, which answers one of them with its item.
   const main = threatSet.has('cc') ? 'cc' : 'ap';
-  ctx.isBurstLarger = sizes.burst >= sizes[main];
   const active = Object.keys(sizes)
     .filter(need => sizes[need] > 0 && ANSWERS_LEFT[need].items[group])
     .filter(need => need !== 'ap' || sizes.ap >= CLEAR_MAGIC_DAMAGE);
+  // Cutting shields saves nobody, so a carry who is dived survives first.
+  const isDivedCarry = (group === 'ADC' || group === 'AP') && sizes.burst > 0 && !draftCtx?.manualThreats?.has('shields');
+  const rank = (need) => (need === 'shields' && isDivedCarry ? Math.min(sizes.shields, sizes.burst - 0.5) : sizes[need]);
   /** How many enemies an item of the build helps against, so the one that helps least makes room. */
   ctx.usefulness = (name) => (isIdleItem(ctx, name) ? -1 : Math.max(0, ...active
     .filter(need => ANSWERS_LEFT[need].isAnswer(name, ITEMS_BY_NAME[name]?.stats || ''))
-    .map(need => sizes[need])));
+    .map(rank)));
   ctx.runeNeeds = countRuneNeeds(ctx, sizes);
   // The spell comes first, because Cleanse can spare the build an item.
   const spellNote = chooseSpell(ctx, sizes);
+  const isCcCovered = main === 'cc' && sizes.burst > 0 && ctx.spellsObj.some(s => s.name === 'Cleanse');
+  ctx.isBurstLarger = isCcCovered || sizes.burst >= sizes[main];
   const stages = [
     [counterHealing, sizes.healing],
     // The penetration a build already has gives way only to a larger need.
     [lockPenVsTanks, sizes.tanks],
     [counterCrit, sizes.crit],
-    [counterCcAndBurst, Math.max(sizes[main], sizes.burst)],
+    [counterCcAndBurst, isCcCovered ? sizes.burst : Math.max(sizes[main], sizes.burst)],
     [counterTanks, sizes.tanks]
   ];
-  // A marksman's anti-shield item cuts less, so on a tie survival and penetration go first.
-  if (group === 'ADC') stages.push([counterShieldsAsMarksman, sizes.shields]);
-  else stages.splice(2, 0, [counterShields, sizes.shields]);
-  const open = active.map(need => [() => answerIfOpen(ctx, need), sizes[need]]);
-  ctx.answerOpenNeeds = () => [...active].sort((a, z) => sizes[z] - sizes[a])
+  if (group === 'ADC') stages.push([counterShieldsAsMarksman, rank('shields')]);
+  else stages.splice(2, 0, [counterShields, rank('shields')]);
+  const open = active.map(need => [() => answerIfOpen(ctx, need), rank(need)]);
+  ctx.answerOpenNeeds = () => [...active].sort((a, z) => rank(z) - rank(a))
     .filter(need => !ctx.items.some(x => ANSWERS_LEFT[need].isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')))
     .forEach(need => answerIfOpen(ctx, need));
   [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));

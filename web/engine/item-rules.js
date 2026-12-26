@@ -201,21 +201,16 @@ const HEAVY_LOCKDOWN_CC = new Set([
   'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
   'Shen', 'Warwick', 'Skarner', 'Lulu'
 ]);
-const HEAVY_CC_MIN_LONG = 2;
-const HEAVY_CC_MIN_LOCKDOWN = 4;
-/** Whether an enemy can hold someone for long enough to die: a long stun or root, or a slow as good as one. */
-function holdsForLong(champObj) {
-  return HEAVY_LOCKDOWN_CC.has(champObj.name) || STRONG_SLOW[champObj.name] === 1;
-}
+const HEAVY_CC_MIN_LOCKDOWN = 3;
 /**
- * Whether crowd control decides this match: two enemies who hold for long, a fed one counting as two, or
- * four with any. Then boots, rune and spell answer it together, before physical damage: whoever cannot
- * walk away dies with armor too. The limits are the ones the engine had from the start.
+ * Whether crowd control decides this match: three of the five can hold you by what their abilities do, or
+ * one who can is fed and kills whoever is held. Then boots, rune and spell answer it together, before physical damage: whoever
+ * cannot walk away dies with armor too. The limit is our own line.
  */
 function isHeavyCcTeam(enemies, draftCtx) {
-  const long = enemies.filter(holdsForLong).reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0);
-  return Boolean(draftCtx?.manualThreats?.has('cc')) || long >= HEAVY_CC_MIN_LONG
-    || sumLockdown(enemies, draftCtx?.fedEnemies) >= HEAVY_CC_MIN_LOCKDOWN;
+  const fed = draftCtx?.fedEnemies;
+  return Boolean(draftCtx?.manualThreats?.has('cc')) || enemies.some(e => fed?.has(e.name) && lockdownWeight(e) === 1)
+    || sumLockdown(enemies, fed) >= HEAVY_CC_MIN_LOCKDOWN;
 }
 // Not tagged as magic damage dealers, but by their ability texts at least as much magic as physical damage.
 const ALSO_MAGIC_DAMAGE = new Set([

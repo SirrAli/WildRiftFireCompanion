@@ -116,6 +116,8 @@ function chooseRunes(ctx) {
   // in the same place, the need that matters more simply decides.
   const isChoiceOfTwo = (need) => isDiveOrPoke(need)
     && (primaryTree === 'Resolve' || isOnPage(need === 'burst' ? 'poke' : 'burst'));
+  // Average win rates know nothing about this enemy team, so three of the five outweigh them.
+  const isNeeded = (need) => isFirst(need) || (['burst', 'cc', 'poke'].includes(need) && inTeam(need) >= TAKE_RUNE_MIN);
   const isClear = (need) => {
     if (isFirst(need)) return true;
     const place = placeOf(need);
@@ -130,8 +132,8 @@ function chooseRunes(ctx) {
   };
 
   const notes = [];
-  const swap = (rune, reason, label) => {
-    const { status, oldRune } = applyCounterRune(rune, reason);
+  const swap = (rune, reason, label, isNeeded = false) => {
+    const { status, oldRune } = applyCounterRune(rune, reason, { isNeeded });
     if (status === 'swapped') notes.push(`${label}: Rune: ${oldRune} → ${rune}.`);
   };
   Object.keys(COUNTER_RUNES)
@@ -139,7 +141,7 @@ function chooseRunes(ctx) {
     .sort(byNeed)
     .filter(isClear)
     .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason,
-      need === 'squishies' && !comp.isSquishyComp ? `All-in lane with ${ally.name}` : `vs ${COUNTER_RUNES[need].label}`));
+      need === 'squishies' && !comp.isSquishyComp ? `All-in lane with ${ally.name}` : `vs ${COUNTER_RUNES[need].label}`, isNeeded(need)));
 
   // An enemy still unknown may be the one a rune is for.
   if (draftEnemyList.length < ENEMY_SLOT_LANES.length) return notes;

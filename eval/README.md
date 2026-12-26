@@ -235,26 +235,44 @@ team, because it would need the same champion twice. Not complete but sampled fr
 - Judgement: every limit, half an enemy for brief lockdown and for mixed damage, and who dives or harasses. The
   numbers above show that the engine follows its rules, not that the builds win more.
 
-## Since 4.29.0: heavy crowd control first
+## Since 4.29.0: compared with the first engine
 
 A real match, Ezreal against Nasus, Zed, Yone, Ashe and Seraphine, got Second Wind and offensive boots. The
 engine as first uploaded (4.7.0) gave Perseverance, Cleanse and tenacity boots there. The checks above did not
-see it, because they test that the engine follows its rules, and these rules were wrong:
+see it, because they test that the engine follows its rules, and these rules were wrong. So every version was
+run on the same random drafts, eight for every champion and lane. How often a clear need was answered:
 
-- **Slows counted as nothing.** Nasus' Wither lasts five seconds, up to 90% movement and 45% attack speed. It
-  now counts as a whole enemy, Nami's and Kog'Maw's slows as half. An older item text says tenacity shortens
-  slows; whether Cleanse removes them in this game is not known, so a slow alone never brings Cleanse.
-- **Boots followed the larger number.** Now two enemies who hold for long (a fed one is two), or four with any
-  crowd control, bring tenacity boots, Perseverance and, for carries, Cleanse together, also when more enemies
-  deal physical damage. Without that the larger of magic and physical damage decides, with limits close to the
-  first ones: 85% of boots agree with 4.7.0 on 1,824 random drafts, 57% did in 4.28.1.
-- **Poke won ties.** A dive now wins them, and two who dive are enough against any number who poke, except
-  for tanks. Second Wind against two or more divers: 18% of drafts before, 5% now, none in the Dragon lane.
-- Irelia and Yone count as physical: most of their damage is.
+| | 4.7.0 | 4.18.0 | 4.19.0 | 4.24.0 | 4.28.1 | 4.29.0 |
+|---|---|---|---|---|---|---|
+| Heavy crowd control: tenacity boots | 73% | 73% | 45% | 44% | 49% | 100% |
+| Heavy crowd control: Cleanse on a carry | 84% | 84% | 39% | 39% | 37% | 85% |
+| Heavy crowd control: Perseverance | 99% | 96% | 83% | 25% | 25% | 100% |
+| Four physical, little crowd control: armor boots | 94% | 94% | 64% | 69% | 84% | 100% |
+| Three divers, little crowd control: Bone Plating | 9% | 10% | 33% | 43% | 88% | 98% |
+| Three divers: survival item, marksman | 53% | 52% | 66% | 52% | 49% | 85% |
+| Three divers: survival item, mage | 98% | 69% | 66% | 70% | 71% | 99% |
+| Three who heal: anti-heal | 87% | 94% | 97% | 99% | 99% | 98% |
+| Three who shield: anti-shield item | 81% | 72% | 73% | 89% | 87% | 65% |
+| First two items untouched | 76% | 91% | 91% | 91% | 91% | 91% |
 
-Why not simply 4.7.0: it swapped a rune in every draft and gave Perseverance in 91% of them, whatever the
-enemy team. Knock-ups (Yone, Yasuo) still count as nothing here: neither tenacity nor Cleanse answers them.
-Strong players hardly ever run Perseverance on marksmen, so no win rate tells whether it wins more there.
+What the rules are now:
+
+- **Heavy crowd control** is three of the five who can hold a player by what their abilities do, or one who can
+  and is fed. It brings tenacity boots, Perseverance and, for carries, Cleanse together, before physical damage:
+  a carry who is held dies with armor too. Nasus' slow counts as a whole enemy, Nami's and Kog'Maw's as half.
+- **Much physical damage and little crowd control** brings armor boots, and Bone Plating when enemies dive.
+- **Who dives or bursts** is read from the abilities as well, not only from the tag.
+- **A dived carry survives first.** Guardian Angel, Immortal Shieldbow or Zhonya's Hourglass comes before an
+  item that cuts shields. With two counter items at most, that one is a spare more often than before.
+- **Two who dive outrank any number who poke**, except for tanks.
+
+Not taken back from 4.7.0: it swapped a rune in every draft, gave Perseverance in about nine of ten whatever the
+enemy team, changed the first two items in a quarter of the drafts, and had no limit on counter items.
+
+Known limits. Tenacity shortens slows by an older item text; whether Cleanse removes slows is not known, so a slow
+alone never brings it. Neither answers knock-ups (Yone, Yasuo), and Cleanse does not remove Zed's Death Mark.
+Strong players hardly ever run Perseverance on marksmen, so no win rate tells whether it wins more there. The
+limits are judgement.
 
 ## What this does not show
 
