@@ -7,12 +7,35 @@ const COUNTER_RUNES = {
   tanks: { label: 'Heavy Tanks', rune: 'Cut Down', reason: '+6.5% bonus damage vs targets above 60% HP.' },
   squishies: { label: 'Squishy Comp', rune: 'Coup de Grace', reason: '+8% damage to targets below 40% HP.' }
 };
-// Share of a champion's measured pages in the lane that hold the rune in the same place. Below it the
-// rune is no choice strong players make there, whoever they meet. The limit is our own.
-const COUNTER_RUNE_MIN_SHARE = 0.05;
+const NEED_OF_RUNE = Object.fromEntries(Object.entries(COUNTER_RUNES).map(([need, { rune }]) => [rune, need]));
+// How much of the enemy team has to be behind a rune, as our own lines. Each enemy counts once, and once
+// more when met early (lane opponent, jungler) or fed. So one diving jungler keeps Bone Plating.
+const KEEP_RUNE_MIN = 2;
+const TAKE_RUNE_MIN = 3;
+// For a rune that neither the guide nor strong players run on this champion.
+const TAKE_RARE_RUNE_MIN = 4;
+// Share of a champion's measured pages in the lane that hold the rune in the same place.
+const COMMON_RUNE_MIN_SHARE = 0.05;
+// For a second tree when the champion has no measured page to take the rune from.
+const GENERAL_RUNES = { ADC: ['Legend: Alacrity', 'Transcendence', 'Absolute Focus'], other: ['Legend: Haste', 'Transcendence', 'Manaflow Band'] };
+
+/** The enemies of this draft who meet the player in the first minutes: the lane, and the jungler. */
+function findEarlyEnemies(draftCtx) {
+  const jungler = draftCtx?.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Jungle')];
+  return new Set([draftCtx?.directLaneOpp, draftCtx?.botPartnerOpp, jungler].filter(Boolean).map(e => e.name));
+}
+
+/** Counts the enemies behind each need that runes and the second spell answer. */
+function countRuneNeeds(ctx, sizes) {
+  const { draftCtx, draftEnemyList } = ctx;
+  const early = findEarlyEnemies(draftCtx);
+  const count = (need, causedBy) => (draftCtx?.manualThreats?.has(need) ? 10 : 0) + draftEnemyList.filter(causedBy)
+    .reduce((n, e) => n + 1 + (early.has(e.name) ? 1 : 0) + (draftCtx?.fedEnemies?.has(e.name) ? 1 : 0), 0);
+  return { burst: count('burst', divesOrBursts), poke: count('poke', harassesFromRange), cc: count('cc', hasAnswerableCc), tanks: sizes.tanks };
+}
 
 /** Whether the champion's guide names this swap, or strong players run the rune in that place. */
-function isProvenRune(ctx, need, page, place) {
+function isCommonRune(ctx, need, page, place) {
   const { b, champObj, activeLane } = ctx;
   const { rune } = COUNTER_RUNES[need];
   const [from, to] = (!b.isCustom && b.situationalRunes?.[need]) || [];
@@ -20,37 +43,83 @@ function isProvenRune(ctx, need, page, place) {
   const rows = champObj.measured?.[activeLane]?.runes || [];
   const weight = (list) => list.reduce((sum, [, , w]) => sum + w, 0);
   const total = weight(rows);
-  return total > 0 && weight(rows.filter(([names]) => names[place] === rune)) / total >= COUNTER_RUNE_MIN_SHARE;
+  return total > 0 && weight(rows.filter(([names]) => names[place] === rune)) / total >= COMMON_RUNE_MIN_SHARE;
+}
+
+/** The rune strong players run most in that place of those that help against any team and do not lose. */
+function findGeneralRune(ctx, page, place) {
+  const { champObj, activeLane, primaryTree, group } = ctx;
+  const treeOf = (rune) => RUNE_ICON_MAP[rune]?.tree;
+  const fits = (rune) => !page.includes(rune) && !NEED_OF_RUNE[rune] && rune !== 'Nullifying Orb'
+    && (place === 4 ? treeOf(rune) !== primaryTree : treeOf(rune) === primaryTree);
+  const rows = champObj.measured?.[activeLane]?.runes || [];
+  const loses = (rune) => measuredLoss(rows, page, page.map((name, i) => (i === place ? rune : name))) > COUNTER_RUNE_MAX_LOSS;
+  const samePrimary = rows.filter(([names]) => treeOf(names[1]) === primaryTree);
+  for (const list of [samePrimary, rows]) {
+    const played = {};
+    list.filter(([names]) => fits(names[place])).forEach(([names, , w]) => { played[names[place]] = (played[names[place]] || 0) + w; });
+    const best = Object.entries(played).sort((a, z) => z[1] - a[1]).find(([rune]) => !loses(rune));
+    if (best) return best[0];
+  }
+  if (place !== 4) return 'Overgrowth';
+  return (GENERAL_RUNES[group] || GENERAL_RUNES.other).find(rune => fits(rune) && !loses(rune)) || null;
 }
 
 /**
- * Swaps minor runes for the enemy team, the need with the most enemies behind it first. A tie goes to
- * the rune the page already has. Returns the notes for the player.
+ * Fits the minor runes to the five enemies: the need with the most behind it first, and a rune that
+ * answers nobody goes. How often strong players run a rune only sets how clear its need has to be.
+ * Returns the notes for the player.
  */
-function chooseRunes(ctx, sizes) {
-  const { threatSet, draftCtx, champObj, activeLane, keystone, primaryRunesObj, secondaryRuneObj, primaryTree, applyCounterRune } = ctx;
-  const enemies = (draftCtx?.enemies || []).filter(Boolean);
+function chooseRunes(ctx) {
+  const { threatSet, draftCtx, champObj, activeLane, group, keystone, primaryRunesObj, secondaryRuneObj, primaryTree, applyCounterRune, draftEnemyList, runeNeeds } = ctx;
   const ally = activeLane === 'Dragon' ? draftCtx?.allyPartner : null;
-  const comp = analyzeEnemyComp(enemies, threatSet);
+  const comp = analyzeEnemyComp(draftEnemyList, threatSet);
   const isAllInLane = Boolean(ally) && ENGAGE_SUPPORTS.has(ally.name) && ALL_IN_ADCS.has(champObj.name)
     && comp.frontlineCount <= 1 && !threatSet.has('tanks');
-  const isActive = (need) => (need === 'squishies' ? comp.isSquishyComp || isAllInLane : threatSet.has(need));
   const page = () => [keystone, ...primaryRunesObj.map(r => r.name), secondaryRuneObj.name];
   const isOnPage = (need) => page().includes(COUNTER_RUNES[need].rune);
-  const size = (need) => (need === 'squishies' ? comp.squishyCount : sizes[need]);
-  const needs = Object.keys(COUNTER_RUNES).filter(isActive)
-    .sort((a, z) => size(z) - size(a) || isOnPage(z) - isOnPage(a));
+  const placeOf = (need) => {
+    const { tree, slot } = RUNE_ICON_MAP[COUNTER_RUNES[need].rune];
+    return tree === primaryTree ? slot + 1 : 4;
+  };
+  const size = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds[need]);
+  // One of these two is on every page that starts with Resolve, so the larger need simply decides.
+  const isChoiceOfTwo = (need) => primaryTree === 'Resolve' && (need === 'burst' || need === 'poke');
+  const isClear = (need) => {
+    const place = placeOf(need);
+    const current = page()[place];
+    if (need === 'squishies') return (comp.isSquishyComp || isAllInLane) && current === 'Cut Down';
+    if (isOnPage(need) || isChoiceOfTwo(need)) return size(need) >= KEEP_RUNE_MIN;
+    if (need === 'tanks' && current === 'Coup de Grace') return threatSet.has('tanks');
+    const isCommon = isCommonRune(ctx, need, page(), place);
+    // Tenacity is worth little without fights to stay in, and bonus damage without damage.
+    const isForFew = need === 'cc' || (need === 'tanks' && (group === 'TANK' || group === 'ENCHANTER'));
+    return size(need) >= (isCommon ? TAKE_RUNE_MIN : TAKE_RARE_RUNE_MIN) && (isCommon || !isForFew);
+  };
 
   const notes = [];
-  for (const need of needs) {
-    const { label, rune, reason } = COUNTER_RUNES[need];
-    const { tree, slot } = RUNE_ICON_MAP[rune];
-    const place = tree === primaryTree ? slot + 1 : 4;
-    // It is the other half of Cut Down, not worth another rune.
-    if (need === 'squishies' && page()[place] !== 'Cut Down') continue;
-    if (!isOnPage(need) && !isProvenRune(ctx, need, page(), place)) continue;
+  const swap = (rune, reason, label) => {
     const { status, oldRune } = applyCounterRune(rune, reason);
-    if (status === 'swapped') notes.push(`vs ${label}: Rune: ${oldRune} → ${rune}.`);
+    if (status === 'swapped') notes.push(`${label}: Rune: ${oldRune} → ${rune}.`);
+  };
+  Object.keys(COUNTER_RUNES)
+    .sort((a, z) => size(z) - size(a) || isOnPage(z) - isOnPage(a))
+    .filter(isClear)
+    .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason, `vs ${COUNTER_RUNES[need].label}`));
+
+  // An enemy still unknown may be the one a rune is for.
+  if (draftEnemyList.length < ENEMY_SLOT_LANES.length) return notes;
+  for (const need of ['burst', 'cc', 'poke']) {
+    const place = placeOf(need);
+    if (page()[place] !== COUNTER_RUNES[need].rune || size(need) >= KEEP_RUNE_MIN) continue;
+    if (isChoiceOfTwo(need)) {
+      const other = need === 'burst' ? 'poke' : 'burst';
+      // Second Wind regenerates a little against anyone, so it is the one to be left with.
+      if (size(other) > size(need) || (need === 'burst' && !size(need))) swap(COUNTER_RUNES[other].rune, COUNTER_RUNES[other].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
+      continue;
+    }
+    const general = findGeneralRune(ctx, page(), place);
+    if (general) swap(general, `This team hardly has ${COUNTER_RUNES[need].label}, so a rune that helps in every fight.`, `Few ${COUNTER_RUNES[need].label} enemies`);
   }
   return notes;
 }

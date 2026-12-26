@@ -105,7 +105,8 @@ function brokenSpares(engine, { enemies, manual = new Set() }, build, all, build
 }
 
 /** The second spell answers the largest need a spell can answer, and stays the usual one without a need. */
-function brokenSpell(engine, { champ, lane, enemies, fed = new Set(), manual = new Set() }, build, activeNeeds, weight) {
+function brokenSpell(engine, draft, build, activeNeeds, weight) {
+  const { champ, lane, enemies, fed = new Set(), manual = new Set() } = draft;
   if (lane === 'Jungle') return [];
   const spell = build.spellsObj.map(s => s.name).find(s => s !== 'Flash');
   const size = (need) => (activeNeeds.includes(need) ? weight(need) : 0);
@@ -117,6 +118,10 @@ function brokenSpell(engine, { champ, lane, enemies, fed = new Set(), manual = n
     if (danger > size('healing') && spell !== 'Exhaust') return [['a support spell for the smaller need', sizes]];
     return [];
   }
+  // Barrier is for those who dive or burst, and goes when hardly any of five known enemies does.
+  if (spell === 'Barrier' && enemies.filter(Boolean).length === 5 && !size('burst') && earlyWeight(engine, draft)('burst') < 2) {
+    return [['Barrier against nobody', sizes]];
+  }
   const isMage = build.effectiveArchetype === 'AP Mage';
   if (build.effectiveGroup !== 'ADC' && !isMage) return [];
   const lockdown = enemies.filter(e => e && engine.HEAVY_LOCKDOWN_CC.has(e.name) && !engine.SUPPRESSION_CHAMPS.has(e.name));
@@ -126,7 +131,8 @@ function brokenSpell(engine, { champ, lane, enemies, fed = new Set(), manual = n
   if (wantsCleanse) return [];
   if (size('burst') && ['Ghost', 'Heal'].includes(spell)) return [['a carry without Barrier against burst', sizes]];
   if (isMage && spell === 'Ignite' && size('burst') >= 3 && size('burst') > size('healing')) return [['a carry without Barrier against burst', sizes]];
-  const laneSpells = ['Barrier', 'Ignite'];
+  const assassins = enemies.filter(e => e && /Assassin/.test(e.archetype)).length;
+  const laneSpells = ['Barrier', 'Ignite', 'Ghost', ...(assassins ? ['Exhaust'] : [])];
   if (!size('burst') && !build.activeBuildObj.spells.includes(spell) && !laneSpells.includes(spell)) return [['a spell without a reason', sizes]];
   return [];
 }
@@ -136,8 +142,18 @@ const RUNE_FOR = { burst: 'Bone Plating', cc: 'Perseverance', poke: 'Second Wind
 const RUNE_MIN_SHARE = 0.05;
 const RUNE_MAX_LOSS = 0.5;
 
-/** The page can be made in the game, and each swap answers the largest need with a rune people run there. */
-function brokenRunes(engine, { champ, lane, enemies }, build, active, weight) {
+/** Enemies behind what runes and Barrier answer; one met early (lane, jungler) or fed counts once more. */
+function earlyWeight(engine, { lane, enemies, fed = new Set(), manual = new Set() }) {
+  const partner = { Dragon: 'Support', Support: 'Dragon' }[lane];
+  const early = [lane, partner, 'Jungle'].filter(Boolean).map(l => enemies[engine.ENEMY_SLOT_LANES.indexOf(l)]);
+  const causedBy = { burst: engine.divesOrBursts, poke: engine.harassesFromRange, cc: engine.hasAnswerableCc };
+  return (need) => (manual.has(need) ? 10 : 0) + enemies.filter(e => e && causedBy[need](e))
+    .reduce((n, e) => n + 1 + (early.includes(e) ? 1 : 0) + (fed.has(e.name) ? 1 : 0), 0);
+}
+
+/** The page can be made in the game, follows the larger need, and holds nothing that no enemy calls for. */
+function brokenRunes(engine, draft, build, active) {
+  const { champ, lane, enemies } = draft;
   const map = engine.RUNE_ICON_MAP;
   const page = [build.keystone, ...build.primaryRunes, build.secondaryRune];
   const { keystone, primary, secondary } = build.activeBuildObj.runes;
@@ -147,42 +163,47 @@ function brokenRunes(engine, { champ, lane, enemies }, build, active, weight) {
     && page.slice(1, 4).every((name, row) => map[name]?.tree === tree && map[name].slot === row);
   if (!isLegal) return [['a rune page the game does not allow', page.join(', ')]];
 
-  const rows = champ.measured?.[lane]?.runes || [];
-  const total = rows.reduce((n, [, , w]) => n + w, 0);
-  const isPlayed = (rune, place) => total > 0
-    && rows.filter(([names]) => names[place] === rune).reduce((n, [, , w]) => n + w, 0) / total >= RUNE_MIN_SHARE;
-  const isInGuide = (need, place) => {
-    const [from, to] = build.activeBuildObj.situationalRunes?.[need] || [];
-    return to === RUNE_FOR[need] && from === usual[place];
-  };
-  const placeOf = (rune) => (map[rune].tree === tree ? map[rune].slot + 1 : 4);
   const known = enemies.filter(Boolean);
   const isFrontline = (e) => ['Tank', 'Engage Support', 'AD Bruiser', 'AP Bruiser'].includes(e.archetype) || (e.tags || []).includes('tanks');
   const squishies = known.filter(e => !isFrontline(e)).length;
+  const early = earlyWeight(engine, draft);
   const size = (need) => {
     if (need === 'squishies') return !active.has('tanks') && squishies >= 4 ? squishies : 0;
-    return active.has(need) ? weight(need) : 0;
+    if (need === 'tanks') return known.filter(e => (e.tags || []).includes('tanks')).length + (draft.manual?.has('tanks') ? 10 : 0);
+    return early(need);
   };
   const needOf = (rune) => Object.keys(RUNE_FOR).find(need => RUNE_FOR[need] === rune);
+  const rows = champ.measured?.[lane]?.runes || [];
+  const loses = (place, rune) => [usual, page].some(from => engine.measuredLoss(rows, from, from.map((n, i) => (i === place ? rune : n))) > RUNE_MAX_LOSS);
+  const total = rows.reduce((n, [, , w]) => n + w, 0);
+  const isCommon = (rune, place) => total > 0
+    && rows.filter(([names]) => names[place] === rune).reduce((n, [, , w]) => n + w, 0) / total >= RUNE_MIN_SHARE;
+  const isKnownTeam = known.length === 5;
   const broken = [];
   page.forEach((rune, place) => {
+    const need = needOf(rune);
+    const isDefensive = ['burst', 'cc', 'poke'].includes(need);
+    const isOneOfTwo = tree === 'Resolve' && ['burst', 'poke'].includes(need);
+    // It only stays when the page measurably loses with the rune most would run there instead.
+    const others = rows.filter(([names]) => !needOf(names[place])).sort((a, z) => z[2] - a[2]);
+    const isKept = loses(place, place === 4 ? others[0]?.[0][4] ?? 'Legend: Haste' : 'Overgrowth');
+    if (isKnownTeam && isDefensive && !isOneOfTwo && !isKept && size(need) < 2) broken.push(['a rune no enemy calls for', `${rune}: ${need} ${size(need)}`]);
     // Alacrity comes in when the items leave a marksman without attack speed.
     if (rune === usual[place] || rune === 'Legend: Alacrity') return;
-    const need = needOf(rune);
-    // One fed enemy can make a threat on its own, without the tag that is counted here.
-    if (!need || !(size(need) || active.has(need))) broken.push(['a rune swap without a reason', `${usual[place]} -> ${rune}`]);
-    else if (!isInGuide(need, place) && !isPlayed(rune, place)) broken.push(['a rune nobody runs there', `${usual[place]} -> ${rune}`]);
+    const before = needOf(usual[place]);
+    const isLeft = isKnownTeam && before && size(before) < 2;
+    if (!(need ? size(need) >= 2 || isLeft : isLeft)) broken.push(['a rune swap without a reason', `${usual[place]} -> ${rune}`]);
+    if (need && before && size(need) < size(before)) broken.push(['a rune for the smaller need', `${rune} ${size(need)} for ${usual[place]} ${size(before)}`]);
   });
-  for (const need of Object.keys(RUNE_FOR)) {
+  for (const need of ['burst', 'poke', 'cc']) {
     const rune = RUNE_FOR[need];
-    const place = placeOf(rune);
-    if (!size(need) || page.includes(rune) || page[place] === 'Legend: Alacrity') continue;
-    if (need === 'squishies' && usual[place] !== 'Cut Down') continue;
-    if (!isInGuide(need, place) && !isPlayed(rune, place)) continue;
+    const place = map[rune].tree === tree ? map[rune].slot + 1 : 4;
+    if (page.includes(rune) || page[place] === 'Legend: Alacrity' || loses(place, rune)) continue;
     const holder = needOf(page[place]);
-    if (holder && size(holder) >= size(need)) continue;
-    const loses = [usual, page].some(from => engine.measuredLoss(rows, from, from.map((n, i) => (i === place ? rune : n))) > RUNE_MAX_LOSS);
-    if (!loses) broken.push(['a rune for a clear need is left out', `${need} ${size(need)}: ${rune} for ${page[place]}`]);
+    const isOneOfTwo = tree === 'Resolve' && need !== 'cc';
+    const clear = isOneOfTwo ? 2 : (isCommon(rune, place) ? 3 : 4);
+    if (size(need) < clear || (need === 'cc' && !isCommon(rune, place)) || (holder && size(holder) >= size(need))) continue;
+    broken.push(['a rune for a clear need is left out', `${need} ${size(need)}: ${rune} for ${page[place]}`]);
   }
   return broken;
 }
@@ -281,9 +302,7 @@ export function brokenRules(engine, draft, build) {
   if ((lane === 'Jungle') !== spells.includes('Smite')) broken.push(['spells', `${lane}: ${spells.join(', ')}`]);
   if (spells.includes('Cleanse') && !activeNeeds.includes('cc') && !build.activeBuildObj.spells.includes('Cleanse')) broken.push(['Cleanse without crowd control', '']);
   broken.push(...brokenSpell(engine, draft, build, activeNeeds, weight));
-  const isPoke = (e) => (e.tags || []).includes('poke');
-  const runeWeight = (need) => (need === 'poke' ? enemies.filter(isPoke).reduce((n, e) => n + (fed.has(e.name) ? 2 : 1), 0) : weight(need));
-  broken.push(...brokenRunes(engine, draft, build, active, runeWeight));
+  broken.push(...brokenRunes(engine, draft, build, active));
 
   // Boots: when defensive ones are chosen, the danger behind them is the largest.
   if (build.bootSwapped && !manual.size) {
@@ -318,7 +337,12 @@ export function checkEveryChampion(engine, teams, seed = 5) {
         const fed = new Set(i % 3 === 1 ? [enemies[pick(enemies.length)].name] : []);
         const manual = new Set(i % 6 === 2 ? [['healing', 'shields', 'tanks', 'cc', 'ap', 'burst', 'crit'][pick(7)]] : []);
         const draft = { champ, lane, enemies, fed, manual };
-        const state = { myRole: lane, enemies, allyPartner: null, manualThreats: manual, fedEnemies: fed };
+        const at = (l) => enemies[engine.ENEMY_SLOT_LANES.indexOf(l)] || null;
+        const partner = { Dragon: 'Support', Support: 'Dragon' }[lane];
+        const state = {
+          myRole: lane, enemies, enemySlots: enemies, directLaneOpp: at(lane), botPartnerOpp: partner ? at(partner) : null,
+          allyPartner: null, manualThreats: manual, fedEnemies: fed,
+        };
         Object.assign(engine.state, state);
         const build = engine.applyThreatsToBuild(champ, engine.getCombinedThreats(), lane === champ.lanes[0] ? 'primary' : lane, state);
         for (const [rule, detail] of brokenRules(engine, draft, build)) found.push({ rule, detail, draft, build });

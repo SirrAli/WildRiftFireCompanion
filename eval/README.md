@@ -138,6 +138,29 @@ champion and lane hold in the same place. Before, every class got the same rune 
 - There are no win rates of a rune against one kind of enemy, so this shows what strong players run, not
   that it wins more.
 
+### Runes and spells by the enemy team, engine 4.25.0
+
+The owner wants the five enemies to decide, with player builds as a guide. Bone Plating, Second Wind and
+Perseverance now go when hardly anyone in the team calls for them, and come when enough enemies do. An
+enemy counts once, and once more when met early (lane opponent, jungler) or fed. How often strong players
+run a rune only sets how many enemies it takes: three, or four for a rune they do not run there.
+
+| | 4.24.0 | 4.25.0 |
+|---|---|---|
+| Drafts with a rune swap (4,560) | 17% | 54% |
+| Different pages per champion and lane in 20 drafts | 1.5 | 3.4 |
+| Final page is one of the measured pages | 86% | 55% |
+| Broken rune and spell rules in 13,680 drafts | 6,371 | 0 |
+
+- Barrier goes when fewer than two such enemies dive or burst (Ghost for marksmen, Ignite for the rest)
+  and also comes against divers without the burst tag, such as Xin Zhao and Leona.
+- Perseverance still only comes where the guide or strong players run it: 10% tenacity is little next to
+  Mercury's Treads or Cleanse, and strong marksmen never take it.
+- A rune that measurably loses more than 0.5 points on that page is still never taken.
+- Items and boots change in none of 9,120 drafts.
+- Judgement: all counts, and the lists of champions who dive or harass without the tag (from their
+  ability texts). No win rate of a rune or spell against one kind of enemy exists.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better
