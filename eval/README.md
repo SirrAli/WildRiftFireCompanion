@@ -161,6 +161,26 @@ run a rune only sets how many enemies it takes: three, or four for a rune they d
 - Judgement: all counts, and the lists of champions who dive or harass without the tag (from their
   ability texts). No win rate of a rune or spell against one kind of enemy exists.
 
+### Items nobody calls for, engine 4.26.0
+
+A later item of the usual build used to stay when no enemy called for it, unless a counter took its slot.
+Once all five enemies are known, an item with fewer than two enemies behind it (a fed one counts twice)
+now makes room: for a counter first, otherwise for the item that guides of the same kind of champion use
+most in slots 3 to 5 and that has work here. Mortal Reminder becomes Lord Dominik's Regard.
+
+| 13,680 random drafts | 4.25.0 | 4.26.0 |
+|---|---|---|
+| Such an item with no enemy behind it | 25 | 2 |
+| Such an item with one enemy behind it | 148 | 22 |
+
+- What is left are builds that already hold two counter items. The first two items never change.
+- The items of 2.3% of 9,120 drafts change, a quarter of those only in their order.
+- Percent penetration is left alone on purpose. At level 15, without items or runes, the 105 champions
+  who are not tanks average 103 armor and 57 magic resist, so 35% armor penetration still adds about 22%
+  physical damage and 40% magic penetration about 17% magic damage.
+- Judgement: the limit of two and the list of what each item is for (`ITEM_NEEDS`). No win rate of an item
+  against one kind of enemy exists.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better
