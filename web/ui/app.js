@@ -108,7 +108,6 @@ async function initApp() {
     if (window.AndroidBridge && typeof window.AndroidBridge.onOverlayWebReady === 'function') {
       try { window.AndroidBridge.onOverlayWebReady(); } catch (_) {}
     }
-    offerFirstEnemy();
   } else {
     switchTab('guides');
   }

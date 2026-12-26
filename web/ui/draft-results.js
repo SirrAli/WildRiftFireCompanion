@@ -41,7 +41,6 @@ function resetFullDraftSession(opts = {}) {
 
 window.resetDraftFromOverlay = function () {
   resetFullDraftSession({ clearNativeHud: false, silent: true });
-  offerFirstEnemy();
 };
 
 function toggleInGameFocus() {

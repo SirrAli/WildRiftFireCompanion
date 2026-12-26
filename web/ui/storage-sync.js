@@ -33,11 +33,7 @@ function recordChampPick(bucket, champName, lane = '') {
 }
 
 // Android calls this without an argument each time the draft window opens.
-window.syncUserPrefsFromStorage = function (forceRefresh = false) {
-  const changed = syncUserPrefs(forceRefresh);
-  if (!forceRefresh) offerFirstEnemy();
-  return changed;
-};
+window.syncUserPrefsFromStorage = syncUserPrefs;
 
 function syncUserPrefs(forceRefresh = false) {
   let changed = false;
