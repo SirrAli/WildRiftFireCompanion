@@ -189,6 +189,22 @@ function dealsMagicDamage(champObj) {
   return (champObj.tags || []).includes('ap') || String(champObj.archetype || '').startsWith('AP')
     || ALSO_MAGIC_DAMAGE.has(champObj.name);
 }
+// Not tagged as burst, but by their ability texts they jump at a target or open with one heavy combo.
+const ALSO_DIVES_OR_BURSTS = new Set([
+  'Aatrox', 'Ahri', 'Alistar', 'Camille', 'Fiddlesticks', 'Fiora', 'Gwen', 'Jarvan IV', 'Jax', 'Leona', 'Lissandra',
+  'Malphite', 'Nautilus', 'Nilah', 'Olaf', 'Rakan', 'Rell', 'Renekton', 'Veigar', 'Volibear', 'Warwick', 'Wukong', 'Xin Zhao'
+]);
+/** Jumps at one target or kills it in one combo, which Bone Plating and Barrier are for. */
+function divesOrBursts(champObj) {
+  return (champObj.tags || []).includes('burst') || /Assassin/.test(champObj.archetype || '')
+    || ALSO_DIVES_OR_BURSTS.has(champObj.name);
+}
+// Trade from range in the lane without the tag.
+const ALSO_HARASSES = new Set(['Gnar', 'Janna', 'Kayle', 'Lulu', 'Nami', 'Rumble', 'Sona', 'Swain', 'Vayne', 'Vladimir']);
+/** Wears a target down from range, which Second Wind is for. */
+function harassesFromRange(champObj) {
+  return (champObj.tags || []).includes('poke') || champObj.archetype === 'AP Mage' || ALSO_HARASSES.has(champObj.name);
+}
 const AD_THREAT_ARCHETYPES = new Set([
   'Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin'
 ]);

@@ -12,7 +12,7 @@
   "picks": "Ezreal, Sivir, Xayah, Smolder",
   "items": "Muramana, Trinity Force, Serylda's Grudge, Mercurial Scimitar, Guardian Angel",
   "boots": "Chainlaced Crushers",
-  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Bone Plating",
+  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Transcendence",
   "spells": "Flash, Barrier"
  },
  {
@@ -100,15 +100,15 @@
   "picks": "Zyra, Kassadin, Ahri, Orianna",
   "items": "Muramana, Trinity Force, Mortal Reminder, Blade of the Ruined King, Guardian Angel",
   "boots": "Immortal Treads",
-  "runes": "Conqueror, Brutal, Cut Down, Legend: Bloodline, Bone Plating",
-  "spells": "Flash, Barrier"
+  "runes": "Conqueror, Brutal, Cut Down, Legend: Bloodline, Absolute Focus",
+  "spells": "Flash, Ghost"
  },
  {
   "draft": "Riven Jungle against Mordekaiser, Fizz, Zoe, Vayne, Morgana",
   "picks": "Amumu, Skarner, Rammus, Shen",
   "items": "Eclipse, Trinity Force, Death's Dance, Maw of Malmortius, Serpent's Fang",
   "boots": "Chainlaced Crushers",
-  "runes": "Conqueror, Battle Zeal, Cut Down, Legend: Alacrity, Transcendence",
+  "runes": "Conqueror, Battle Zeal, Coup de Grace, Legend: Alacrity, Transcendence",
   "spells": "Flash, Smite"
  },
  {
@@ -156,7 +156,7 @@
   "picks": "Xayah, Smolder, Sivir, Kog'Maw",
   "items": "Kraken Slayer, Guinsoo's Rageblade, Wit's End, Terminus, Serpent's Fang",
   "boots": "Gunmetal Greaves",
-  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Bone Plating",
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Transcendence",
   "spells": "Flash, Ghost"
  },
  {
@@ -292,7 +292,7 @@
   "picks": "Amumu, Rammus, Shen, Skarner",
   "items": "Youmuu's Ghostblade, Eclipse, Serylda's Grudge, Edge of Night, Maw of Malmortius",
   "boots": "Immortal Treads",
-  "runes": "Conqueror, Battle Zeal, Cut Down, Legend: Haste, Transcendence",
+  "runes": "Conqueror, Battle Zeal, Cut Down, Legend: Haste, Bone Plating",
   "spells": "Flash, Smite"
  },
  {
@@ -300,7 +300,7 @@
   "picks": "Jax, Malphite, Shen, Teemo",
   "items": "Stormrazor, Yun Tal Wildarrows, Infinity Edge, Lord Dominik's Regard, Mercurial Scimitar",
   "boots": "Gunmetal Greaves",
-  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Bone Plating",
+  "runes": "Lethal Tempo, Brutal, Coup de Grace, Legend: Bloodline, Transcendence",
   "spells": "Flash, Cleanse"
  },
  {
@@ -388,7 +388,7 @@
   "picks": "Braum, Galio, Sona, Brand",
   "items": "Bulwark of the Mountain, Heartsteel, Sunfire Aegis, Randuin's Omen, Unending Despair",
   "boots": "Armored Advance",
-  "runes": "Grasp of the Undying, Courage of the Colossus, Second Wind, Overgrowth, Sudden Impact",
+  "runes": "Grasp of the Undying, Courage of the Colossus, Bone Plating, Overgrowth, Sudden Impact",
   "spells": "Flash, Heal"
  },
  {
@@ -469,14 +469,14 @@
   "items": "Muramana, Trinity Force, Spear of Shojin, Mortal Reminder, Blade of the Ruined King",
   "boots": "Immortal Treads",
   "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Transcendence",
-  "spells": "Flash, Barrier"
+  "spells": "Flash, Ghost"
  },
  {
   "draft": "Hwei Mid against Rumble, Evelynn, -, Draven, -",
   "picks": "Lissandra, Galio, Hwei, Zyra",
   "items": "Blackfire Torch, Infinity Orb, Rabadon's Deathcap, Void Staff, Banshee's Veil",
   "boots": "Spellslinger's Shoes",
-  "runes": "Electrocute, Manaflow Band, Transcendence, Gathering Storm, Bone Plating",
+  "runes": "Electrocute, Manaflow Band, Transcendence, Gathering Storm, Legend: Haste",
   "spells": "Flash, Barrier"
  },
  {
@@ -532,7 +532,7 @@
   "picks": "Rammus, Amumu, Nunu & Willump, Skarner",
   "items": "Warmog's Armor, Thornmail, Randuin's Omen, Force of Nature, Amaranth's Twinguard",
   "boots": "Armored Advance",
-  "runes": "Ice Overlord, Courage of the Colossus, Second Wind, Perseverance, Transcendence",
+  "runes": "Ice Overlord, Courage of the Colossus, Bone Plating, Perseverance, Transcendence",
   "spells": "Flash, Smite"
  },
  {
@@ -572,7 +572,7 @@
   "picks": "Sivir, Ezreal, Xayah, Samira",
   "items": "Muramana, Trinity Force, Maw of Malmortius, Mortal Reminder, Guardian Angel",
   "boots": "Immortal Treads",
-  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Bone Plating",
+  "runes": "Phase Rush, Battle Zeal, Coup de Grace, Legend: Bloodline, Bone Plating",
   "spells": "Flash, Barrier"
  },
  {
@@ -604,7 +604,7 @@
   "picks": "Braum, Brand, Morgana, Sona",
   "items": "Black Mist Scythe, Echoes of Helia, Ardent Censer, Diadem of Songs, Locket of the Iron Solari",
   "boots": "Crimson Lucidity",
-  "runes": "Aery, Font of Life, Bone Plating, Revitalize, Transcendence",
+  "runes": "Aery, Font of Life, Second Wind, Revitalize, Transcendence",
   "spells": "Flash, Heal"
  },
  {
@@ -636,7 +636,7 @@
   "picks": "Ezreal, Smolder, Twitch, Sivir",
   "items": "The Collector, Hexoptics C44, Infinity Edge, Lord Dominik's Regard, Maw of Malmortius",
   "boots": "Gunmetal Greaves",
-  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Bloodline, Absolute Focus",
+  "runes": "Fleet Footwork, Brutal, Coup de Grace, Legend: Bloodline, Absolute Focus",
   "spells": "Flash, Ghost"
  }
 ]

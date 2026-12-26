@@ -1,9 +1,13 @@
 // No guide on the site starts with Cleanse, and the spell guides keep it for heavy lockdown. Two such
 // enemies are our own line: one is dodged or answered with an item.
 const CLEANSE_MIN_LOCKDOWN = 2;
-// A mage's Ignite is lane pressure, which guides give up for Barrier when the matchup is dangerous. Three
-// enemies with burst are our own line.
-const MAGE_BARRIER_MIN_BURST = 3;
+// Ignite is lane pressure, which guides give up for Barrier when the matchup is dangerous. Three enemies
+// with burst are our own line, as are three who heal for taking Ignite.
+const GIVE_UP_IGNITE_MIN_BURST = 3;
+const TAKE_IGNITE_MIN_HEALING = 3;
+// Barrier stays for one enemy who dives early (lane opponent, jungler) or two others; see countRuneNeeds.
+const KEEP_BARRIER_MIN_BURST = 2;
+const TAKE_BARRIER_MIN_BURST = 4;
 
 // The mages whose guide changes Barrier for Exhaust do it against assassins; how many is our own line.
 const EXHAUST_MIN_ASSASSINS = 2;
@@ -14,10 +18,10 @@ const EXHAUST_MIN_ASSASSINS = 2;
  * Returns the note for the player, or an empty string when the usual spell stays.
  */
 function chooseSpell(ctx, sizes) {
-  const { b, draftCtx, threatSet, group, effArchetype, champObj, isSupportRole, draftEnemyList, applyCounterSpell } = ctx;
+  const { b, draftCtx, threatSet, group, effArchetype, champObj, isSupportRole, draftEnemyList, applyCounterSpell, runeNeeds } = ctx;
   const swap = (label, spell, reason, replaces) => {
     const { status, oldSpell } = applyCounterSpell(spell, reason, replaces);
-    return status === 'swapped' ? `vs ${label}: Spell: ${oldSpell} → ${spell}.` : '';
+    return status === 'swapped' ? `${label.startsWith('Few') ? label : `vs ${label}`}: Spell: ${oldSpell} → ${spell}.` : '';
   };
   const has = (need) => threatSet.has(need);
 
@@ -47,20 +51,28 @@ function chooseSpell(ctx, sizes) {
   if (has('crit') && group === 'ENCHANTER' && sizes.crit >= sizes.burst) {
     return swap('Heavy Crit', 'Exhaust', 'Cuts fed crit carry damage by 40% & slows 35%.', ['Heal', 'Ignite']);
   }
-  if (has('burst') && (group === 'ADC' || isMage)) {
+  // A marksman cuts healing with an item and needs the spell to survive.
+  if (has('healing') && group !== 'ADC' && sizes.healing >= TAKE_IGNITE_MIN_HEALING && sizes.healing > runeNeeds.burst) {
+    return swap('Healing', 'Ignite', 'Applies 60% Grievous Wounds & kill pressure vs Healing.', isMage ? ['Barrier', 'Ghost', 'Heal'] : ['Barrier', 'Heal']);
+  }
+  if ((has('burst') || runeNeeds.burst >= TAKE_BARRIER_MIN_BURST) && group !== 'TANK') {
     const assassins = draftEnemyList.filter(e => /Assassin/.test(e.archetype))
       .reduce((n, e) => n + (draftCtx?.fedEnemies?.has(e.name) ? 2 : 1), 0);
     const [usual, taken] = guideSwaps.assassins || [];
     if (taken === 'Exhaust' && assassins >= EXHAUST_MIN_ASSASSINS && (usual !== 'Ignite' || isIgniteFree)) {
       return swap('Assassins', 'Exhaust', 'Cuts diver burst by 40% & slows 35%.', [usual]);
     }
-    const isDangerous = draftEnemyList.length === 0 || sizes.burst >= MAGE_BARRIER_MIN_BURST;
-    const givesUpIgnite = isMage && (isDangerous || guideSwaps.burst?.[1] === 'Barrier') && isIgniteFree;
-    return swap('Burst/Dive', 'Barrier', 'Instant 120–560 Shield vs burst.', givesUpIgnite ? ['Ghost', 'Heal', 'Ignite'] : ['Ghost', 'Heal']);
+    const isDangerous = draftEnemyList.length === 0 || sizes.burst >= GIVE_UP_IGNITE_MIN_BURST;
+    const givesUpIgnite = (isDangerous || guideSwaps.burst?.[1] === 'Barrier') && isIgniteFree;
+    // A fighter runs people down with Ghost, so it takes the same danger to give that up.
+    const givesUpGhost = group === 'ADC' || isMage || isDangerous || guideSwaps.burst?.[1] === 'Barrier';
+    return swap('Burst/Dive', 'Barrier', 'Instant 120–560 Shield vs burst.', ['Heal', ...(givesUpGhost ? ['Ghost'] : []), ...(givesUpIgnite ? ['Ignite'] : [])]);
   }
-  // Fighters keep their spell unless their own guide gives it up.
-  if (has('burst') && guideSwaps.burst?.[1] === 'Barrier' && (guideSwaps.burst[0] !== 'Ignite' || isIgniteFree)) {
-    return swap('Burst/Dive', 'Barrier', 'Instant 120–560 Shield vs burst.', [guideSwaps.burst[0]]);
+  // Nobody to shield against. An enemy still unknown may be the one, so only for a whole team.
+  if (draftEnemyList.length === ENEMY_SLOT_LANES.length && runeNeeds.burst < KEEP_BARRIER_MIN_BURST) {
+    return group === 'ADC'
+      ? swap('Few Burst/Dive enemies', 'Ghost', 'Hardly anyone dives you: speed to kite and chase.', ['Barrier'])
+      : swap('Few Burst/Dive enemies', 'Ignite', 'Hardly anyone dives you: kill pressure instead.', ['Barrier']);
   }
   return '';
 }

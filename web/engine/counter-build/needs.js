@@ -106,19 +106,19 @@ function answerNeeds(ctx) {
     ap: size('ap', hasTag('ap')),
     burst: size('burst', hasTag('burst')),
     tanks: size('tanks', hasTag('tanks')),
-    crit: size('crit', isCritEnemyChamp),
-    poke: size('poke', hasTag('poke'))
+    crit: size('crit', isCritEnemyChamp)
   };
   // Lockdown, magic damage and burst share one stage, which answers one of them with its item.
   const main = threatSet.has('cc') ? 'cc' : 'ap';
   ctx.isBurstLarger = sizes.burst >= sizes[main];
   const active = Object.keys(sizes)
-    .filter(need => need !== 'poke' && sizes[need] > 0 && ANSWERS_LEFT[need].items[group])
+    .filter(need => sizes[need] > 0 && ANSWERS_LEFT[need].items[group])
     .filter(need => need !== 'ap' || sizes.ap >= CLEAR_MAGIC_DAMAGE);
   /** How many enemies an item of the build helps against, so the one that helps least makes room. */
   ctx.usefulness = (name) => Math.max(0, ...active
     .filter(need => ANSWERS_LEFT[need].isAnswer(name, ITEMS_BY_NAME[name]?.stats || ''))
     .map(need => sizes[need]));
+  ctx.runeNeeds = countRuneNeeds(ctx, sizes);
   // The spell comes first, because Cleanse can spare the build an item.
   const spellNote = chooseSpell(ctx, sizes);
   const stages = [
@@ -135,7 +135,7 @@ function answerNeeds(ctx) {
   const open = active.map(need => [() => answerIfOpen(ctx, need), sizes[need]]);
   [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
   if (spellNote) ctx.notes.push(spellNote);
-  ctx.notes.push(...chooseRunes(ctx, sizes));
+  ctx.notes.push(...chooseRunes(ctx));
   addMoreVsTanks(ctx);
   buyReviveLate(ctx);
 }
