@@ -91,6 +91,8 @@ const ITEM_FOR = [
   [/^Liandry's Torment$/, ['tanks']],
 ];
 const PHYSICAL = new Set(['Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin']);
+const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Volibear', 'Sion']);
+const MAGIC_TANKS = new Set(["Cho'Gath", 'Dr. Mundo', 'Maokai', 'Nunu & Willump', 'Ornn', 'Rammus', 'Shen']);
 
 /** A spare is hidden only when none of five known enemies causes its need, and even one enemy brings it up. */
 function brokenSpares(engine, { enemies, manual = new Set() }, build, all, buildable) {
@@ -335,12 +337,15 @@ export function brokenRules(engine, draft, build) {
   // Boots: when defensive ones are chosen, the danger behind them is the largest.
   if (build.bootSwapped && !manual.size) {
     const count = (test) => enemies.filter(test).reduce((n, e) => n + (fed.has(e.name) ? 2 : 1), 0);
-    const ad = count(e => PHYSICAL.has(e.archetype));
-    const magicOrCc = Math.max(weight('cc'), weight('ap'));
+    // A tank counts by the damage it deals, unless it is a support that nobody marked as fed.
+    const isTank = (e, names) => names.has(e.name) && (e !== enemies[4] || fed.has(e.name));
+    const ad = count(e => PHYSICAL.has(e.archetype) || isTank(e, PHYSICAL_TANKS));
+    const ap = weight('ap') + count(e => isTank(e, MAGIC_TANKS));
+    const magicOrCc = Math.max(weight('cc'), ap);
     // An item in the build can already answer the physical or magic damage.
     const has = (need) => items.some(n => answers(need, n));
-    if (ARMOR_BOOTS.has(build.bootT2) && ad < magicOrCc && (weight('cc') >= 4 || (weight('ap') >= 4 && !has('ap')))) broken.push(['boots for the smaller danger', `${build.bootT2}: AD ${ad}, CC ${weight('cc')}, AP ${weight('ap')}`]);
-    if (TENACITY_BOOTS.has(build.bootT2) && magicOrCc < ad && ad >= 4 && !has('crit')) broken.push(['boots for the smaller danger', `${build.bootT2}: AD ${ad}, CC ${weight('cc')}, AP ${weight('ap')}`]);
+    if (ARMOR_BOOTS.has(build.bootT2) && ad < magicOrCc && (weight('cc') >= 4 || (ap >= 4 && !has('ap')))) broken.push(['boots for the smaller danger', `${build.bootT2}: AD ${ad}, CC ${weight('cc')}, AP ${ap}`]);
+    if (TENACITY_BOOTS.has(build.bootT2) && magicOrCc < ad && ad >= 4 && !has('crit')) broken.push(['boots for the smaller danger', `${build.bootT2}: AD ${ad}, CC ${weight('cc')}, AP ${ap}`]);
   }
   return broken;
 }

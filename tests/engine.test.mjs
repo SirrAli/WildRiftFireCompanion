@@ -380,3 +380,16 @@ test('a later item that nobody in the enemy team calls for gives way, once all f
   assert.ok(all.includes("Lord Dominik's Regard") && !all.includes('Mortal Reminder'), all.join());
   assert.ok(names(buildAgainst(engine, 'Kindred', 'Jungle', enemies.slice(0, 4))).includes('Mortal Reminder'));
 });
+
+test('a tank counts for the boots by the damage it deals, but not as an ordinary support', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const boots = (enemyNames, fed = []) => {
+    const enemySlots = enemyNames.map(n => engine.CHAMPS()[n]);
+    const draft = { myRole: 'Dragon', enemies: enemySlots, enemySlots, allyPartner: null, manualThreats: new Set(), fedEnemies: new Set(fed) };
+    Object.assign(engine.state, draft);
+    return engine.applyThreatsToBuild(engine.CHAMPS().Sivir, engine.getCombinedThreats(), 'primary', draft).bootT2;
+  };
+  assert.equal(boots(['Poppy', 'Master Yi', 'Yasuo', 'Jhin', 'Karma']), 'Plated Steelcaps');
+  assert.equal(boots(['Karma', 'Master Yi', 'Yasuo', 'Jhin', 'Poppy']), 'Gluttonous Greaves');
+  assert.equal(boots(['Ornn', 'Amumu', 'Orianna', 'Ziggs', 'Yuumi']), "Mercury's Treads");
+});
