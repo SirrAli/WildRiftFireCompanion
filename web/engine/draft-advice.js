@@ -88,7 +88,9 @@ function buildOfflineGameplan(champObj, buildRes, enemies, fedSet, threats, dmgS
 
   // 2. Key Spell / Active Hold Target
   const fedList = enemies.filter(e => fedSet && fedSet.has(e.name));
-  const ccTargets = enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) || (e.tags || []).includes('cc'));
+  // Cleanse removes neither a knock-up nor a suppression. The longest lockdown first.
+  const ccTargets = enemies.filter(e => lockdownWeight(e) === 1 && !SUPPRESSION_CHAMPS.has(e.name))
+    .sort((a, z) => HEAVY_LOCKDOWN_CC.has(z.name) - HEAVY_LOCKDOWN_CC.has(a.name));
   const burstTargets = enemies.filter(e => (e.tags || []).includes('burst'));
   const spellNames = (buildRes.spellsObj || []).map(s => s.name);
   if (fedList.length) {

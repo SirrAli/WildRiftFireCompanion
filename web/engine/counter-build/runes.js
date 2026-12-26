@@ -29,9 +29,16 @@ function findEarlyEnemies(draftCtx) {
 function countRuneNeeds(ctx, sizes) {
   const { draftCtx, draftEnemyList } = ctx;
   const early = findEarlyEnemies(draftCtx);
-  const count = (need, causedBy) => (draftCtx?.manualThreats?.has(need) ? 10 : 0) + draftEnemyList.filter(causedBy)
-    .reduce((n, e) => n + 1 + (early.has(e.name) ? 1 : 0) + (draftCtx?.fedEnemies?.has(e.name) ? 1 : 0), 0);
-  return { burst: count('burst', divesOrBursts), poke: count('poke', harassesFromRange), cc: count('cc', hasAnswerableCc), tanks: sizes.tanks };
+  const count = (need, weightOf, earlyBonus) => (draftCtx?.manualThreats?.has(need) ? 10 : 0) + draftEnemyList
+    .reduce((n, e) => n + Number(weightOf(e)) * (1 + (early.has(e.name) ? earlyBonus : 0) + (draftCtx?.fedEnemies?.has(e.name) ? 1 : 0)), 0);
+  const countAll = (earlyBonus) => ({
+    burst: count('burst', divesOrBursts, earlyBonus),
+    poke: count('poke', harassesFromRange, earlyBonus),
+    cc: count('cc', lockdownWeight, earlyBonus),
+    tanks: sizes.tanks
+  });
+  // `inTeam` leaves the first minutes out: how many of the five there are.
+  return { ...countAll(1), inTeam: countAll(0) };
 }
 
 /** Whether the champion's guide names this swap, or strong players run the rune in that place. */
@@ -83,8 +90,16 @@ function chooseRunes(ctx) {
     return tree === primaryTree ? slot + 1 : 4;
   };
   const size = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds[need]);
-  // One of these two is on every page that starts with Resolve, so the larger need simply decides.
-  const isChoiceOfTwo = (need) => primaryTree === 'Resolve' && (need === 'burst' || need === 'poke');
+  // Two needs compare by how many of the five are behind them, then by who is met early. So two who poke
+  // in the lane don't outweigh three who dive. Dying to a dive costs more than poke, so it wins a tie.
+  const inTeam = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds.inTeam[need]);
+  const isDiveOrPoke = (need) => need === 'burst' || need === 'poke';
+  const byNeed = (a, z) => inTeam(z) - inTeam(a) || size(z) - size(a)
+    || (isDiveOrPoke(a) && isDiveOrPoke(z) ? (a === 'burst' ? -1 : 1) : isOnPage(z) - isOnPage(a));
+  const rivalOf = (need) => (need === 'burst' ? 'poke' : 'burst');
+  // One of these two is on every page that starts with Resolve. There, and where the page has the other one
+  // in the same place, the larger need simply decides.
+  const isChoiceOfTwo = (need) => isDiveOrPoke(need) && (primaryTree === 'Resolve' || isOnPage(rivalOf(need)));
   const isClear = (need) => {
     const place = placeOf(need);
     const current = page()[place];
@@ -103,8 +118,10 @@ function chooseRunes(ctx) {
     if (status === 'swapped') notes.push(`${label}: Rune: ${oldRune} → ${rune}.`);
   };
   Object.keys(COUNTER_RUNES)
-    .sort((a, z) => size(z) - size(a) || isOnPage(z) - isOnPage(a))
+    .sort(byNeed)
     .filter(isClear)
+    // Where the rune for the larger of these two is left out for losing games, the other is no answer to it.
+    .filter(need => !isDiveOrPoke(need) || isOnPage(need) || byNeed(need, rivalOf(need)) < 0)
     .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason, `vs ${COUNTER_RUNES[need].label}`));
 
   // An enemy still unknown may be the one a rune is for.
@@ -113,9 +130,9 @@ function chooseRunes(ctx) {
     const place = placeOf(need);
     if (page()[place] !== COUNTER_RUNES[need].rune || size(need) >= KEEP_RUNE_MIN) continue;
     if (isChoiceOfTwo(need)) {
-      const other = need === 'burst' ? 'poke' : 'burst';
+      const other = rivalOf(need);
       // Second Wind regenerates a little against anyone, so it is the one to be left with.
-      if (size(other) > size(need) || (need === 'burst' && !size(need))) swap(COUNTER_RUNES[other].rune, COUNTER_RUNES[other].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
+      if (byNeed(other, need) < 0 || (need === 'burst' && !size(need))) swap(COUNTER_RUNES[other].rune, COUNTER_RUNES[other].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
       continue;
     }
     const general = findGeneralRune(ctx, page(), place);

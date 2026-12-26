@@ -28,28 +28,28 @@ function chooseBoots(ctx) {
         notes.push(`Boots: ${msg}.`);
       }
     } else {
-      const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
       const draftHeavyCcCount = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length;
       const isFed = (e) => Boolean(draftCtx.fedEnemies?.has(e.name));
-      // Tanks count by the damage they deal, except as a support, who has little gold for damage.
       const support = draftCtx.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Support')]?.name;
-      const isDamageTank = (e, tanks) => tanks.has(e.name) && (e.name !== support || isFed(e));
-      const dealsPhysical = (e) => AD_THREAT_ARCHETYPES.has(e.archetype) || isDamageTank(e, PHYSICAL_TANKS);
-      const magicTanks = draftEnemyList.filter(e => isDamageTank(e, MAGIC_TANKS));
-      const draftAdCount = draftEnemyList.filter(dealsPhysical).length;
-      // A fed enemy counts twice. ctx.draftApCount already does that for the enemies tagged as magic damage.
-      const draftApCount = ctx.draftApCount + magicTanks.length + magicTanks.filter(isFed).length;
-      const ccWeight = draftCcCount + draftEnemyList.filter(e => isFed(e) && hasAnswerableCc(e)).length;
-      const adWeight = draftAdCount + draftEnemyList.filter(e => isFed(e) && dealsPhysical(e)).length;
-      const hasStat = (stat) => items.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
+      const isSupport = (e) => (draftCtx.enemySlots ? e.name === support : SUPPORT_ARCHETYPES.has(e.archetype));
+      const damage = draftEnemyList.map(e => ({ e, ...damageWeights(e, { isSupport: isSupport(e), isFed: isFed(e) }) }));
+      // How many enemies are behind each danger, a fed one counting twice.
+      const sum = (kind) => damage.reduce((n, d) => n + d[kind] * (isFed(d.e) ? 2 : 1), 0);
+      const ccWeight = sumLockdown(draftEnemyList, draftCtx.fedEnemies);
+      const apWeight = sum('magic');
+      const adWeight = sum('physical');
+      const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
+      const draftApCount = damage.filter(d => d.magic).length;
+      const draftAdCount = damage.filter(d => d.physical).length;
+      const hasStat = (stat, among = items) => among.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
 
       // Which dangers are big enough for defensive boots.
       const passes = isDefBaseBoot
         // Frontliners / Defensive-boot champions dynamically pick Mercs vs Steelcaps for the comp
         ? {
-            cc: draftHeavyCcCount >= 2 || ccWeight >= 4 || (ccWeight >= 3 && draftApCount >= 2),
-            ap: draftApCount >= 3 || (draftApCount >= 2 && draftApCount >= draftAdCount),
-            ad: adWeight >= 4 || (adWeight >= 3 && (draftAdBurstCount >= 2 || draftApCount <= 1))
+            cc: draftHeavyCcCount >= 2 || ccWeight >= 4 || (ccWeight >= 3 && apWeight >= 2),
+            ap: apWeight >= 3 || (apWeight >= 2 && apWeight >= adWeight),
+            ad: adWeight >= 4 || (adWeight >= 3 && (draftAdBurstCount >= 2 || apWeight <= 1))
               || threatSet.has('crit')
           }
         // Offensive / Core-boot champions across ALL lanes (ADC, Mages, Assassins, Enchanters, Fighters)
@@ -58,10 +58,11 @@ function chooseBoots(ctx) {
         // player's own mark is reason enough.
         : {
             cc: draftHeavyCcCount >= 3 || ccWeight >= 4,
-            ap: draftApCount >= 4 || (draftApCount >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i))
+            ap: apWeight >= 4 || (apWeight >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i))
               || draftApBurstCount >= 3 || hasFedAp,
             ad: draftAdBurstCount >= 3 || adWeight >= 5
-              || (adWeight >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
+              // Boots are bought early, and armor in the last two items comes too late to stand in for them.
+              || (adWeight >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i, items.slice(0, 3)))
               || hasFedCrit || hasFedAdBurst
           };
       const marked = {
@@ -71,13 +72,13 @@ function chooseBoots(ctx) {
       };
       // The danger with the most enemies behind it decides. What the player marked comes first, and on a
       // tie the order here does: tenacity, then magic, then physical.
-      const danger = [['cc', ccWeight], ['ap', draftApCount], ['ad', adWeight]]
+      const danger = [['cc', ccWeight], ['ap', apWeight], ['ad', adWeight]]
         .filter(([kind]) => passes[kind] || marked[kind])
         .sort(([a, m], [z, n]) => (marked[z] - marked[a]) || (n - m))[0]?.[0];
 
       if (danger === 'cc' || danger === 'ap') {
         const reason = danger === 'cc'
-          ? `30% Tenacity + MR vs heavy CC (${draftHeavyCcCount} lockdown / ${draftCcCount} CC).`
+          ? `30% Tenacity + MR vs heavy CC (${draftCcCount} CC${draftHeavyCcCount ? `, ${draftHeavyCcCount} long lockdown` : ''}).`
           : `+30 MR + Magic Shield vs heavy AP (${draftApCount} AP${draftApBurstCount >= 2 ? `, ${draftApBurstCount} AP burst` : ''}).`;
         const msg = setCounterBoots("Mercury's Treads", 'Chainlaced Crushers', reason);
         notes.push(`Boots: ${msg} (${reason.replace(/\.$/, '')}).`);

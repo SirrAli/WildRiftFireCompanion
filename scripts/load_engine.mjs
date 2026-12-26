@@ -12,7 +12,7 @@ const EXPORTS = [
   'ALL_ROLES', 'ENEMY_SLOT_LANES', 'state', 'CHAMPS', 'ITEMS', 'useDatabase',
   'computeLocalAnalysis', 'computeTop3Counters', 'computeBestBotPartners', 'computeSmartBans',
   'applyThreatsToBuild', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
-  'findWrfExclusiveConflict', 'isWrfAntiHeal', 'isWrfAntiShield', 'healsInFights', 'shieldsInFights', 'hasAnswerableCc', 'dealsMagicDamage', 'isCritEnemyChamp', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
+  'findWrfExclusiveConflict', 'isWrfAntiHeal', 'isWrfAntiShield', 'healsInFights', 'shieldsInFights', 'hasAnswerableCc', 'lockdownWeight', 'damageWeights', 'dealsMagicDamage', 'isCritEnemyChamp', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
   'HEAVY_LOCKDOWN_CC', 'SUPPRESSION_CHAMPS', 'CC_IMMUNE_CHAMPS',
   'RUNE_ICON_MAP', 'measuredLoss', 'divesOrBursts', 'harassesFromRange', 'HIGH_AS_ONHIT_NAMES',
 ];

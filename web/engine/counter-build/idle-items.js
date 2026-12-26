@@ -46,6 +46,10 @@ function replaceIdleItems(ctx) {
     if (!b.core.includes(idle) || !isIdleItem(ctx, idle)) continue;
     // A lock keeps an item for its need, and this one has none.
     items[idx].locked = false;
+    // A need that found no room before can have this one, unless its penetration is needed.
+    const isPenNeeded = idle === 'Mortal Reminder' && ctx.threatSet.has('tanks');
+    if (!isPenNeeded) ctx.answerOpenNeeds();
+    if (items[idx].item !== idle) continue;
     // Without its healing cut, this one is a weaker Lord Dominik's Regard.
     const options = idle === 'Mortal Reminder' ? ["Lord Dominik's Regard"] : findUsefulItems(ctx);
     for (const name of options.filter(n => idx !== 2 || n !== 'Guardian Angel')) {
