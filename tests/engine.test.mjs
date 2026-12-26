@@ -346,6 +346,17 @@ test('a fighter who cannot buy Sterak\'s Gage still gets a spare against crowd c
   assert.ok(build.spareItems.some(x => x.item === 'Edge of Night'), build.spareItems.map(x => x.item).join());
 });
 
+test('a build that already holds what its class swaps in still gets two spares', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const drafts = [
+    ['Smolder', ['Riven', 'Talon', 'Zed', 'Draven', 'Miss Fortune'], 'crit'],
+    ['Kennen', ['Jayce', 'Twitch', 'Vex', 'Smolder', 'Teemo'], 'burst'],
+  ];
+  for (const [name, enemies, marked] of drafts) {
+    assert.ok(buildAgainst(engine, name, 'Baron', enemies, { manual: [marked] }).spareItems.length >= 2, name);
+  }
+});
+
 test('anti-heal enters the build behind an item of its own when it would make a losing third item', () => {
   const engine = loadEngine(readDatabase(FROZEN_DATABASE));
   // Healing and crowd control both pass their limits here.
