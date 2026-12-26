@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_sync
 import cn_measured
+import sync_wrf
 import wrf_guides
 
 CHAMPIONS = {"1": "Teemo", "2": "Darius"}
@@ -86,6 +87,51 @@ class Sync(unittest.TestCase):
         self.assertNotIn("measured", db["champions"][1])
         # The app has seen this day now, so scoring it again would flatter the engine.
         self.assertIsNone(self.run_sync(db)[1])
+
+
+class ItemsAndRunes(unittest.TestCase):
+    def db(self):
+        return {
+            "items": [
+                {"name": "Stormsurge", "cost": 2800, "stats": "+90 AP • +15 Magic Pen", "passive": "Lightning after 2s for 125 + 10% AP."},
+                {"name": "Knight's Vow", "cost": 2450, "stats": "+200 HP • +10 AH", "passive": "Redirects 12% of the damage and heals you for 10% of theirs."},
+                {"name": "Radiant Virtue", "cost": 2650, "stats": "+10 AH", "passive": "Increases Max HP by 10% & heals for 2.5% Max HP/s."},
+            ],
+            "patchNotesFull": {"patch": "7.3i", "items": [
+                {"name": "Stormsurge", "changes": ["Price: 2800 → 2900"]},
+                {"name": "Radiant Virtue", "changes": ["Healing per Second: 2.5% Max Health → 2% Max Health"]},
+                {"name": "Knight's Vow", "changes": ["Damage Redirected: 12% → 10%"]},
+            ]},
+        }
+
+    def test_item_numbers_follow_the_patch_notes_once(self):
+        db = self.db()
+        self.assertEqual(sync_wrf.apply_item_changes(db), [])
+        storm, vow, virtue = db["items"]
+        self.assertEqual(storm["cost"], 2900)
+        self.assertEqual(vow["passive"], "Redirects 10% of the damage and heals you for 10% of theirs.")
+        self.assertEqual(virtue["passive"], "Increases Max HP by 10% & heals for 2% Max HP/s.")
+        self.assertEqual(sync_wrf.apply_item_changes(db), [])
+        self.assertEqual(storm["cost"], 2900)
+
+    def test_a_change_that_is_not_clear_is_left_for_a_person(self):
+        for change in ("Price: 2700 → 2900", "Damage: 125 + 10% Ability Power → 150 + 10% Ability Power", "Cooldown: 30s → 25s", "Now also slows"):
+            db = self.db()
+            db["patchNotesFull"]["items"] = [{"name": "Stormsurge", "changes": [change]}]
+            with self.subTest(change):
+                self.assertEqual(sync_wrf.apply_item_changes(db), [f"Stormsurge: {change}"])
+                self.assertEqual(db["items"], self.db()["items"])
+
+    def test_tiers_are_read_and_new_names_reported(self):
+        def page(names):
+            holders = "".join(f'<div class="ico-holder"><img src="x.png"><span>{n}</span></div>' for n in names)
+            return f'<div class="wf-tier-list__tiers__block"><div class="tier a">{holders}</div><div class="notes-block"><span>A Tier</span></div></div>'
+
+        names = [f"Item {i}" for i in range(60)]
+        db = {"items": [{"name": n, "tier": "C"} for n in names], "blacklist": {"items": ["Old Item"]}}
+        self.assertEqual(sync_wrf.apply_item_tiers(page([*names, "Old Item", "New Item"]), db), (60, ["New Item"]))
+        self.assertEqual({i["tier"] for i in db["items"]}, {"A"})
+        self.assertEqual(sync_wrf.apply_item_tiers(page(names[:10]), db), (0, []))
 
 
 class CheckSync(unittest.TestCase):

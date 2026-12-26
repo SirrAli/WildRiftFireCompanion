@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.28.0 -->
+<!-- OTA_ENGINE_VER: 4.28.1 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.28.0 </title>
+  <title>Wild Rift Fire Companion v4.28.1 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -3105,7 +3105,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.28.0';
+      const CURRENT_OTA_ENGINE_VER = '4.28.1';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -5614,7 +5614,8 @@
           .filter(isClear)
           // Where the rune for the larger of these two is left out for losing games, the other is no answer to it.
           .filter(need => !isDiveOrPoke(need) || isOnPage(need) || byNeed(need, rivalOf(need)) < 0)
-          .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason, `vs ${COUNTER_RUNES[need].label}`));
+          .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason,
+            need === 'squishies' && !comp.isSquishyComp ? `All-in lane with ${ally.name}` : `vs ${COUNTER_RUNES[need].label}`));
 
         // An enemy still unknown may be the one a rune is for.
         if (draftEnemyList.length < ENEMY_SLOT_LANES.length) return notes;
@@ -5906,7 +5907,7 @@
             const activeReservedForCc = threatSet.has('cc') || items.some(x => x.locked && isWrfActiveItem(x.item));
             const critDefPick = activeReservedForCc ? "Knight's Vow" : 'Locket of the Iron Solari';
             const critDefReason = activeReservedForCc
-              ? "+40 Armor + 200 HP & redirects 12% of carry damage (keeps 1-Active slot free for Mikael's Cleanse)."
+              ? "+40 Armor + 200 HP & redirects 10% of carry damage (keeps 1-Active slot free for Mikael's Cleanse)."
               : 'Team-wide 250–370 Shield absorbs crit spikes.';
             const r = placeCounterItem(critDefPick, critDefReason, [4, 3, 2, 1]);
             if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${critDefPick} (Slot #${r.idx + 1})`);
@@ -6917,7 +6918,7 @@
               addSpare(p - 4, 'Gargoyle Stoneplate', 'VS BURST', 'Huge Active Shield absorbs engage burst');
               addSpare(p - 8, 'Frozen Heart', 'VS AS', 'Cuts enemy ADC/On-Hit Attack Speed aura');
             } else if (group === 'ENCHANTER') {
-              addSpare(p, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & redirects 12% of carry damage (non-active)');
+              addSpare(p, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & redirects 10% of carry damage (non-active)');
               addSpare(p - 4, "Zhonya's Hourglass", 'VS DIVE', '2.5s Stasis survives assassin dive');
               addSpare(p - 6, 'Locket of the Iron Solari', 'TEAM SHIELD', 'Team-wide Anti-Burst Shield');
               if (behind.crit.length >= 1 || threatSet.has('crit')) addSpare(p - 8, 'Frozen Heart', 'VS CRIT/AS', '+80 Armor + 20 AH & -25% enemy Attack Speed aura');
@@ -7022,7 +7023,7 @@
               addSpare(p - 12, 'Gargoyle Stoneplate', 'FLEX SHIELD', 'Teamfight active shield');
             } else if (group === 'ENCHANTER') {
               addSpare(p, 'Harmonic Echo', 'HEAL AMP', 'Transfers 30% heal / 35% shield to injured allies');
-              addSpare(p - 4, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & absorbs 12% of carry damage');
+              addSpare(p - 4, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & absorbs 10% of carry damage');
               addSpare(p - 6, 'Staff of Flowing Waters', 'AP + HASTE', 'Grants carry +40 AP & +15 Ability Haste on heal/shield');
               addSpare(p - 8, 'Diadem of Songs', 'SUSTAIN AURA', 'Continuous AoE healing aura in extended teamfights');
               addSpare(p - 10, 'Redemption', 'TEAM HEAL', 'AoE Heal stabilizes team vs poke/siege');

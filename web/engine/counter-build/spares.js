@@ -144,7 +144,7 @@ function suggestSpares(ctx) {
         addSpare(p - 4, 'Gargoyle Stoneplate', 'VS BURST', 'Huge Active Shield absorbs engage burst');
         addSpare(p - 8, 'Frozen Heart', 'VS AS', 'Cuts enemy ADC/On-Hit Attack Speed aura');
       } else if (group === 'ENCHANTER') {
-        addSpare(p, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & redirects 12% of carry damage (non-active)');
+        addSpare(p, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & redirects 10% of carry damage (non-active)');
         addSpare(p - 4, "Zhonya's Hourglass", 'VS DIVE', '2.5s Stasis survives assassin dive');
         addSpare(p - 6, 'Locket of the Iron Solari', 'TEAM SHIELD', 'Team-wide Anti-Burst Shield');
         if (behind.crit.length >= 1 || threatSet.has('crit')) addSpare(p - 8, 'Frozen Heart', 'VS CRIT/AS', '+80 Armor + 20 AH & -25% enemy Attack Speed aura');
@@ -249,7 +249,7 @@ function suggestSpares(ctx) {
         addSpare(p - 12, 'Gargoyle Stoneplate', 'FLEX SHIELD', 'Teamfight active shield');
       } else if (group === 'ENCHANTER') {
         addSpare(p, 'Harmonic Echo', 'HEAL AMP', 'Transfers 30% heal / 35% shield to injured allies');
-        addSpare(p - 4, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & absorbs 12% of carry damage');
+        addSpare(p - 4, "Knight's Vow", 'PEEL CARRY', '+40 Armor + 200 HP & absorbs 10% of carry damage');
         addSpare(p - 6, 'Staff of Flowing Waters', 'AP + HASTE', 'Grants carry +40 AP & +15 Ability Haste on heal/shield');
         addSpare(p - 8, 'Diadem of Songs', 'SUSTAIN AURA', 'Continuous AoE healing aura in extended teamfights');
         addSpare(p - 10, 'Redemption', 'TEAM HEAL', 'AoE Heal stabilizes team vs poke/siege');

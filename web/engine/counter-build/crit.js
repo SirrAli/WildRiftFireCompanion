@@ -47,7 +47,7 @@ function counterCrit(ctx) {
       const activeReservedForCc = threatSet.has('cc') || items.some(x => x.locked && isWrfActiveItem(x.item));
       const critDefPick = activeReservedForCc ? "Knight's Vow" : 'Locket of the Iron Solari';
       const critDefReason = activeReservedForCc
-        ? "+40 Armor + 200 HP & redirects 12% of carry damage (keeps 1-Active slot free for Mikael's Cleanse)."
+        ? "+40 Armor + 200 HP & redirects 10% of carry damage (keeps 1-Active slot free for Mikael's Cleanse)."
         : 'Team-wide 250–370 Shield absorbs crit spikes.';
       const r = placeCounterItem(critDefPick, critDefReason, [4, 3, 2, 1]);
       if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${critDefPick} (Slot #${r.idx + 1})`);
