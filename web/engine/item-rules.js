@@ -164,18 +164,37 @@ const CC_IMMUNE_CHAMPS = new Set(['Olaf', 'Sivir', 'Morgana', 'Dr. Mundo', 'Mili
 const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Sett', 'Ambessa']);
 // Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
 // shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
-const AIRBORNE_ONLY_CC = new Set(['Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Orianna', 'Vi', 'Wukong', 'Xin Zhao']);
-/** Crowd control that tenacity, Cleanse or Quicksilver can answer. */
+const AIRBORNE_ONLY_CC = new Set([
+  'Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Nasus', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
+]);
+// Without the tag, but by their ability texts they stun, root, silence or fear for a second or longer.
+const ALSO_LOCKS_DOWN = new Set([
+  'Aurelion Sol', 'Ekko', 'Garen', 'Heimerdinger', 'Irelia', 'Kassadin', 'Rengar', 'Soraka', 'Urgot', 'Viego'
+]);
+// Lockdown under a second, or only through a trap, a wall, a mark or a zone that can be left. Half an enemy.
+const BRIEF_LOCKDOWN = new Set([
+  'Ambessa', 'Bard', 'Blitzcrank', 'Caitlyn', 'Camille', 'Jhin', 'Jinx', "K'Sante", 'Kennen', 'Poppy', 'Rell', 'Riven',
+  'Singed', 'Sylas', 'Taliyah', 'Vayne', 'Vex', 'Viktor', 'Xayah'
+]);
+/** How much crowd control that tenacity, Cleanse or Quicksilver can answer: 1, 0.5 for brief lockdown, or 0. */
+function lockdownWeight(champObj) {
+  if (BRIEF_LOCKDOWN.has(champObj.name)) return 0.5;
+  return HEAVY_LOCKDOWN_CC.has(champObj.name) || ALSO_LOCKS_DOWN.has(champObj.name)
+    || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name)) ? 1 : 0;
+}
 function hasAnswerableCc(champObj) {
-  return HEAVY_LOCKDOWN_CC.has(champObj.name)
-    || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name));
+  return lockdownWeight(champObj) > 0;
+}
+/** The lockdown of several enemies together, a fed one counting twice. */
+function sumLockdown(enemies, fedEnemies) {
+  return enemies.reduce((n, e) => n + lockdownWeight(e) * (fedEnemies?.has(e.name) ? 2 : 1), 0);
 }
 const HEAVY_LOCKDOWN_CC = new Set([
   'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
   'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',
   'Rammus', 'Thresh', 'Varus', 'Seraphine', 'Maokai', 'Veigar', 'Zoe',
-  'Galio', 'Alistar', 'Braum', 'Rell', 'Rakan', 'Pantheon',
-  'Shen', 'Kennen', 'Warwick', 'Skarner', 'Lulu'
+  'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
+  'Shen', 'Warwick', 'Skarner', 'Lulu'
 ]);
 // Not tagged as magic damage dealers, but by their ability texts at least as much magic as physical damage.
 const ALSO_MAGIC_DAMAGE = new Set([
@@ -191,8 +210,9 @@ function dealsMagicDamage(champObj) {
 }
 // Not tagged as burst, but by their ability texts they jump at a target or open with one heavy combo.
 const ALSO_DIVES_OR_BURSTS = new Set([
-  'Aatrox', 'Ahri', 'Alistar', 'Camille', 'Fiddlesticks', 'Fiora', 'Gwen', 'Jarvan IV', 'Jax', 'Leona', 'Lissandra',
-  'Malphite', 'Nautilus', 'Nilah', 'Olaf', 'Rakan', 'Rell', 'Renekton', 'Veigar', 'Volibear', 'Warwick', 'Wukong', 'Xin Zhao'
+  'Aatrox', 'Ahri', 'Alistar', 'Amumu', 'Camille', 'Fiddlesticks', 'Fiora', 'Galio', 'Gragas', 'Gwen', 'Jarvan IV', 'Jax',
+  'Leona', 'Lissandra', 'Lux', 'Malphite', 'Maokai', 'Nautilus', 'Nilah', 'Olaf', 'Poppy', 'Rakan', 'Rell', 'Renekton',
+  'Shen', 'Thresh', 'Urgot', 'Veigar', 'Volibear', 'Warwick', 'Wukong', 'Xin Zhao'
 ]);
 /** Jumps at one target or kills it in one combo, which Bone Plating and Barrier are for. */
 function divesOrBursts(champObj) {
@@ -200,7 +220,9 @@ function divesOrBursts(champObj) {
     || ALSO_DIVES_OR_BURSTS.has(champObj.name);
 }
 // Trade from range in the lane without the tag.
-const ALSO_HARASSES = new Set(['Gnar', 'Janna', 'Kayle', 'Lulu', 'Nami', 'Rumble', 'Sona', 'Swain', 'Vayne', 'Vladimir']);
+const ALSO_HARASSES = new Set([
+  'Gnar', 'Janna', 'Jinx', 'Kayle', 'Lulu', 'Nami', 'Rumble', 'Sona', 'Soraka', 'Swain', 'Vayne', 'Vladimir', 'Yuumi', 'Zilean'
+]);
 /** Wears a target down from range, which Second Wind is for. */
 function harassesFromRange(champObj) {
   return (champObj.tags || []).includes('poke') || champObj.archetype === 'AP Mage' || ALSO_HARASSES.has(champObj.name);
@@ -208,10 +230,23 @@ function harassesFromRange(champObj) {
 const AD_THREAT_ARCHETYPES = new Set([
   'Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin'
 ]);
-// Tanks by the damage most of their ability texts deal. Their class says nothing about it, so these are the
-// ones that the classes above and the magic damage tag leave out.
-const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Volibear', 'Sion']);
-const MAGIC_TANKS = new Set(["Cho'Gath", 'Dr. Mundo', 'Maokai', 'Nunu & Willump', 'Ornn', 'Rammus', 'Shen']);
+// Tanks by the damage most of their ability texts deal. Their class says nothing about it.
+const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Sion']);
+// Physical attacks with mostly magic damage from the abilities or on every hit: half an enemy for each.
+const MIXED_DAMAGE = new Set(['Irelia', 'Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick', 'Yone']);
+const SUPPORT_ARCHETYPES = new Set(['Enchanter', 'Engage Support']);
+/**
+ * How much physical and magic damage this enemy adds to the team. Tanks and support champions count by
+ * their ability texts, but not as the support, who has little gold for damage, unless fed.
+ */
+function damageWeights(champObj, { isSupport = false, isFed = false } = {}) {
+  if (MIXED_DAMAGE.has(champObj.name)) return { physical: 0.5, magic: 0.5 };
+  if (AD_THREAT_ARCHETYPES.has(champObj.archetype)) return { physical: 1, magic: 0 };
+  if ((champObj.tags || []).includes('ap') || String(champObj.archetype || '').startsWith('AP')) return { physical: 0, magic: 1 };
+  if (isSupport && !isFed) return { physical: 0, magic: 0 };
+  if (PHYSICAL_TANKS.has(champObj.name)) return { physical: 1, magic: 0 };
+  return { physical: 0, magic: dealsMagicDamage(champObj) ? 1 : 0 };
+}
 const HIGH_AS_ONHIT_NAMES = new Set([
   'Kayle', 'Irelia', 'Jax', 'Warwick', 'Gwen',
   'Yasuo', 'Yone', 'Tryndamere', 'Jinx', 'Ashe',

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { includedFiles } from '../scripts/build_page.mjs';
 import { loadEngine, readDatabase } from '../scripts/load_engine.mjs';
 import { draftBuild, FROZEN_DATABASE, random, randomDraft, ROOT } from './helpers.mjs';
-import { checkEveryChampion } from './rules.mjs';
+import { checkEveryChampion, damageOf, FACTS, lockdownOf } from './rules.mjs';
 
 /** The engine with a frozen database in which a test changed some champions. */
 function engineWith(change) {
@@ -392,4 +392,42 @@ test('a tank counts for the boots by the damage it deals, but not as an ordinary
   assert.equal(boots(['Poppy', 'Master Yi', 'Yasuo', 'Jhin', 'Karma']), 'Plated Steelcaps');
   assert.equal(boots(['Karma', 'Master Yi', 'Yasuo', 'Jhin', 'Poppy']), 'Gluttonous Greaves');
   assert.equal(boots(['Ornn', 'Amumu', 'Orianna', 'Ziggs', 'Yuumi']), "Mercury's Treads");
+});
+
+/** Everything the player gets against five known enemies, listed from Baron to Support. */
+function buildVsTeam(engine, name, lane, enemyNames, fed = []) {
+  const champ = engine.CHAMPS()[name];
+  const enemySlots = enemyNames.map(n => engine.CHAMPS()[n]);
+  const at = (l) => enemySlots[engine.ENEMY_SLOT_LANES.indexOf(l)];
+  const partner = { Dragon: 'Support', Support: 'Dragon' }[lane];
+  const draft = {
+    myRole: lane, enemies: enemySlots, enemySlots, directLaneOpp: at(lane), botPartnerOpp: partner ? at(partner) : null,
+    allyPartner: null, manualThreats: new Set(), fedEnemies: new Set(fed),
+  };
+  Object.assign(engine.state, draft);
+  return engine.applyThreatsToBuild(champ, engine.getCombinedThreats(), lane === champ.lanes[0] ? 'primary' : lane, draft);
+}
+
+test('four physical enemies with three divers get armor boots and no rune for poke', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  // A real match: the engine kept Immortal Treads and gave Second Wind for the two who poke in the lane.
+  const enemies = ['Poppy', 'Master Yi', 'Yasuo', 'Jhin', 'Karma'];
+  const marksmen = Object.values(engine.CHAMPS()).filter(c => c.lanes.includes('Dragon') && !enemies.includes(c.name));
+  for (const { name } of marksmen) {
+    const build = buildVsTeam(engine, name, 'Dragon', enemies);
+    assert.ok(!build.primaryRunes.includes('Second Wind') && build.secondaryRune !== 'Second Wind', name);
+    if (build.effectiveGroup === 'ADC') assert.equal(build.bootT2, 'Plated Steelcaps', name);
+  }
+  assert.equal(buildVsTeam(engine, 'Sivir', 'Dragon', enemies).secondaryRune, 'Bone Plating');
+});
+
+test('the lists of crowd control and damage agree with the ability texts', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  const known = Object.values(engine.CHAMPS()).filter(c => FACTS[c.name]);
+  const slots = [{ isSupport: false }, { isSupport: true }, { isSupport: true, isFed: true }];
+  const wrong = known.filter(c => engine.lockdownWeight(c) !== lockdownOf(engine, c)
+    || slots.some(s => JSON.stringify(engine.damageWeights(c, s)) !== JSON.stringify(damageOf(engine, c, s))));
+  assert.deepEqual(wrong.map(c => c.name), []);
+  // Cleanse is for lockdown that lasts, and no knock-up or slow shortens with tenacity.
+  assert.deepEqual([...engine.HEAVY_LOCKDOWN_CC].filter(n => FACTS[n].lockdown < 1), []);
 });

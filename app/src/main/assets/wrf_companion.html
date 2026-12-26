@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.27.0 -->
+<!-- OTA_ENGINE_VER: 4.28.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.27.0 </title>
+  <title>Wild Rift Fire Companion v4.28.0 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -3024,7 +3024,9 @@
 
         // 2. Key Spell / Active Hold Target
         const fedList = enemies.filter(e => fedSet && fedSet.has(e.name));
-        const ccTargets = enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name) || (e.tags || []).includes('cc'));
+        // Cleanse removes neither a knock-up nor a suppression. The longest lockdown first.
+        const ccTargets = enemies.filter(e => lockdownWeight(e) === 1 && !SUPPRESSION_CHAMPS.has(e.name))
+          .sort((a, z) => HEAVY_LOCKDOWN_CC.has(z.name) - HEAVY_LOCKDOWN_CC.has(a.name));
         const burstTargets = enemies.filter(e => (e.tags || []).includes('burst'));
         const spellNames = (buildRes.spellsObj || []).map(s => s.name);
         if (fedList.length) {
@@ -3103,7 +3105,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.27.0';
+      const CURRENT_OTA_ENGINE_VER = '4.28.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4139,18 +4141,37 @@
       const SUPPRESSION_CHAMPS = new Set(['Warwick', 'Skarner', 'Sett', 'Ambessa']);
       // Tagged as crowd control, but by their ability texts only knock-ups, pulls and slows. Tenacity does not
       // shorten a knock-up, and neither Cleanse nor Quicksilver removes one.
-      const AIRBORNE_ONLY_CC = new Set(['Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Orianna', 'Vi', 'Wukong', 'Xin Zhao']);
-      /** Crowd control that tenacity, Cleanse or Quicksilver can answer. */
+      const AIRBORNE_ONLY_CC = new Set([
+        'Janna', 'Jarvan IV', 'Malphite', 'Nami', 'Nasus', 'Norra', 'Orianna', 'Ornn', "Rek'Sai", 'Vi', 'Wukong', 'Xin Zhao'
+      ]);
+      // Without the tag, but by their ability texts they stun, root, silence or fear for a second or longer.
+      const ALSO_LOCKS_DOWN = new Set([
+        'Aurelion Sol', 'Ekko', 'Garen', 'Heimerdinger', 'Irelia', 'Kassadin', 'Rengar', 'Soraka', 'Urgot', 'Viego'
+      ]);
+      // Lockdown under a second, or only through a trap, a wall, a mark or a zone that can be left. Half an enemy.
+      const BRIEF_LOCKDOWN = new Set([
+        'Ambessa', 'Bard', 'Blitzcrank', 'Caitlyn', 'Camille', 'Jhin', 'Jinx', "K'Sante", 'Kennen', 'Poppy', 'Rell', 'Riven',
+        'Singed', 'Sylas', 'Taliyah', 'Vayne', 'Vex', 'Viktor', 'Xayah'
+      ]);
+      /** How much crowd control that tenacity, Cleanse or Quicksilver can answer: 1, 0.5 for brief lockdown, or 0. */
+      function lockdownWeight(champObj) {
+        if (BRIEF_LOCKDOWN.has(champObj.name)) return 0.5;
+        return HEAVY_LOCKDOWN_CC.has(champObj.name) || ALSO_LOCKS_DOWN.has(champObj.name)
+          || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name)) ? 1 : 0;
+      }
       function hasAnswerableCc(champObj) {
-        return HEAVY_LOCKDOWN_CC.has(champObj.name)
-          || ((champObj.tags || []).includes('cc') && !AIRBORNE_ONLY_CC.has(champObj.name));
+        return lockdownWeight(champObj) > 0;
+      }
+      /** The lockdown of several enemies together, a fed one counting twice. */
+      function sumLockdown(enemies, fedEnemies) {
+        return enemies.reduce((n, e) => n + lockdownWeight(e) * (fedEnemies?.has(e.name) ? 2 : 1), 0);
       }
       const HEAVY_LOCKDOWN_CC = new Set([
         'Leona', 'Nautilus', 'Morgana', 'Amumu', 'Lissandra',
         'Twisted Fate', 'Annie', 'Ashe', 'Lux', 'Fiddlesticks',
         'Rammus', 'Thresh', 'Varus', 'Seraphine', 'Maokai', 'Veigar', 'Zoe',
-        'Galio', 'Alistar', 'Braum', 'Rell', 'Rakan', 'Pantheon',
-        'Shen', 'Kennen', 'Warwick', 'Skarner', 'Lulu'
+        'Galio', 'Alistar', 'Braum', 'Rakan', 'Pantheon',
+        'Shen', 'Warwick', 'Skarner', 'Lulu'
       ]);
       // Not tagged as magic damage dealers, but by their ability texts at least as much magic as physical damage.
       const ALSO_MAGIC_DAMAGE = new Set([
@@ -4166,8 +4187,9 @@
       }
       // Not tagged as burst, but by their ability texts they jump at a target or open with one heavy combo.
       const ALSO_DIVES_OR_BURSTS = new Set([
-        'Aatrox', 'Ahri', 'Alistar', 'Camille', 'Fiddlesticks', 'Fiora', 'Gwen', 'Jarvan IV', 'Jax', 'Leona', 'Lissandra',
-        'Malphite', 'Nautilus', 'Nilah', 'Olaf', 'Rakan', 'Rell', 'Renekton', 'Veigar', 'Volibear', 'Warwick', 'Wukong', 'Xin Zhao'
+        'Aatrox', 'Ahri', 'Alistar', 'Amumu', 'Camille', 'Fiddlesticks', 'Fiora', 'Galio', 'Gragas', 'Gwen', 'Jarvan IV', 'Jax',
+        'Leona', 'Lissandra', 'Lux', 'Malphite', 'Maokai', 'Nautilus', 'Nilah', 'Olaf', 'Poppy', 'Rakan', 'Rell', 'Renekton',
+        'Shen', 'Thresh', 'Urgot', 'Veigar', 'Volibear', 'Warwick', 'Wukong', 'Xin Zhao'
       ]);
       /** Jumps at one target or kills it in one combo, which Bone Plating and Barrier are for. */
       function divesOrBursts(champObj) {
@@ -4175,7 +4197,9 @@
           || ALSO_DIVES_OR_BURSTS.has(champObj.name);
       }
       // Trade from range in the lane without the tag.
-      const ALSO_HARASSES = new Set(['Gnar', 'Janna', 'Kayle', 'Lulu', 'Nami', 'Rumble', 'Sona', 'Swain', 'Vayne', 'Vladimir']);
+      const ALSO_HARASSES = new Set([
+        'Gnar', 'Janna', 'Jinx', 'Kayle', 'Lulu', 'Nami', 'Rumble', 'Sona', 'Soraka', 'Swain', 'Vayne', 'Vladimir', 'Yuumi', 'Zilean'
+      ]);
       /** Wears a target down from range, which Second Wind is for. */
       function harassesFromRange(champObj) {
         return (champObj.tags || []).includes('poke') || champObj.archetype === 'AP Mage' || ALSO_HARASSES.has(champObj.name);
@@ -4183,10 +4207,23 @@
       const AD_THREAT_ARCHETYPES = new Set([
         'Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin'
       ]);
-      // Tanks by the damage most of their ability texts deal. Their class says nothing about it, so these are the
-      // ones that the classes above and the magic damage tag leave out.
-      const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Volibear', 'Sion']);
-      const MAGIC_TANKS = new Set(["Cho'Gath", 'Dr. Mundo', 'Maokai', 'Nunu & Willump', 'Ornn', 'Rammus', 'Shen']);
+      // Tanks by the damage most of their ability texts deal. Their class says nothing about it.
+      const PHYSICAL_TANKS = new Set(['Poppy', "K'Sante", 'Skarner', 'Sion']);
+      // Physical attacks with mostly magic damage from the abilities or on every hit: half an enemy for each.
+      const MIXED_DAMAGE = new Set(['Irelia', 'Jax', "Kai'Sa", "Kog'Maw", 'Shyvana', 'Varus', 'Volibear', 'Warwick', 'Yone']);
+      const SUPPORT_ARCHETYPES = new Set(['Enchanter', 'Engage Support']);
+      /**
+       * How much physical and magic damage this enemy adds to the team. Tanks and support champions count by
+       * their ability texts, but not as the support, who has little gold for damage, unless fed.
+       */
+      function damageWeights(champObj, { isSupport = false, isFed = false } = {}) {
+        if (MIXED_DAMAGE.has(champObj.name)) return { physical: 0.5, magic: 0.5 };
+        if (AD_THREAT_ARCHETYPES.has(champObj.archetype)) return { physical: 1, magic: 0 };
+        if ((champObj.tags || []).includes('ap') || String(champObj.archetype || '').startsWith('AP')) return { physical: 0, magic: 1 };
+        if (isSupport && !isFed) return { physical: 0, magic: 0 };
+        if (PHYSICAL_TANKS.has(champObj.name)) return { physical: 1, magic: 0 };
+        return { physical: 0, magic: dealsMagicDamage(champObj) ? 1 : 0 };
+      }
       const HIGH_AS_ONHIT_NAMES = new Set([
         'Kayle', 'Irelia', 'Jax', 'Warwick', 'Gwen',
         'Yasuo', 'Yone', 'Tryndamere', 'Jinx', 'Ashe',
@@ -5484,9 +5521,16 @@
       function countRuneNeeds(ctx, sizes) {
         const { draftCtx, draftEnemyList } = ctx;
         const early = findEarlyEnemies(draftCtx);
-        const count = (need, causedBy) => (draftCtx?.manualThreats?.has(need) ? 10 : 0) + draftEnemyList.filter(causedBy)
-          .reduce((n, e) => n + 1 + (early.has(e.name) ? 1 : 0) + (draftCtx?.fedEnemies?.has(e.name) ? 1 : 0), 0);
-        return { burst: count('burst', divesOrBursts), poke: count('poke', harassesFromRange), cc: count('cc', hasAnswerableCc), tanks: sizes.tanks };
+        const count = (need, weightOf, earlyBonus) => (draftCtx?.manualThreats?.has(need) ? 10 : 0) + draftEnemyList
+          .reduce((n, e) => n + Number(weightOf(e)) * (1 + (early.has(e.name) ? earlyBonus : 0) + (draftCtx?.fedEnemies?.has(e.name) ? 1 : 0)), 0);
+        const countAll = (earlyBonus) => ({
+          burst: count('burst', divesOrBursts, earlyBonus),
+          poke: count('poke', harassesFromRange, earlyBonus),
+          cc: count('cc', lockdownWeight, earlyBonus),
+          tanks: sizes.tanks
+        });
+        // `inTeam` leaves the first minutes out: how many of the five there are.
+        return { ...countAll(1), inTeam: countAll(0) };
       }
 
       /** Whether the champion's guide names this swap, or strong players run the rune in that place. */
@@ -5538,8 +5582,16 @@
           return tree === primaryTree ? slot + 1 : 4;
         };
         const size = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds[need]);
-        // One of these two is on every page that starts with Resolve, so the larger need simply decides.
-        const isChoiceOfTwo = (need) => primaryTree === 'Resolve' && (need === 'burst' || need === 'poke');
+        // Two needs compare by how many of the five are behind them, then by who is met early. So two who poke
+        // in the lane don't outweigh three who dive. Dying to a dive costs more than poke, so it wins a tie.
+        const inTeam = (need) => (need === 'squishies' ? comp.squishyCount : runeNeeds.inTeam[need]);
+        const isDiveOrPoke = (need) => need === 'burst' || need === 'poke';
+        const byNeed = (a, z) => inTeam(z) - inTeam(a) || size(z) - size(a)
+          || (isDiveOrPoke(a) && isDiveOrPoke(z) ? (a === 'burst' ? -1 : 1) : isOnPage(z) - isOnPage(a));
+        const rivalOf = (need) => (need === 'burst' ? 'poke' : 'burst');
+        // One of these two is on every page that starts with Resolve. There, and where the page has the other one
+        // in the same place, the larger need simply decides.
+        const isChoiceOfTwo = (need) => isDiveOrPoke(need) && (primaryTree === 'Resolve' || isOnPage(rivalOf(need)));
         const isClear = (need) => {
           const place = placeOf(need);
           const current = page()[place];
@@ -5558,8 +5610,10 @@
           if (status === 'swapped') notes.push(`${label}: Rune: ${oldRune} → ${rune}.`);
         };
         Object.keys(COUNTER_RUNES)
-          .sort((a, z) => size(z) - size(a) || isOnPage(z) - isOnPage(a))
+          .sort(byNeed)
           .filter(isClear)
+          // Where the rune for the larger of these two is left out for losing games, the other is no answer to it.
+          .filter(need => !isDiveOrPoke(need) || isOnPage(need) || byNeed(need, rivalOf(need)) < 0)
           .forEach(need => swap(COUNTER_RUNES[need].rune, COUNTER_RUNES[need].reason, `vs ${COUNTER_RUNES[need].label}`));
 
         // An enemy still unknown may be the one a rune is for.
@@ -5568,9 +5622,9 @@
           const place = placeOf(need);
           if (page()[place] !== COUNTER_RUNES[need].rune || size(need) >= KEEP_RUNE_MIN) continue;
           if (isChoiceOfTwo(need)) {
-            const other = need === 'burst' ? 'poke' : 'burst';
+            const other = rivalOf(need);
             // Second Wind regenerates a little against anyone, so it is the one to be left with.
-            if (size(other) > size(need) || (need === 'burst' && !size(need))) swap(COUNTER_RUNES[other].rune, COUNTER_RUNES[other].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
+            if (byNeed(other, need) < 0 || (need === 'burst' && !size(need))) swap(COUNTER_RUNES[other].rune, COUNTER_RUNES[other].reason, `Few ${COUNTER_RUNES[need].label} enemies`);
             continue;
           }
           const general = findGeneralRune(ctx, page(), place);
@@ -5626,6 +5680,10 @@
           if (!b.core.includes(idle) || !isIdleItem(ctx, idle)) continue;
           // A lock keeps an item for its need, and this one has none.
           items[idx].locked = false;
+          // A need that found no room before can have this one, unless its penetration is needed.
+          const isPenNeeded = idle === 'Mortal Reminder' && ctx.threatSet.has('tanks');
+          if (!isPenNeeded) ctx.answerOpenNeeds();
+          if (items[idx].item !== idle) continue;
           // Without its healing cut, this one is a weaker Lord Dominik's Regard.
           const options = idle === 'Mortal Reminder' ? ["Lord Dominik's Regard"] : findUsefulItems(ctx);
           for (const name of options.filter(n => idx !== 2 || n !== 'Guardian Angel')) {
@@ -5747,7 +5805,7 @@
         const sizes = {
           healing: size('healing', healsInFights),
           shields: size('shields', shieldsInFights),
-          cc: size('cc', hasAnswerableCc),
+          cc: threatSet.has('cc') ? sumLockdown(enemies, draftCtx?.fedEnemies) + (draftCtx?.manualThreats?.has('cc') ? 10 : 0) : 0,
           ap: size('ap', hasTag('ap')),
           burst: size('burst', hasTag('burst')),
           tanks: size('tanks', hasTag('tanks')),
@@ -5778,6 +5836,9 @@
         if (group === 'ADC') stages.push([counterShieldsAsMarksman, sizes.shields]);
         else stages.splice(2, 0, [counterShields, sizes.shields]);
         const open = active.map(need => [() => answerIfOpen(ctx, need), sizes[need]]);
+        ctx.answerOpenNeeds = () => [...active].sort((a, z) => sizes[z] - sizes[a])
+          .filter(need => !ctx.items.some(x => ANSWERS_LEFT[need].isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')))
+          .forEach(need => answerIfOpen(ctx, need));
         [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
         if (spellNote) ctx.notes.push(spellNote);
         ctx.notes.push(...chooseRunes(ctx));
@@ -6234,28 +6295,28 @@
               notes.push(`Boots: ${msg}.`);
             }
           } else {
-            const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
             const draftHeavyCcCount = draftEnemyList.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length;
             const isFed = (e) => Boolean(draftCtx.fedEnemies?.has(e.name));
-            // Tanks count by the damage they deal, except as a support, who has little gold for damage.
             const support = draftCtx.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Support')]?.name;
-            const isDamageTank = (e, tanks) => tanks.has(e.name) && (e.name !== support || isFed(e));
-            const dealsPhysical = (e) => AD_THREAT_ARCHETYPES.has(e.archetype) || isDamageTank(e, PHYSICAL_TANKS);
-            const magicTanks = draftEnemyList.filter(e => isDamageTank(e, MAGIC_TANKS));
-            const draftAdCount = draftEnemyList.filter(dealsPhysical).length;
-            // A fed enemy counts twice. ctx.draftApCount already does that for the enemies tagged as magic damage.
-            const draftApCount = ctx.draftApCount + magicTanks.length + magicTanks.filter(isFed).length;
-            const ccWeight = draftCcCount + draftEnemyList.filter(e => isFed(e) && hasAnswerableCc(e)).length;
-            const adWeight = draftAdCount + draftEnemyList.filter(e => isFed(e) && dealsPhysical(e)).length;
-            const hasStat = (stat) => items.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
+            const isSupport = (e) => (draftCtx.enemySlots ? e.name === support : SUPPORT_ARCHETYPES.has(e.archetype));
+            const damage = draftEnemyList.map(e => ({ e, ...damageWeights(e, { isSupport: isSupport(e), isFed: isFed(e) }) }));
+            // How many enemies are behind each danger, a fed one counting twice.
+            const sum = (kind) => damage.reduce((n, d) => n + d[kind] * (isFed(d.e) ? 2 : 1), 0);
+            const ccWeight = sumLockdown(draftEnemyList, draftCtx.fedEnemies);
+            const apWeight = sum('magic');
+            const adWeight = sum('physical');
+            const draftCcCount = draftEnemyList.filter(hasAnswerableCc).length;
+            const draftApCount = damage.filter(d => d.magic).length;
+            const draftAdCount = damage.filter(d => d.physical).length;
+            const hasStat = (stat, among = items) => among.some(x => stat.test(ITEMS_BY_NAME[x.item]?.stats || ''));
 
             // Which dangers are big enough for defensive boots.
             const passes = isDefBaseBoot
               // Frontliners / Defensive-boot champions dynamically pick Mercs vs Steelcaps for the comp
               ? {
-                  cc: draftHeavyCcCount >= 2 || ccWeight >= 4 || (ccWeight >= 3 && draftApCount >= 2),
-                  ap: draftApCount >= 3 || (draftApCount >= 2 && draftApCount >= draftAdCount),
-                  ad: adWeight >= 4 || (adWeight >= 3 && (draftAdBurstCount >= 2 || draftApCount <= 1))
+                  cc: draftHeavyCcCount >= 2 || ccWeight >= 4 || (ccWeight >= 3 && apWeight >= 2),
+                  ap: apWeight >= 3 || (apWeight >= 2 && apWeight >= adWeight),
+                  ad: adWeight >= 4 || (adWeight >= 3 && (draftAdBurstCount >= 2 || apWeight <= 1))
                     || threatSet.has('crit')
                 }
               // Offensive / Core-boot champions across ALL lanes (ADC, Mages, Assassins, Enchanters, Fighters)
@@ -6264,10 +6325,11 @@
               // player's own mark is reason enough.
               : {
                   cc: draftHeavyCcCount >= 3 || ccWeight >= 4,
-                  ap: draftApCount >= 4 || (draftApCount >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i))
+                  ap: apWeight >= 4 || (apWeight >= 3 && !hasStat(/\+\d+ (MR|Magic Resist)/i))
                     || draftApBurstCount >= 3 || hasFedAp,
                   ad: draftAdBurstCount >= 3 || adWeight >= 5
-                    || (adWeight >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i))
+                    // Boots are bought early, and armor in the last two items comes too late to stand in for them.
+                    || (adWeight >= 4 && !hasStat(/\+\d+ Armor(?!\s*Pen)/i, items.slice(0, 3)))
                     || hasFedCrit || hasFedAdBurst
                 };
             const marked = {
@@ -6277,13 +6339,13 @@
             };
             // The danger with the most enemies behind it decides. What the player marked comes first, and on a
             // tie the order here does: tenacity, then magic, then physical.
-            const danger = [['cc', ccWeight], ['ap', draftApCount], ['ad', adWeight]]
+            const danger = [['cc', ccWeight], ['ap', apWeight], ['ad', adWeight]]
               .filter(([kind]) => passes[kind] || marked[kind])
               .sort(([a, m], [z, n]) => (marked[z] - marked[a]) || (n - m))[0]?.[0];
 
             if (danger === 'cc' || danger === 'ap') {
               const reason = danger === 'cc'
-                ? `30% Tenacity + MR vs heavy CC (${draftHeavyCcCount} lockdown / ${draftCcCount} CC).`
+                ? `30% Tenacity + MR vs heavy CC (${draftCcCount} CC${draftHeavyCcCount ? `, ${draftHeavyCcCount} long lockdown` : ''}).`
                 : `+30 MR + Magic Shield vs heavy AP (${draftApCount} AP${draftApBurstCount >= 2 ? `, ${draftApBurstCount} AP burst` : ''}).`;
               const msg = setCounterBoots("Mercury's Treads", 'Chainlaced Crushers', reason);
               notes.push(`Boots: ${msg} (${reason.replace(/\.$/, '')}).`);
@@ -8148,7 +8210,7 @@
         if (counts.tanks >= 2) set.add('tanks');
         if (counts.burst >= 2) set.add('burst');
         // Almost half of all champions have some crowd control, so two of them is an ordinary team.
-        if (enemies.filter(hasAnswerableCc).length >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
+        if (sumLockdown(enemies) >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
         if (counts.ap >= 2) set.add('ap');
         if (counts.poke >= 2) set.add('poke');
         const critEnemyCount = enemies.filter(isCritEnemyChamp).length;
@@ -8164,7 +8226,7 @@
           if (tags.includes('healing') || strongHealers.has(e.name)) set.add('healing');
           if (tags.includes('shields') || (e.build?.core || []).some(it => HEAVY_SHIELD_ITEMS.has(it))) set.add('shields');
           if (tags.includes('tanks')) set.add('tanks');
-          if (hasAnswerableCc(e)) set.add('cc');
+          if (lockdownWeight(e) === 1) set.add('cc');
         });
         return set;
       }

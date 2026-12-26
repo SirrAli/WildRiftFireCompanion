@@ -102,7 +102,7 @@ function answerNeeds(ctx) {
   const sizes = {
     healing: size('healing', healsInFights),
     shields: size('shields', shieldsInFights),
-    cc: size('cc', hasAnswerableCc),
+    cc: threatSet.has('cc') ? sumLockdown(enemies, draftCtx?.fedEnemies) + (draftCtx?.manualThreats?.has('cc') ? 10 : 0) : 0,
     ap: size('ap', hasTag('ap')),
     burst: size('burst', hasTag('burst')),
     tanks: size('tanks', hasTag('tanks')),
@@ -133,6 +133,9 @@ function answerNeeds(ctx) {
   if (group === 'ADC') stages.push([counterShieldsAsMarksman, sizes.shields]);
   else stages.splice(2, 0, [counterShields, sizes.shields]);
   const open = active.map(need => [() => answerIfOpen(ctx, need), sizes[need]]);
+  ctx.answerOpenNeeds = () => [...active].sort((a, z) => sizes[z] - sizes[a])
+    .filter(need => !ctx.items.some(x => ANSWERS_LEFT[need].isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')))
+    .forEach(need => answerIfOpen(ctx, need));
   [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
   if (spellNote) ctx.notes.push(spellNote);
   ctx.notes.push(...chooseRunes(ctx));

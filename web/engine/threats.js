@@ -59,7 +59,7 @@ function getCombinedThreats() {
   if (counts.tanks >= 2) set.add('tanks');
   if (counts.burst >= 2) set.add('burst');
   // Almost half of all champions have some crowd control, so two of them is an ordinary team.
-  if (enemies.filter(hasAnswerableCc).length >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
+  if (sumLockdown(enemies) >= 3 || enemies.filter(e => HEAVY_LOCKDOWN_CC.has(e.name)).length >= 2) set.add('cc');
   if (counts.ap >= 2) set.add('ap');
   if (counts.poke >= 2) set.add('poke');
   const critEnemyCount = enemies.filter(isCritEnemyChamp).length;
@@ -75,7 +75,7 @@ function getCombinedThreats() {
     if (tags.includes('healing') || strongHealers.has(e.name)) set.add('healing');
     if (tags.includes('shields') || (e.build?.core || []).some(it => HEAVY_SHIELD_ITEMS.has(it))) set.add('shields');
     if (tags.includes('tanks')) set.add('tanks');
-    if (hasAnswerableCc(e)) set.add('cc');
+    if (lockdownWeight(e) === 1) set.add('cc');
   });
   return set;
 }

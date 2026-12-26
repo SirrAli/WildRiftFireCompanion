@@ -197,6 +197,44 @@ Rammus and Shen. A tank in the support slot counts only when fed.
 - Judgement: a tank counts as much as any other enemy, although it usually deals less. How much damage
   champions really deal in games is not in our data, and neither are win rates of boots.
 
+### Every combination of enemies, engine 4.28.0
+
+`tests/rules.mjs` used to read crowd control and damage from the engine's own lists, so an enemy missing there was
+missing in the check too. `tests/champion-facts.json` now holds what the ability texts of all 144 champions say
+(longest stun, root, silence, fear, charm, taunt, sleep or suppression, and the damage they name), and the rules use
+that. Against it 4.27.0 breaks a rule 2,254 times in 13,680 random drafts, and 4.28.0 never.
+
+- **Crowd control.** Blitzcrank, Nasus, Norra, Ornn and Rek'Sai counted in full although they only knock up, pull or
+  slow, or silence for half a second. Aurelion Sol, Ekko, Garen, Heimerdinger, Irelia, Kassadin, Rengar, Soraka, Urgot
+  and Viego did not count although they stop a champion for a second or longer. Lockdown under a second, or through a
+  trap, a wall, a mark or a zone (Caitlyn, Jhin, Jinx, Vayne, Viktor...), is half an enemy. Rell and Kennen are no
+  longer a reason for Cleanse.
+- **Damage for the boots.** Karma or Nautilus outside the support slot count as magic. Irelia, Jax, Kai'Sa, Kog'Maw,
+  Shyvana, Varus, Volibear, Warwick and Yone are half physical and half magic. Armor in the last two items no longer
+  stands in for armor boots against four physical enemies, because it comes too late.
+- **Bone Plating or Second Wind.** Lane opponents counted twice, so two who poke outweighed three who dive. The number
+  in the team decides now, then who is met early, and a dive wins a tie. Second Wind stays against more divers only
+  where the usual page has it and Bone Plating there won over 0.5 points less in measured games.
+- **Items.** The slot of an item that nobody calls for goes to a need that had found no room.
+
+Every way five enemies in five lanes can add up was run once: how many deal physical damage, deal magic damage, lock
+down, dive or burst, harass, and heal, 0 to 5 of each. That is 15,491 combinations, each with every champion in every
+lane (3.4 million drafts, a random team of that kind each time), and no rule broke. About 4% of the pairs have no
+team, because it would need the same champion twice. Not complete but sampled from the same combinations: a fed enemy
+(1.7 million), one to four enemies known (0.8 million) and a marked threat (0.8 million).
+
+| 6,840 random drafts, one in four with a fed enemy | 4.27.0 | 4.28.0 |
+|---|---|---|
+| Defensive boots in place of offensive ones | 46% | 46% |
+| Bone Plating | 51% | 57% |
+| Second Wind | 28% | 28% |
+| Barrier | 14% | 15% |
+| Cleanse | 7.5% | 7.0% |
+
+- The boots of 13% of these drafts change, the runes of 18%, the items of 16% and the spells of 1%.
+- Judgement: every limit, half an enemy for brief lockdown and for mixed damage, and who dives or harasses. The
+  numbers above show that the engine follows its rules, not that the builds win more.
+
 ## What this does not show
 
 - **It is not how much more a player will win.** A champion, page or core may win more because better
