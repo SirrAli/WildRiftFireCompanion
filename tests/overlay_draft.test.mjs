@@ -19,7 +19,7 @@ function openWindow(store, { overlay = true, minutesLater = 0 } = {}) {
       fedEnemies: new Set(), manualThreats: new Set(), excludedCounters: new Set(), lastAnalysis: null,
     },
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
-    computeLocalAnalysis: () => ({ champ: CHAMPS.Jinx }), renderAnalyzerOutput: () => {}, renderDraftBoard: () => {}, offerFirstEnemy: () => {},
+    computeLocalAnalysis: () => ({ champ: CHAMPS.Jinx }), renderAnalyzerOutput: () => {}, renderDraftBoard: () => {},
   });
   context.window = context;
   vm.runInContext(source, context);

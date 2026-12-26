@@ -625,7 +625,31 @@ function updatePickerHeaderTitle() {
               : `Pick Enemy ${enemySlotLane} (Chain 5/5)`));
 }
 
+// A tap counts only on what the finger went down on. The page can redraw, or the picker can open, between the press
+// and the click, and that click would pick whatever appeared under the finger. The second half of a double tap on a
+// slot is ignored too: nobody finds a champion this soon after the picker opens.
+const PICKER_SETTLE_MS = 250;
+let _pickerOpenedAt = 0;
+let _pressStartedAt = 0;
+let _pressedOn = '';
+const actionUnder = (target) => {
+  const el = target.closest('[data-action]');
+  return el ? JSON.stringify(el.dataset) : '';
+};
+document.addEventListener('pointerdown', (e) => { _pressStartedAt = Date.now(); _pressedOn = actionUnder(e.target); }, true);
+document.addEventListener('click', (e) => {
+  const startedAt = _pressStartedAt;
+  _pressStartedAt = 0;
+  if (!startedAt) return; // a click without a press, as from a screen reader
+  const opening = startedAt < _pickerOpenedAt + PICKER_SETTLE_MS && e.target.closest('#picker-modal');
+  if (opening || (_pressedOn && _pressedOn !== actionUnder(e.target))) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+
 function openPicker(type, slotIndex) {
+  if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) _pickerOpenedAt = Date.now();
   state.pickerTarget = { type, slotIndex: Number(slotIndex || 0) };
   state.pickerSwapMode = false;
   state.pickerSwapSourceIdx = null;
@@ -659,13 +683,6 @@ function openPicker(type, slotIndex) {
 function openNextEnemyPicker() {
   const idx = state.enemies.findIndex(e => !e);
   if (idx !== -1) openPicker('enemy', idx);
-}
-
-// The first thing a new draft needs is the enemies, so the floating window starts there.
-function offerFirstEnemy() {
-  if (!IS_OVERLAY_MODE || !DB || state.lastAnalysis || state.enemies.some(Boolean)) return;
-  if (state.activeTab !== 'analyzer' || document.querySelector('div[id$="-modal"]:not(.hidden)')) return;
-  openNextEnemyPicker();
 }
 
 function dismissKeyboard() {
