@@ -371,3 +371,12 @@ test('no champion gets a build that breaks a counter rule, in any lane', () => {
   const { found } = checkEveryChampion(loadEngine(readDatabase(FROZEN_DATABASE)), 30);
   assert.deepEqual(found.slice(0, 5).map(f => `${f.draft.champ.name} ${f.draft.lane}: ${f.rule}, ${f.detail}`), []);
 });
+
+test('a later item that nobody in the enemy team calls for gives way, once all five are known', () => {
+  const engine = loadEngine(readDatabase(FROZEN_DATABASE));
+  // Nobody here heals much, and Mortal Reminder only adds a healing cut to Lord Dominik's Regard.
+  const enemies = ['Camille', 'Twitch', 'Ryze', 'Ziggs', 'Janna'];
+  const all = names(buildAgainst(engine, 'Kindred', 'Jungle', enemies));
+  assert.ok(all.includes("Lord Dominik's Regard") && !all.includes('Mortal Reminder'), all.join());
+  assert.ok(names(buildAgainst(engine, 'Kindred', 'Jungle', enemies.slice(0, 4))).includes('Mortal Reminder'));
+});

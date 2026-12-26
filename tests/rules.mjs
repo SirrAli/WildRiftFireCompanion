@@ -77,6 +77,21 @@ const SPARE_FOR = [
   ['crit', /^Randuin's Omen$/],
 ];
 
+// What the later items of a usual build are for. Percent penetration pays against anyone.
+const ITEM_FOR = [
+  [/^(Maw of Malmortius|Wit's End|Force of Nature|Kaenic Rookern)$/, ['ap']],
+  [/^(Banshee's Veil|Mercurial Scimitar)$/, ['ap', 'cc']],
+  [/^Edge of Night$/, ['cc', 'burst']],
+  [/^Mikael's Blessing$/, ['cc']],
+  [/^(Mortal Reminder|Chempunk Chainsword|Morellonomicon)$/, ['healing']],
+  [/^Thornmail$/, ['healing', 'ad', 'attacks']],
+  [/^Frozen Heart$/, ['ad', 'attacks']],
+  [/^(Serpent's Fang|Oceanid's Trident)$/, ['shields']],
+  [/^(Randuin's Omen|Dead Man's Plate)$/, ['ad']],
+  [/^Liandry's Torment$/, ['tanks']],
+];
+const PHYSICAL = new Set(['Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin']);
+
 /** A spare is hidden only when none of five known enemies causes its need, and even one enemy brings it up. */
 function brokenSpares(engine, { enemies, manual = new Set() }, build, all, buildable) {
   const known = enemies.filter(Boolean);
@@ -276,10 +291,23 @@ export function brokenRules(engine, draft, build) {
   const coreSize = items.some(n => engine.SUPPORT_STARTER_ITEMS.has(n)) ? 1 : 2;
   if (own.slice(0, coreSize).join() !== core.slice(0, coreSize).join()) broken.push(['the core changed', `${core.slice(0, 2).join(', ')} -> ${own.slice(0, 2).join(', ')}`]);
 
+  // A later item of the usual build that hardly any of five known enemies calls for gives way.
+  const isIdle = (name) => {
+    const calls = ITEM_FOR.find(([pattern]) => pattern.test(name))?.[1];
+    if (!calls || enemies.length < 5) return false;
+    const causedBy = { ap: engine.dealsMagicDamage, burst: engine.divesOrBursts, ad: (e) => PHYSICAL.has(e.archetype),
+      attacks: (e) => e.archetype === 'On-Hit' || engine.HIGH_AS_ONHIT_NAMES.has(e.name) };
+    return !calls.some(need => active.has(need)
+      || enemies.filter(causedBy[need] || all[need].causedBy).reduce((n, e) => n + (fed.has(e.name) ? 2 : 1), 0) >= 2);
+  };
+  const idle = items.slice(2).filter(n => usual.includes(n) && isIdle(n));
+  if (idle.length && counters.length < MAX_COUNTER_ITEMS) broken.push(['an item hardly anyone calls for', idle.join(', ')]);
+  const isIdleSwap = usual.some(n => !items.includes(n) && isIdle(n));
+
   for (const name of counters) {
     // Frozen Heart answers fast attackers. A solo lane build of a support gets an item for the starter.
     const isStarterSwap = usual.some(n => engine.SUPPORT_STARTER_ITEMS.has(n)) && lane !== 'Support';
-    if (!activeNeeds.some(need => answers(need, name)) && !active.has('poke') && name !== 'Frozen Heart' && !isStarterSwap) broken.push(['a swap without a reason', name]);
+    if (!activeNeeds.some(need => answers(need, name)) && !active.has('poke') && name !== 'Frozen Heart' && !isStarterSwap && !isIdleSwap) broken.push(['a swap without a reason', name]);
   }
 
   const usualFault = buildable(usual);
@@ -306,9 +334,8 @@ export function brokenRules(engine, draft, build) {
 
   // Boots: when defensive ones are chosen, the danger behind them is the largest.
   if (build.bootSwapped && !manual.size) {
-    const physical = new Set(['Crit', 'On-Hit', 'Caster', 'AD Bruiser', 'AD Assassin']);
     const count = (test) => enemies.filter(test).reduce((n, e) => n + (fed.has(e.name) ? 2 : 1), 0);
-    const ad = count(e => physical.has(e.archetype));
+    const ad = count(e => PHYSICAL.has(e.archetype));
     const magicOrCc = Math.max(weight('cc'), weight('ap'));
     // An item in the build can already answer the physical or magic damage.
     const has = (need) => items.some(n => answers(need, n));

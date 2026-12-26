@@ -14,7 +14,7 @@ const EXPORTS = [
   'applyThreatsToBuild', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
   'findWrfExclusiveConflict', 'isWrfAntiHeal', 'isWrfAntiShield', 'healsInFights', 'shieldsInFights', 'hasAnswerableCc', 'dealsMagicDamage', 'isCritEnemyChamp', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
   'HEAVY_LOCKDOWN_CC', 'SUPPRESSION_CHAMPS', 'CC_IMMUNE_CHAMPS',
-  'RUNE_ICON_MAP', 'measuredLoss', 'divesOrBursts', 'harassesFromRange',
+  'RUNE_ICON_MAP', 'measuredLoss', 'divesOrBursts', 'harassesFromRange', 'HIGH_AS_ONHIT_NAMES',
 ];
 
 /** A fresh engine with its own state, using the given database object. */

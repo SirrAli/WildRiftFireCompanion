@@ -115,9 +115,9 @@ function answerNeeds(ctx) {
     .filter(need => sizes[need] > 0 && ANSWERS_LEFT[need].items[group])
     .filter(need => need !== 'ap' || sizes.ap >= CLEAR_MAGIC_DAMAGE);
   /** How many enemies an item of the build helps against, so the one that helps least makes room. */
-  ctx.usefulness = (name) => Math.max(0, ...active
+  ctx.usefulness = (name) => (isIdleItem(ctx, name) ? -1 : Math.max(0, ...active
     .filter(need => ANSWERS_LEFT[need].isAnswer(name, ITEMS_BY_NAME[name]?.stats || ''))
-    .map(need => sizes[need]));
+    .map(need => sizes[need])));
   ctx.runeNeeds = countRuneNeeds(ctx, sizes);
   // The spell comes first, because Cleanse can spare the build an item.
   const spellNote = chooseSpell(ctx, sizes);
