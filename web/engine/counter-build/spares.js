@@ -261,8 +261,8 @@ function suggestSpares(ctx) {
     // A few builds already hold most of what their class would swap in.
     if (cands.length < 2) {
       const more = {
-        ADC: [['Guardian Angel', 'FLEX REVIVE', 'Late-game Revive insurance for teamfights'], ['Bloodthirster', 'SUSTAIN', '+15% Lifesteal + Overheal Shield']],
-        AP: [['Cosmic Drive', 'KITE MS', '+300 HP + 25 AH + Move Speed to kite divers'], ["Liandry's Torment", '%HP BURN', '2% Max HP/s burn melts tanky frontline']],
+        ADC: [['Guardian Angel', 'FLEX REVIVE', 'Late-game Revive insurance for teamfights'], ['Bloodthirster', 'SUSTAIN', '+15% Lifesteal + Overheal Shield'], ['Immortal Shieldbow', 'VS BURST', 'Lifeline Shield + 25% Crit when low on health']],
+        AP: [['Cosmic Drive', 'KITE MS', '+300 HP + 25 AH + Move Speed to kite divers'], ["Liandry's Torment", '%HP BURN', '2% Max HP/s burn melts tanky frontline'], ['Infinity Orb', 'FLEX DAMAGE', '+110 AP + 15 Magic Pen to finish low-health targets']],
         TANK: [["Randuin's Omen", 'VS CRIT', '-30% Crit Damage taken + 75 Armor vs crit carries'], ["Dead Man's Plate", 'FLEX ARMOR', '+70 Armor + Move Speed to reach carries']]
       }[group] || [];
       more.forEach(([name, tag, reason], i) => addSpare(40 - i, name, tag, reason));

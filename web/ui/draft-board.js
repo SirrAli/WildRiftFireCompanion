@@ -805,6 +805,8 @@ function applyPickerSelection(name, opts = {}) {
       });
       recordChampPick('enemy', pickedObj.name, ENEMY_SLOT_LANES[targetIdx] || '');
     }
+    const replaced = state.enemies[targetIdx];
+    if (replaced && replaced !== pickedObj) state.fedEnemies.delete(replaced.name);
     state.enemies[targetIdx] = pickedObj;
     renderDraftBoard();
     refreshLiveAnalysisIfOpen();
