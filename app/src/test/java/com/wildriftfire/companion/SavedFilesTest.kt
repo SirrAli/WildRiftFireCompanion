@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -50,4 +52,32 @@ class SavedFilesTest {
             assertNull(saved("https://api.github.com/repos/SirrAli/WildRiftFireCompanion/contents/$folder/$file?ref=main"))
         }
     }
+
+    @Test
+    fun sameSchemaOlderCacheDoesNotHideNewBundledData() {
+        val bundled = requireNotNull(OtaDbHelper.readAssetDatabaseRevision(context))
+        val date = requireNotNull(bundled.syncedAt)
+        // Put the timestamp beyond the prefix, as in the real database.
+        database.writeText("{\"schemaVersion\":\"${bundled.schemaVersion}\",\"items\":[\"" +
+            "x".repeat(4_000) + "\"],\"syncedAt\":\"${date.minusSeconds(60)}\"}")
+        assertNull(OtaDbHelper.openPreferredLiveDatabase(context))
+
+        database.writeText("{\"schemaVersion\":\"${bundled.schemaVersion}\",\"items\":[\"" +
+            "x".repeat(4_000) + "\"],\"syncedAt\":\"${date.plusSeconds(60)}\"}")
+        assertNotNull(OtaDbHelper.openPreferredLiveDatabase(context))
+        assertFalse(OtaDbHelper.canInstallDatabase(context, OtaDbHelper.databaseRevision(bundled.schemaVersion, date.toString())))
+        assertTrue(OtaDbHelper.canInstallDatabase(context, OtaDbHelper.databaseRevision(bundled.schemaVersion, date.plusSeconds(120).toString())))
+    }
+
+    @Test
+    fun revisionComparisonUsesActualUtcInstantsAndRejectsUndatedSameSchema() {
+        fun rev(version: String, date: String) = OtaDbHelper.databaseRevision(version, date)
+        val baseline = rev("4.7.0", "2026-12-27T06:49:49.285574+00:00")
+        assertFalse(OtaDbHelper.isOlderDatabase(rev("4.7.0", "2026-12-27T08:49:49.285574+02:00"), baseline))
+        assertTrue(OtaDbHelper.isOlderDatabase(rev("4.7.0", "2026-12-27T06:49:49.285573Z"), baseline))
+        assertTrue(OtaDbHelper.isOlderDatabase(rev("4.7.0", ""), baseline))
+        assertTrue(OtaDbHelper.isOlderDatabase(rev("4.6.0", "2027-01-01T00:00:00Z"), baseline))
+        assertFalse(OtaDbHelper.isOlderDatabase(rev("4.8.0", "2026-12-26T00:00:00Z"), baseline))
+    }
+
 }

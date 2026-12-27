@@ -1383,10 +1383,11 @@ class MainActivity : AppCompatActivity() {
                         notifyOtaResult(false, "Invalid OTA JSON schema (missing items/champions).")
                         return@launch
                     }
-                    val remoteSchema = parsed.optString("schemaVersion", "")
-                    val bundledSchema = OtaDbHelper.readAssetSchemaVersion(this@MainActivity)
+                    val revision = OtaDbHelper.databaseRevision(
+                        parsed.optString("schemaVersion", ""), parsed.optString("syncedAt", "")
+                    )
                     var jsonUpdated = false
-                    if (bundledSchema.isEmpty() || remoteSchema.isEmpty() || OtaDbHelper.compareSemver(remoteSchema, bundledSchema) >= 0) {
+                    if (OtaDbHelper.canInstallDatabase(this@MainActivity, revision)) {
                         val tmp = File(filesDir, "master_wr_live.tmp")
                         val dst = File(filesDir, "master_wr_live.json")
                         tmp.writeText(body, Charsets.UTF_8)
@@ -1430,7 +1431,7 @@ class MainActivity : AppCompatActivity() {
                         notifyRunningOverlayRefresh(fullReload = true)
                 notifyOtaResult(true, "Synced Patch $patch (${champs.length()} champs, ${items.length()} items)$engSuffix")
                     } else {
-                        notifyOtaResult(true, "Bundled v$bundledSchema is already newer than GitHub OTA.")
+                        notifyOtaResult(true, "Current database and engine are not older than GitHub OTA.")
                     }
                 } catch (e: Exception) {
                     notifyOtaResult(false, "OTA sync error: ${e.message ?: "unknown"}")

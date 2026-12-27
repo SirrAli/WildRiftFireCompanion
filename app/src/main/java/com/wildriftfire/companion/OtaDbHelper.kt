@@ -2,46 +2,81 @@ package com.wildriftfire.companion
 
 import android.content.Context
 import android.net.Uri
+import android.util.JsonReader
+import android.util.JsonToken
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
+import java.time.Instant
+import java.time.OffsetDateTime
 
 object OtaDbHelper {
-    private val SCHEMA_REGEX = Regex("\"schemaVersion\"\\s*:\\s*\"([^\"]+)\"")
     private val ENGINE_VER_REGEX = Regex("OTA_ENGINE_VER\\s*:\\s*([0-9]+(?:\\.[0-9]+)*)")
 
-    private fun extractSchemaVersion(prefix: String): String {
-        return SCHEMA_REGEX.find(prefix)?.groupValues?.getOrNull(1).orEmpty()
+    internal data class DatabaseRevision(val schemaVersion: String, val syncedAt: Instant?)
+
+    internal fun databaseRevision(schemaVersion: String, syncedAt: String): DatabaseRevision {
+        // The Python sync writes offset-aware ISO timestamps, including fractional seconds.
+        val timestamp = runCatching { OffsetDateTime.parse(syncedAt).toInstant() }.getOrNull()
+        return DatabaseRevision(schemaVersion, timestamp)
     }
 
     internal fun extractHtmlEngineVersion(prefix: String): String {
         return ENGINE_VER_REGEX.find(prefix)?.groupValues?.getOrNull(1).orEmpty()
     }
 
-    internal fun readAssetSchemaVersion(context: Context): String {
+    // syncedAt is near the END of the large database, not in the first 2 KB. Read only top-level metadata,
+    // streaming past champions and items rather than materializing all of them again in the WebView.
+    private fun readDatabaseRevision(open: () -> InputStream): DatabaseRevision? {
         return try {
-            context.assets.open("master_wr_7.3g.json").use { input ->
-                val buf = ByteArray(2048)
-                val n = input.read(buf)
-                if (n > 0) extractSchemaVersion(String(buf, 0, n, Charsets.UTF_8)) else ""
+            open().bufferedReader(Charsets.UTF_8).use { input ->
+                JsonReader(input).use { reader ->
+                    var schema = ""
+                    var syncedAt = ""
+                    reader.beginObject()
+                    while (reader.hasNext()) {
+                        when (reader.nextName()) {
+                            "schemaVersion" -> if (reader.peek() == JsonToken.STRING) schema = reader.nextString() else reader.skipValue()
+                            "syncedAt" -> if (reader.peek() == JsonToken.STRING) syncedAt = reader.nextString() else reader.skipValue()
+                            else -> reader.skipValue()
+                        }
+                    }
+                    reader.endObject()
+                    databaseRevision(schema, syncedAt)
+                }
             }
         } catch (_: Exception) {
-            ""
+            null
         }
     }
 
-    private fun readFileSchemaVersion(file: File): String {
-        return try {
-            FileInputStream(file).use { input ->
-                val buf = ByteArray(2048)
-                val n = input.read(buf)
-                if (n > 0) extractSchemaVersion(String(buf, 0, n, Charsets.UTF_8)) else ""
-            }
-        } catch (_: Exception) {
-            ""
-        }
+    internal fun readAssetDatabaseRevision(context: Context): DatabaseRevision? =
+        readDatabaseRevision { context.assets.open("master_wr_7.3g.json") }
+
+    internal fun readAssetSchemaVersion(context: Context): String =
+        readAssetDatabaseRevision(context)?.schemaVersion.orEmpty()
+
+    private fun readFileDatabaseRevision(file: File): DatabaseRevision? =
+        readDatabaseRevision { FileInputStream(file) }
+
+    internal fun isOlderDatabase(candidate: DatabaseRevision, baseline: DatabaseRevision): Boolean {
+        if (candidate.schemaVersion.isBlank() && baseline.schemaVersion.isNotBlank()) return true
+        val order = compareSemver(candidate.schemaVersion, baseline.schemaVersion)
+        if (order != 0) return order < 0
+        val baselineTime = baseline.syncedAt ?: return false
+        val candidateTime = candidate.syncedAt ?: return true
+        return candidateTime.isBefore(baselineTime)
+    }
+
+    /** Never overwrite a newer bundled or downloaded database with a stale response of the same schema. */
+    internal fun canInstallDatabase(context: Context, candidate: DatabaseRevision): Boolean {
+        if (candidate.schemaVersion.isBlank()) return false
+        val bundled = readAssetDatabaseRevision(context)
+        val live = readFileDatabaseRevision(File(context.filesDir, "master_wr_live.json"))
+        return listOfNotNull(bundled, live).none { isOlderDatabase(candidate, it) }
     }
 
     internal fun compareSemver(a: String, b: String): Int {
@@ -75,17 +110,12 @@ object OtaDbHelper {
         val liveFile = File(context.filesDir, "master_wr_live.json")
         if (!liveFile.exists() || liveFile.length() <= 1000L) return null
 
-        val bundledVer = readAssetSchemaVersion(context)
-        val liveVer = readFileSchemaVersion(liveFile)
+        val bundled = readAssetDatabaseRevision(context)
+        val live = readFileDatabaseRevision(liveFile) ?: return null
 
-        // If bundled APK DB is newer than cached OTA file, clear stale cache and use bundled DB.
-        if (bundledVer.isNotEmpty() && (liveVer.isEmpty() || compareSemver(liveVer, bundledVer) < 0)) {
-            try {
-                liveFile.delete()
-            } catch (_: Exception) {
-            }
-            return null
-        }
+        // A higher schema wins; for the same schema, use the newest known sync time.
+        // Do not delete the file from this read path: an OTA writer may be replacing it concurrently.
+        if (live.schemaVersion.isBlank() || (bundled != null && isOlderDatabase(live, bundled))) return null
 
         return try {
             WebResourceResponse("application/json", "UTF-8", FileInputStream(liveFile))
