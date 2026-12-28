@@ -22,6 +22,46 @@ const TEAR_STACK_ITEMS = new Set([
   'Muramana', 'Manamune', "Seraph's Embrace", "Archangel's Staff",
   'Fimbulwinter', "Winter's Approach", 'Diadem of Songs', 'Whispering Circlet'
 ]);
+// The engine keeps fully stacked item identities for evidence, passives and swap rules.
+// Shop-facing views must point players at the purchasable precursor instead.
+const WRF_ITEM_PURCHASE_PATHS = [
+  ["Manamune", "Muramana", "mana"],
+  ["Archangel's Staff", "Seraph's Embrace", "mana"],
+  ["Winter's Approach", "Fimbulwinter", "mana"],
+  ["Whispering Circlet", "Diadem of Songs", "mana"],
+  ["Spectral Sickle", "Black Mist Scythe", "quest"],
+  ["Relic Shield", "Bulwark of the Mountain", "quest"],
+  ["Berserker's Greaves", "Gunmetal Greaves", "boots"],
+  ["Gluttonous Greaves", "Immortal Treads", "boots"],
+  ["Mercury's Treads", "Chainlaced Crushers", "boots"],
+  ["Plated Steelcaps", "Armored Advance", "boots"],
+  ["Boots of Dynamism", "Armorcrusher Boots", "boots"],
+  ["Ionian Boots of Lucidity", "Crimson Lucidity", "boots"],
+  ["Boots of Mana", "Spellslinger's Shoes", "boots"]
+];
+function getWrfItemPurchasePath(itemName) {
+  const pair = WRF_ITEM_PURCHASE_PATHS.find(([purchase, upgraded]) => purchase === itemName || upgraded === itemName);
+  return pair ? { purchase: pair[0], upgraded: pair[1], kind: pair[2] } : null;
+}
+function getShopItemName(itemName) {
+  return getWrfItemPurchasePath(itemName)?.purchase || itemName;
+}
+function getShopUpgradeLabel(itemName) {
+  const path = getWrfItemPurchasePath(itemName);
+  if (!path || itemName !== path.upgraded) return '';
+  return path.kind === 'boots' ? 'TIER 3 · 10:00+' : path.kind === 'quest' ? 'QUEST UPGRADE' : 'AUTO UPGRADE';
+}
+function getShopItemHint(itemName) {
+  const path = getWrfItemPurchasePath(itemName);
+  if (!path) return '';
+  if (path.kind === 'boots') {
+    const upgradeCost = ITEMS_BY_NAME[path.upgraded]?.cost - ITEMS_BY_NAME[path.purchase]?.cost;
+    return 'Buy ' + path.purchase + '; at 10:00+ buy upgrade to ' + path.upgraded
+      + (upgradeCost > 0 ? ' (+' + upgradeCost + 'g).' : '.');
+  }
+  return 'Buy ' + path.purchase + '; automatically upgrades to ' + path.upgraded
+    + (path.kind === 'quest' ? ' on completing Support Quest.' : ' at full Mana Charge.');
+}
 const SPELLBLADE_ITEMS = new Set([
   'Trinity Force', 'Divine Sunderer', 'Iceborn Gauntlet',
   'Lich Bane', 'Essence Reaver', 'Dusk and Dawn'

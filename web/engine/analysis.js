@@ -10,7 +10,21 @@ function computeLocalAnalysis() {
   const allyPartner = (state.myRole === 'Dragon' || state.myRole === 'Support') ? state.allyPartner : null;
   const allyPartnerSpell = allyPartner ? getEffectiveAllyPartnerSpell(allyPartner, state.myRole, state.allyPartnerSpell) : null;
   const top4 = computeTop3Counters(state.myRole, enemies, threats, allyPartner, enemySlots);
-  const champObj = state.myChamp || (top4[0] ? top4[0].champ : DB.champions[0]);
+  const locked = state.myChamp;
+  const lockUnavailable = locked && (enemies.some(e => e.name === locked.name)
+    || allyPartner?.name === locked.name || state.excludedCounters.has(locked.name));
+  const champObj = lockUnavailable ? null : (locked || top4[0]?.champ || null);
+  if (!champObj) {
+    return {
+      champ: null, enemyNames: enemies.map(e => e.name), threats: Array.from(threats),
+      top3: [], top4: [], altCounters: [], bestPartners: [], items: [], allyPartner, enemySlots,
+      unavailableReason: lockUnavailable
+        ? 'Locked champion is taken or banned. Unlock to choose an available counter.'
+        : state.poolOnly
+          ? 'No available champions in your pool for this lane. Change your pool or filters.'
+          : 'No available champions for this lane. Review taken/banned picks.'
+    };
+  }
   const activeCounterMeta = top4.find(p => p.champ.name === champObj.name) || null;
   const altCounters = top4.filter(p => p.champ.name !== champObj.name).slice(0, 3);
   const bestPartners = (state.myRole === 'Dragon' || state.myRole === 'Support')

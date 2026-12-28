@@ -102,10 +102,14 @@ function adaptToDraft(ctx) {
 
         // Scenario 3: Early Anti-Heal Pressure in Bot Lane (Ignite vs Non-Ignite Support)
         if (threatSet.has('healing')) {
+          const antiHealItem = items.find(x => isWrfAntiHeal(x.item))?.item;
+          const componentHint = antiHealItem ? getRushHint(antiHealItem) : '';
           if (allyHasIgnite) {
-            notes.push(`Bot Spell Sync (${allyPartner.name} • Ignite): Ally Ignite covers early 60% Anti-Heal in lane — finish Core #1–#2 before completing Mortal Reminder.`);
+            notes.push('Bot Spell Sync (' + allyPartner.name + ' • Ignite): Ally Ignite helps cut healing temporarily. ' +
+              (antiHealItem ? 'Plan ' + antiHealItem + ' according to the recommended build order.' : 'Reassess anti-heal if enemy healing remains decisive.'));
           } else {
-            notes.push(`Bot Spell Sync (${allyPartner.name} • ${allySecondSpell}): No Ignite in Bot Lane — rush Executioner's Calling (800g) early vs enemy healing.`);
+            notes.push('Bot Spell Sync (' + allyPartner.name + ' • ' + allySecondSpell + '): No ally Ignite. ' +
+              (componentHint ? componentHint + ' if early healing is decisive.' : antiHealItem ? 'Consider completing ' + antiHealItem + ' earlier if needed.' : 'Consider an anti-heal item suited to your build if healing remains decisive.'));
           }
         } else if (allyHasHeal && !myHasHeal && !threatSet.has('burst')) {
           const secondSp = spellsObj.find(s => s.name !== 'Flash')?.name || 'Barrier';

@@ -282,12 +282,13 @@ window.pinFromOverlayHeader = function () {
     runAnalysis({ scroll: false });
     r = state.lastAnalysis;
   }
-  if (r) {
+  if (r?.champ) {
     const p = buildOverlayPayloadFromAnalysis({ ...r, preferFullLoadout: !state.inGameFocus });
     const nativeSent = syncToAndroidSystemHud(p);
     updateHud(p, nativeSent);
     return;
   }
+  if (r && !r.champ) { showToast(r.unavailableReason); return; }
   if (window.AndroidBridge && typeof window.AndroidBridge.returnToOverlayBar === 'function') {
     window.AndroidBridge.returnToOverlayBar();
   }
@@ -301,16 +302,22 @@ function refreshLiveAnalysisIfOpen(opts = {}) {
   const prevBoot = state.lastAnalysis.bootT3 || '';
   const res = computeLocalAnalysis();
   state.lastAnalysis = res;
+  if (!res.champ) {
+    renderAnalyzerOutput(res, { scroll: false });
+    renderDraftBoard();
+    clearUnavailableDraftHud();
+    return true;
+  }
   const changedSlots = [];
   const changeLabels = [];
   (res.items || []).forEach((s, i) => {
     if (s.item !== prevItems[i]) {
       changedSlots.push(i);
-      changeLabels.push(`${s.item} (#${i + 1})`);
+      changeLabels.push(`${getShopItemName(s.item)} (#${i + 1})`);
     }
   });
   const bootChanged = (res.bootT3 || '') !== prevBoot;
-  if (bootChanged) changeLabels.push(`${res.bootT3} (T3)`);
+  if (bootChanged) changeLabels.push(`${getShopItemName(res.bootT3)} (Boots)`);
 
   renderAnalyzerOutput(res, {
     scroll: false,
@@ -351,8 +358,13 @@ function runAnalysis(opts = {}) {
   const res = computeLocalAnalysis();
   state.lastAnalysis = res;
   renderDraftBoard();
-  if (IS_OVERLAY_MODE) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
+  if (IS_OVERLAY_MODE && res.champ) syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(res));
   renderAnalyzerOutput(res, { scroll: shouldScroll, scrollTarget });
+  if (!res.champ) {
+    clearUnavailableDraftHud();
+    if (!IS_OVERLAY_MODE) showToast(res.unavailableReason);
+    return;
+  }
   const cntLabel = res.enemyNames.length ? ` vs ${res.enemyNames.length}/5 Enemies` : '';
   // In the floating window the message would cover the counter picks it announces.
   if (!IS_OVERLAY_MODE) showToast(`Computed ${res.champ.name} (${state.myRole})${cntLabel}!`);
@@ -370,6 +382,21 @@ function renderAnalyzerOutput(res, opts = {}) {
   const highlightSlotSet = new Set(Array.isArray(opts.highlightSlots) ? opts.highlightSlots : []);
   const highlightBoot = Boolean(opts.highlightBoot);
   const c = res.champ;
+  if (!c) {
+    const out = document.getElementById('analyzer-output');
+    if (!out) return;
+    out.innerHTML = '<div id="draft-hero-banner" class="rounded-xl p-3 bg-obsidian border border-hexGold/40 space-y-2">'
+      + '<div class="text-sm font-black text-hexGold">No eligible counter</div>'
+      + '<p class="text-xs text-champagne">' + escapeHtml(res.unavailableReason) + '</p>'
+      + (state.myChamp ? '<button type="button" data-action="unlock-my-champ" class="px-3 py-2 rounded-lg bg-card border border-hexCyan text-hexCyan text-xs font-bold">Unlock Champion</button>' : '')
+      + (state.poolOnly ? '<button type="button" data-action="toggle-pool-only" class="px-3 py-2 rounded-lg bg-card border border-hexGold text-hexGold text-xs font-bold">Show All Champions</button>' : '')
+      + (state.excludedCounters.size ? '<button type="button" data-action="clear-excluded-counters" class="px-3 py-2 rounded-lg bg-card border border-slate-700 text-champagne text-xs font-bold">Restore Excluded Picks</button>' : '')
+      + '</div>';
+    out.classList.remove('hidden');
+    updateDraftQuickNavVisibility();
+    if (shouldScroll) out.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
   const enemyCount = (res.enemyNames || []).length;
   // Over a game the small panel uses the bundled portrait instead of downloading splash art.
   const pickSplashUrl = (IS_OVERLAY_MODE || DD_UNAVAILABLE_CHAMPS.has(c.name) || !c.ddragonId) ? '' : `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${c.ddragonId}_0.jpg`;
@@ -438,6 +465,7 @@ function renderAnalyzerOutput(res, opts = {}) {
             <div class="text-[11px] font-extrabold uppercase text-hexCyan">Summoner Spells</div>
             ${res.spellSwapped ? '<span class="px-2 py-0.5 rounded bg-hexCyan text-obsidian text-[9px] font-black uppercase">SWAP</span>' : ''}
           </div>
+          <div class="text-[10px] text-slate-400">${res.activeBuildObj?.isCustom ? 'Saved loadout / matchup rules' : 'Guide / matchup rules'} · no measured spell win rates</div>
           <div class="flex items-start justify-center sm:justify-start gap-4">
             ${res.spellsObj.map(sp => renderSpellCircleTile(sp.name, { swapped: sp.swapped, oldSpell: sp.orig, reason: sp.reason })).join('')}
           </div>
@@ -481,21 +509,22 @@ function renderAnalyzerOutput(res, opts = {}) {
               <span class="absolute top-1 left-1.5 text-[8.5px] font-black ${s.swapped ? 'text-hexCyan' : 'text-slate-500'}">#${idx + 1}</span>
               ${s.swapped ? '<span class="absolute top-1 right-1 px-1 py-0.2 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase leading-tight">SW</span>' : ''}
               <div class="w-8 h-8 sm:w-9 sm:h-9 mt-2.5 rounded-lg overflow-hidden border ${s.swapped ? 'border-hexCyan' : 'border-hexGold/60'} bg-cardLight shrink-0">
-                ${renderItemImg(s.item)}
+                ${renderItemImg(getShopItemName(s.item))}
               </div>
-              <div class="text-[10px] font-extrabold text-champagne leading-tight line-clamp-2 w-full">${escapeHtml(s.item)}</div>
+              <div class="text-[10px] font-extrabold text-champagne leading-tight line-clamp-2 w-full">${escapeHtml(getShopItemName(s.item))}</div>
+                  ${getWrfItemPurchasePath(s.item) ? `<div class="text-[9px] text-hexCyan leading-tight">→ ${escapeHtml(getWrfItemPurchasePath(s.item).upgraded)}</div>` : ''}
               ${itemWhy(s.why)}
             </button>
           `).join('')}
 
           <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" data-slot="boots" class="rounded-xl p-1.5 sm:p-2 bg-obsidian/90 border ${res.bootSwapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} ${highlightBoot ? 'slot-changed-flash' : ''} flex flex-col items-center text-center gap-1 relative transition min-w-0">
-            <span class="absolute top-1 left-1.5 text-[8.5px] font-black ${res.bootSwapped ? 'text-hexCyan' : 'text-hexGold'}">T3</span>
+            <span class="absolute top-1 left-1.5 text-[8.5px] font-black ${res.bootSwapped ? 'text-hexCyan' : 'text-hexGold'}">T2</span>
             ${res.bootSwapped ? '<span class="absolute top-1 right-1 px-1 py-0.2 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase leading-tight">SW</span>' : ''}
             <div class="w-8 h-8 sm:w-9 sm:h-9 mt-2.5 rounded-lg overflow-hidden border ${res.bootSwapped ? 'border-hexCyan' : 'border-hexGold/60'} bg-cardLight shrink-0">
-              ${renderItemImg(res.bootT3)}
+              ${renderItemImg(getShopItemName(res.bootT3))}
             </div>
-            <div class="text-[10px] font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-tight line-clamp-2 w-full">${escapeHtml(res.bootT3)}</div>
-            <div class="text-[8.5px] text-slate-400 truncate w-full">${escapeHtml(res.bootT2)}</div>
+            <div class="text-[10px] font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-tight line-clamp-2 w-full">${escapeHtml(getShopItemName(res.bootT3))}</div>
+            <div class="text-[8.5px] text-slate-400 leading-tight w-full">10:00+ → ${escapeHtml(res.bootT3)}</div>
             ${itemWhy(res.bootWhy)}
           </button>
         </div>
@@ -508,13 +537,14 @@ function renderAnalyzerOutput(res, opts = {}) {
             <div id="draft-spare-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
               ${res.spareItems.map((sp, spIdx) => `
                 <button type="button" data-action="apply-spare-swap" data-spare-idx="${spIdx}" class="p-1.5 rounded-xl bg-obsidian/90 border border-amber-400/35 hover:border-hexCyan hover:bg-hexCyan/10 flex items-center gap-2 text-left transition min-w-0">
-                  <div class="w-7 h-7 rounded-lg overflow-hidden border border-amber-400/70 bg-cardLight shrink-0">${renderItemImg(sp.item)}</div>
+                  <div class="w-7 h-7 rounded-lg overflow-hidden border border-amber-400/70 bg-cardLight shrink-0">${renderItemImg(getShopItemName(sp.item))}</div>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-[11px] font-black text-champagne truncate">${escapeHtml(sp.item)}</span>
+                      <span class="text-[11px] font-black text-champagne truncate">${escapeHtml(getShopItemName(sp.item))}</span>
                       <span class="px-1.5 py-0.2 rounded bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[8px] font-black uppercase shrink-0">${escapeHtml(sp.tag)}</span>
                     </div>
                     <div class="text-[9px] text-hexCyan font-bold truncate">⇄ Slot #${sp.targetIdx + 1} (${escapeHtml(sp.replaceItem)})</div>
+                    ${getWrfItemPurchasePath(sp.item) ? `<div class="text-[9px] text-hexCyan leading-tight">→ ${escapeHtml(getWrfItemPurchasePath(sp.item).upgraded)}</div>` : ''}
                     <div class="text-[9px] text-slate-400 leading-tight line-clamp-1">${escapeHtml(sp.reason)}</div>
                   </div>
                 </button>

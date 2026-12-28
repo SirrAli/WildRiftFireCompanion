@@ -43,7 +43,11 @@ function chooseSpell(ctx, sizes) {
   if (has('cc') && (group === 'ADC' || effArchetype === 'AP Mage' || effArchetype === 'AP Assassin') && !CC_IMMUNE_CHAMPS.has(champObj.name)) {
     const cleansable = draftEnemyList.filter(e => cleansableSeconds(e) > 0);
     const isMarked = draftCtx?.manualThreats?.has('cc');
-    if (draftEnemyList.length === 0 || isMarked || (cleansable.length && isHeavyCcTeam(draftEnemyList, draftCtx))) {
+    // A hypothetical or incomplete draft can still have unknown cleansable threats.
+    // In a complete draft, a generic CC mark must not invent a cleansable target.
+    const unknownEnemies = draftEnemyList.length < ENEMY_SLOT_LANES.length;
+    if ((cleansable.length && isHeavyCcTeam(draftEnemyList, draftCtx))
+        || (unknownEnemies && (isMarked || draftEnemyList.length === 0))) {
       return swap('Hard CC', 'Cleanse', 'Removes cleansable CC & grants 0.25s CC immunity.', ['Barrier', 'Ghost', 'Ignite', 'Heal']);
     }
   }

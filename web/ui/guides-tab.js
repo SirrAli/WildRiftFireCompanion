@@ -68,13 +68,13 @@ function renderChampionGrid() {
     const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
     const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
     const coreIcons = b.core.map((item, idx) => `
-      <button type="button" data-action="inspect-item" data-item="${escapeHtml(item)}" class="w-10 h-10 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-hexGold/55 hover:border-hexCyan bg-obsidian shrink-0 shadow-sm transition" title="${idx + 1}. ${escapeHtml(item)} (tap for stats)">
-        ${renderItemImg(item)}
+      <button type="button" data-action="inspect-item" data-item="${escapeHtml(item)}" class="w-10 h-10 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-hexGold/55 hover:border-hexCyan bg-obsidian shrink-0 shadow-sm transition" title="${idx + 1}. ${escapeHtml(getShopItemHint(item) || item)} (tap for stats)">
+        ${renderItemImg(getShopItemName(item))}
       </button>
     `).join('');
     const bootIcon = `
-      <button type="button" data-action="inspect-item" data-item="${escapeHtml(b.bootT3)}" class="w-10 h-10 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-hexCyan/75 hover:border-hexGold bg-obsidian shrink-0 shadow-sm transition" title="T3: ${escapeHtml(b.bootT3)}">
-        ${renderItemImg(b.bootT3)}
+      <button type="button" data-action="inspect-item" data-item="${escapeHtml(b.bootT3)}" class="w-10 h-10 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-hexCyan/75 hover:border-hexGold bg-obsidian shrink-0 shadow-sm transition" title="${escapeHtml(getShopItemHint(b.bootT3) || b.bootT3)}">
+        ${renderItemImg(getShopItemName(b.bootT3))}
       </button>
     `;
 

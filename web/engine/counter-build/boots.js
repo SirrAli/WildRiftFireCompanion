@@ -61,7 +61,7 @@ function chooseBoots(ctx) {
 
       if (danger === 'cc' || danger === 'ap') {
         const reason = danger === 'cc'
-          ? `30% Tenacity + MR vs heavy CC (${draftCcCount} CC).`
+          ? (draftManual.has('cc') ? '30% Tenacity + MR (player-marked CC priority).' : `30% Tenacity + MR vs heavy CC (${draftCcCount} CC).`)
           : `+30 MR + Magic Shield vs heavy AP (${draftApCount} AP${draftApBurstCount >= 2 ? `, ${draftApBurstCount} AP burst` : ''}).`;
         const msg = setCounterBoots("Mercury's Treads", 'Chainlaced Crushers', reason);
         notes.push(`Boots: ${msg} (${reason.replace(/\.$/, '')}).`);
