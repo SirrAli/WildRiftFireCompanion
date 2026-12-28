@@ -18,17 +18,18 @@ function buildAndroidOverlayPayload(payload) {
   const c = CHAMPS_BY_NAME[payload.champion];
   const champUrls = getChampUrls(c);
   const makeSlot = (name, isBoot, isSwapped, customTip = '') => {
-    const urls = getItemUrls(name);
+    const shopName = getShopItemName(name);
+    const urls = getItemUrls(shopName);
     return {
-      name: String(name || ''),
+      name: String(shopName || ''),
       url: urls.primary,
       fallbackUrl: urls.fallback,
-      initials: getInitials(name),
-      tier: isBoot ? 'III' : '',
+      initials: getInitials(shopName),
+      tier: isBoot ? (getWrfItemPurchasePath(name)?.kind === 'boots' ? 'II' : 'III') : '',
       isWr: !urls.primary,
       isBoot: Boolean(isBoot),
       isSwapped: Boolean(isSwapped),
-      rushTip: customTip || getRushHint(name)
+      rushTip: [getShopItemHint(name), customTip || getRushHint(name)].filter(Boolean).join(' • ')
     };
   };
   const makeRuneSlot = (entry) => {
@@ -122,6 +123,7 @@ function buildAndroidOverlayPayload(payload) {
 }
 
 function buildOverlayPayloadFromAnalysis(res) {
+  if (!res?.champ) return null;
   const bObj = res.activeBuildObj || res.champ.build;
   const runeList = [
     { name: res.keystone, swapped: false },
@@ -194,11 +196,12 @@ let draftUnderBase = null;
 function draftPicks() {
   const name = c => c?.name || '';
   return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell,
-    state.enemies.map(name), [...state.fedEnemies], [...state.manualThreats], [...state.excludedCounters]]);
+    state.enemies.map(name), [...state.fedEnemies], [...state.manualThreats], [...state.excludedCounters], state.poolOnly, [...(state.favorites || [])].sort()]);
 }
 const barKeepsBase = () => draftUnderBase === draftPicks();
 
 function syncToAndroidSystemHud(payload) {
+  if (!payload?.champion) return false;
   draftUnderBase = null;
   if (window.AndroidBridge && typeof window.AndroidBridge.pinToOverlay === 'function') {
     const data = buildAndroidOverlayPayload(payload);
@@ -209,6 +212,7 @@ function syncToAndroidSystemHud(payload) {
 }
 
 function syncOverlayPayloadSilent(payload) {
+  if (!payload?.champion) return;
   draftUnderBase = null;
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.updateOverlayPayload === 'function') {
@@ -275,12 +279,23 @@ window.onLiveRankStatsSynced = function (success, payloadOrMsg, silent) {
   }
 };
 
+// Only clear the automatic overlay in its own WebView. Do not reset the main app draft.
+function clearUnavailableDraftHud() {
+  if (barKeepsBase()) return;
+  if (IS_OVERLAY_MODE) {
+    try { window.AndroidBridge?.clearOverlayHud?.(); } catch (_) {}
+    updateHud(null);
+  } else if (state.hudData && !window.AndroidBridge?.pinToOverlay) {
+    updateHud(null);
+  }
+}
 function updateHud(payload, startMinimized = false) {
   state.hudData = payload;
   const hud = document.getElementById('floating-hud');
   const hasNativeOverlay = Boolean(window.AndroidBridge && typeof window.AndroidBridge.pinToOverlay === 'function');
+  if (!hud) return;
   if (!IS_OVERLAY_MODE && !hasNativeOverlay && payload) hud.classList.remove('hidden');
-  else if (hasNativeOverlay) hud.classList.add('hidden');
+  else hud.classList.add('hidden');
   if (!payload) return;
 
   const c = CHAMPS_BY_NAME[payload.champion];
@@ -294,12 +309,12 @@ function updateHud(payload, startMinimized = false) {
   document.getElementById('hud-orb-icon').innerHTML = imgHtml;
 
   const coreHtml = payload.items.slice(0, 5).map((item, idx) => `
-    <div class="relative w-9 h-9 rounded-lg overflow-hidden border border-hexGold/55 bg-cardLight shrink-0" title="#${idx + 1}: ${escapeHtml(item)}">
-      ${renderItemImg(item)}
+    <div class="relative w-9 h-9 rounded-lg overflow-hidden border border-hexGold/55 bg-cardLight shrink-0" title="#${idx + 1}: ${escapeHtml(getShopItemHint(item) || item)}">
+      ${renderItemImg(getShopItemName(item))}
       <span class="absolute bottom-0 right-0 px-1 bg-obsidian/90 text-hexCyan text-[8px] font-black rounded-tl">${idx + 1}</span>
     </div>
   `).join('');
-  const bootHtml = `<div class="relative w-9 h-9 rounded-lg overflow-hidden border border-hexCyan bg-cardLight shrink-0" title="T3: ${escapeHtml(payload.bootT3)}">${renderItemImg(payload.bootT3)}</div>`;
+  const bootHtml = `<div class="relative w-9 h-9 rounded-lg overflow-hidden border border-hexCyan bg-cardLight shrink-0" title="${escapeHtml(getShopItemHint(payload.bootT3) || payload.bootT3)}">${renderItemImg(getShopItemName(payload.bootT3))}</div>`;
   document.getElementById('hud-slots').innerHTML = coreHtml + bootHtml;
 
   document.getElementById('hud-expanded').classList.toggle('hidden', startMinimized);

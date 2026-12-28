@@ -130,7 +130,7 @@ function renderItemsGrid() {
                   ${renderItemImg(it.name)}
                 </div>
                 <span class="text-[10px] font-extrabold text-champagne text-center leading-tight line-clamp-2">${escapeHtml(it.name)}</span>
-                <span class="text-[9px] font-bold text-hexGold">${it.cost}g</span>
+                <span class="text-[9px] font-bold text-hexGold">${getShopUpgradeLabel(it.name) || `${it.cost}g`}</span>
               </button>
             `).join('')}
           </div>
@@ -162,7 +162,7 @@ function renderItemsGrid() {
           <div class="text-xs sm:text-sm font-black text-champagne truncate">${escapeHtml(it.name)}</div>
           <div class="flex items-center gap-1 shrink-0">
             ${it.tier ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-black ${tierBadgeClass(it.tier)}">${escapeHtml(it.tier)}</span>` : ''}
-            <span class="px-1.5 py-0.5 rounded bg-hexGold/20 text-hexGold text-[10px] font-black">${it.cost}g</span>
+            <span class="px-1.5 py-0.5 rounded bg-hexGold/20 text-hexGold text-[10px] font-black">${getShopUpgradeLabel(it.name) || `${it.cost}g`}</span>
           </div>
         </div>
         <div class="text-[11px] font-bold text-hexCyan truncate">${escapeHtml(it.stats)}</div>

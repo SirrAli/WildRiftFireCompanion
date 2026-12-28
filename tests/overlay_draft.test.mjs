@@ -30,7 +30,7 @@ function openWindow(store, { overlay = true, minutesLater = 0 } = {}) {
 
 function draftTwoEnemies(store) {
   const { state, saveOverlayDraft } = openWindow(store);
-  Object.assign(state, { myRole: 'Mid', lastAnalysis: {} });
+  Object.assign(state, { myRole: 'Mid', lastAnalysis: {}, poolOnly: true });
   state.enemies[3] = CHAMPS.Jinx;
   state.enemies[4] = CHAMPS.Thresh;
   state.fedEnemies.add('Jinx');
@@ -43,6 +43,7 @@ test('a window closed by mistake opens again with its draft and result', () => {
   const { state } = openWindow(store, { minutesLater: 2 });
   assert.deepEqual([...state.enemies].map(e => e?.name), [undefined, undefined, undefined, 'Jinx', 'Thresh']);
   assert.equal(state.myRole, 'Mid');
+  assert.equal(state.poolOnly, true);
   assert.deepEqual([...state.fedEnemies], ['Jinx']);
   assert.ok(state.lastAnalysis);
 });

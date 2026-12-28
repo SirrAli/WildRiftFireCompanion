@@ -387,7 +387,7 @@ function renderDraftBoard() {
     threatsBadge.classList.toggle('hidden', activeCount === 0);
     if (activeCount > 0) threatsBadge.textContent = `${activeCount} Active`;
   }
-  if (computeWrap) computeWrap.classList.toggle('hidden', inGame && Boolean(state.lastAnalysis));
+  if (computeWrap) computeWrap.classList.toggle('hidden', inGame && Boolean(state.lastAnalysis?.champ));
   if (enemyCol) {
     enemyCol.classList.toggle('p-4', !inGame);
     enemyCol.classList.toggle('sm:p-5', !inGame);

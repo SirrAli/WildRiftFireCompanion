@@ -41,8 +41,7 @@ function renderGuideModal() {
   const modalLane = roleKey === 'primary' ? (c.lanes[0] || '') : roleKey;
   const b = getEffectiveBuild(c, roleKey, modalLane);
   const mode = state.activeModalSwap;
-  const threatSet = mode === 'base' ? new Set() : new Set([mode]);
-  const res = applyThreatsToBuild(c, threatSet, roleKey, { myRole: modalLane, enemies: [], allyPartner: null, manualThreats: threatSet, fedEnemies: new Set() });
+  const res = previewCounterBuild(c, mode, roleKey);
   const extraLanes = (c.lanes || []).slice(1);
   const altKeys = Array.from(new Set([...(c.altBuilds ? Object.keys(c.altBuilds) : []), ...extraLanes])).filter(k => k !== c.lanes[0]);
   const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
@@ -266,27 +265,28 @@ function renderGuideModal() {
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             ${res.items.map((s, idx) => {
-              const itMeta = ITEMS_BY_NAME[s.item];
+              const itMeta = ITEMS_BY_NAME[getShopItemName(s.item)];
               return `
                 <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" style="--slot-i:${idx}" class="slot-pop-in rounded-xl p-3 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} flex flex-col items-center text-center gap-2 relative transition">
                   <span class="absolute top-2 left-2 text-[10px] font-black ${s.swapped ? 'text-hexCyan' : 'text-slate-500'}">#${idx + 1}</span>
                   ${s.swapped ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-hexCyan text-obsidian text-[8px] font-black uppercase">SWAP</span>' : (itMeta ? `<span class="absolute top-2 right-2 text-[9px] font-bold text-hexGold">${itMeta.cost}g</span>` : '')}
                   <div class="w-12 h-12 mt-3 rounded-xl overflow-hidden border-2 ${s.swapped ? 'border-hexCyan' : 'border-hexGold/55'} bg-cardLight shrink-0">
-                    ${renderItemImg(s.item)}
+                    ${renderItemImg(getShopItemName(s.item))}
                   </div>
-                  <div class="text-xs font-extrabold text-champagne leading-snug">${escapeHtml(s.item)}</div>
+                  <div class="text-xs font-extrabold text-champagne leading-snug">${escapeHtml(getShopItemName(s.item))}</div>
+                  ${getWrfItemPurchasePath(s.item) ? `<div class="text-[9px] text-hexCyan leading-tight">→ ${escapeHtml(getWrfItemPurchasePath(s.item).upgraded)}</div>` : ''}
                   ${itemWhy(s.why)}
                 </button>`;
             }).join('')}
 
             <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" class="rounded-xl p-3 bg-obsidian/90 border ${res.bootSwapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} flex flex-col items-center text-center gap-2 relative transition">
-              <span class="absolute top-2 left-2 text-[10px] font-black ${res.bootSwapped ? 'text-hexCyan' : 'text-hexGold'}">T3</span>
+              <span class="absolute top-2 left-2 text-[10px] font-black ${res.bootSwapped ? 'text-hexCyan' : 'text-hexGold'}">T2</span>
               ${res.bootSwapped ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-hexCyan text-obsidian text-[8px] font-black uppercase">SWAP</span>' : ''}
               <div class="w-12 h-12 mt-3 rounded-xl overflow-hidden border-2 ${res.bootSwapped ? 'border-hexCyan' : 'border-hexGold/55'} bg-cardLight shrink-0">
-                ${renderItemImg(res.bootT3)}
+                ${renderItemImg(getShopItemName(res.bootT3))}
               </div>
-              <div class="text-xs font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-snug">${escapeHtml(res.bootT3)}</div>
-              <div class="text-[10px] text-slate-400 leading-tight">From ${escapeHtml(res.bootT2)}</div>
+              <div class="text-xs font-extrabold ${res.bootSwapped ? 'text-hexCyan' : 'text-champagne'} leading-snug">${escapeHtml(getShopItemName(res.bootT3))}</div>
+              <div class="text-[10px] text-slate-400 leading-tight">10:00+ → ${escapeHtml(res.bootT3)}</div>
               ${itemWhy(res.bootWhy)}
             </button>
           </div>
@@ -324,7 +324,7 @@ function renderGuideModal() {
               <div class="flex items-center gap-2 bg-card/70 px-2.5 py-2 rounded-xl border border-hexCyan/30">
                 <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT2)}" class="w-9 h-9 rounded-lg overflow-hidden border border-slate-500 bg-cardLight shrink-0" title="${escapeHtml(res.bootT2)}">${renderItemImg(res.bootT2)}</button>
                 <span class="text-hexCyan font-black text-xs">→</span>
-                <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" class="w-9 h-9 rounded-lg overflow-hidden border border-hexGold bg-cardLight shrink-0" title="${escapeHtml(res.bootT3)}">${renderItemImg(res.bootT3)}</button>
+                <button type="button" data-action="inspect-item" data-item="${escapeHtml(res.bootT3)}" class="w-9 h-9 rounded-lg overflow-hidden border border-hexGold bg-cardLight shrink-0" title="${escapeHtml(getShopItemHint(res.bootT3) || res.bootT3)}">${renderItemImg(getShopItemName(res.bootT3))}</button>
               </div>
             </div>
             ${getCounteredBy(c, modalLane).length ? `

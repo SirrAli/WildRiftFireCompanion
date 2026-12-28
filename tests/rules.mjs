@@ -166,7 +166,7 @@ function brokenSpell(engine, draft, build, activeNeeds, weight) {
   if (build.effectiveGroup !== 'ADC' && !isMage) return [];
   const lockdown = enemies.filter(e => e && engine.cleansableSeconds(e) > 0);
   const wantsCleanse = !engine.CC_IMMUNE_CHAMPS.has(champ.name)
-    && (manual.has('cc') || (lockdown.length > 0 && isHeavyCc(engine, draft)));
+    && ((manual.has('cc') && enemies.filter(Boolean).length < 5) || (lockdown.length > 0 && isHeavyCc(engine, draft)));
   if (wantsCleanse !== (spell === 'Cleanse')) return [['Cleanse without lockdown, or lockdown without Cleanse', sizes]];
   if (wantsCleanse) return [];
   if (size('burst') && ['Ghost', 'Heal'].includes(spell)) return [['a carry without Barrier against burst', sizes]];

@@ -40,17 +40,9 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
     || enemyNames.has(c.name)
     || Boolean(allyPartner && c.name === allyPartner.name);
 
-  let candidates = DB.champions.filter(c => c.lanes.includes(role) && !isUnavailable(c));
-  if (candidates.length === 0) {
-    candidates = DB.champions.filter(c => c.lanes.includes(role) && !enemyNames.has(c.name));
-  }
-  if (candidates.length === 0) {
-    candidates = DB.champions.filter(c => c.lanes.includes(role));
-  }
-  if (state.poolOnly && state.favorites.size) {
-    const poolCands = candidates.filter(c => state.favorites.has(c.name));
-    if (poolCands.length > 0) candidates = poolCands;
-  }
+  // Hard availability constraints never relax, even when no candidate remains.
+  const candidates = DB.champions.filter(c => c.lanes.includes(role) && !isUnavailable(c)
+    && (!state.poolOnly || state.favorites.has(c.name)));
 
   const laneOpponent = (slottedEnemies.find(x => x.slotLane === role)
     || slottedEnemies.find(x => !x.slotLane && (x.champ.lanes || []).includes(role)))?.champ || null;

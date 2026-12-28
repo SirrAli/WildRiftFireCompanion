@@ -745,7 +745,7 @@ async function initApp() {
     } else if (action === 'inspect-item') {
       e.stopPropagation();
       const { slot } = el.dataset, shown = state.lastAnalysis;
-      openItemModal(el.dataset.item, slot && shown ? (slot === 'boots' ? shown.bootWhy : shown.items[slot]?.why) : null);
+      openItemModal(el.dataset.item, slot && shown ? (slot === 'boots' ? shown.bootWhy : shown.items?.[slot]?.why) : null);
     } else if (action === 'inspect-rune') {
       e.stopPropagation();
       openRuneModal(el.dataset.rune);
@@ -938,10 +938,11 @@ async function initApp() {
         showToast(`⚡ Swapped #${targetIdx + 1} ${prevSlot.item} → ${sp.item} (HUD synced)!`);
       }
     } else if (action === 'clear-spare-swap') {
-      if (state.lastAnalysis) {
+      if (state.lastAnalysis?.champ) {
         const fresh = computeLocalAnalysis();
         state.lastAnalysis = fresh;
         renderAnalyzerOutput(fresh, { scroll: false });
+        if (!fresh.champ) { clearUnavailableDraftHud(); return; }
         try { syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(fresh)); } catch (_) {}
         showToast('↺ Restored recommended Counter-Build!');
       }
@@ -1001,6 +1002,7 @@ async function initApp() {
         renderLaneFilters();
         renderChampionGrid();
         renderDraftBoard();
+        if (state.poolOnly) refreshLiveAnalysisIfOpen();
         if (state.activeModalChamp && !document.getElementById('guide-modal').classList.contains('hidden')) {
           renderGuideModal();
         }
@@ -1340,7 +1342,7 @@ async function initApp() {
         }
         renderDraftBoard();
         runAnalysis({ scroll: false });
-        showToast(`🚫 ${nm} marked Taken/Banned — promoted next counter!`);
+        showToast(`🚫 ${nm} marked Taken/Banned${state.lastAnalysis?.champ ? ' — promoted next counter!' : ' — no eligible counter.'}`);
       }
     } else if (action === 'restore-counter-pick') {
       e.stopPropagation();
@@ -1361,7 +1363,7 @@ async function initApp() {
       runAnalysis({ scroll: true });
     } else if (action === 'send-analysis-hud') {
       const r = state.lastAnalysis;
-      if (r) {
+      if (r?.champ) {
         const p = buildOverlayPayloadFromAnalysis({ ...r, preferFullLoadout: !state.inGameFocus });
         const nativeSent = syncToAndroidSystemHud(p);
         updateHud(p, nativeSent);

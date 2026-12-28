@@ -114,6 +114,7 @@ function renderEditorItemPickerBody() {
         ${isCurrent ? '<span class="absolute top-0.5 right-0.5 px-1 rounded bg-hexCyan text-obsidian text-[7px] font-black">CUR</span>' : (isInOtherSlot ? '<span class="absolute top-0.5 right-0.5 px-1 rounded bg-hexGold/80 text-obsidian text-[7px] font-black">IN</span>' : '')}
         <div class="w-9 h-9 rounded-lg overflow-hidden border border-hexGold/45 bg-cardLight shrink-0">${renderItemImg(it.name)}</div>
         <span class="text-[9px] font-bold text-champagne leading-tight line-clamp-2 w-full">${escapeHtml(it.name)}</span>
+        ${getShopItemName(it.name) !== it.name ? `<span class="text-[9px] text-hexCyan leading-tight">From ${escapeHtml(getShopItemName(it.name))}</span>` : ''}
       </button>`;
   }).join('');
 }
@@ -178,8 +179,9 @@ function renderBuildEditor() {
               <div class="flex flex-col gap-1 min-w-0">
                 <button type="button" data-action="editor-open-item-slot" data-slot="${idx}" class="relative p-2 rounded-xl border ${active ? 'border-hexCyan bg-hexCyan/15 ring-2 ring-hexCyan/60' : 'border-slate-700/80 bg-obsidian hover:border-hexGold'} flex flex-col items-center text-center gap-1 transition">
                   <span class="absolute top-1 left-1 text-[8px] font-black ${active ? 'text-hexCyan' : 'text-slate-500'}">#${idx + 1}</span>
-                  <div class="w-10 h-10 mt-2 rounded-lg overflow-hidden border border-hexGold/55 bg-cardLight shrink-0">${renderItemImg(itName)}</div>
-                  <span class="text-[9px] font-bold text-champagne leading-tight line-clamp-2 w-full">${escapeHtml(itName)}</span>
+                  <div class="w-10 h-10 mt-2 rounded-lg overflow-hidden border border-hexGold/55 bg-cardLight shrink-0">${renderItemImg(getShopItemName(itName))}</div>
+                  <span class="text-[9px] font-bold text-champagne leading-tight line-clamp-2 w-full">${escapeHtml(getShopItemName(itName))}</span>
+                  ${getWrfItemPurchasePath(itName) ? `<span class="text-[9px] text-hexCyan leading-tight">→ ${escapeHtml(getWrfItemPurchasePath(itName).upgraded)}</span>` : ''}
                 </button>
                 <div class="grid grid-cols-2 gap-1">
                   <button type="button" data-action="editor-move-item" data-slot="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} class="py-1 rounded-lg bg-obsidian border border-slate-800 text-[10px] font-black ${idx === 0 ? 'text-slate-700 opacity-40' : 'text-slate-300 hover:border-hexCyan hover:text-hexCyan'}">‹</button>
@@ -213,10 +215,10 @@ function renderBuildEditor() {
             const sel = ed.bootT3 === bp.t3 || ed.bootT2 === bp.t2;
             return `
               <button type="button" data-action="editor-pick-boot" data-t2="${escapeHtml(bp.t2)}" data-t3="${escapeHtml(bp.t3)}" class="p-2 rounded-xl border ${sel ? 'border-hexCyan bg-hexCyan/15 shadow-cyanGlow' : 'border-slate-700/80 bg-obsidian hover:border-hexGold'} flex items-center gap-2 text-left transition min-w-0">
-                <div class="w-8 h-8 rounded-lg overflow-hidden border border-hexGold/55 bg-cardLight shrink-0">${renderItemImg(bp.t3)}</div>
+                <div class="w-8 h-8 rounded-lg overflow-hidden border border-hexGold/55 bg-cardLight shrink-0">${renderItemImg(bp.t2)}</div>
                 <div class="min-w-0">
-                  <div class="text-[10px] font-black ${sel ? 'text-hexCyan' : 'text-champagne'} truncate">${escapeHtml(bp.t3)}</div>
-                  <div class="text-[8px] font-semibold text-slate-400 truncate">${escapeHtml(bp.tag)}</div>
+                  <div class="text-[10px] font-black ${sel ? 'text-hexCyan' : 'text-champagne'} truncate">${escapeHtml(bp.t2)}</div>
+                  <div class="text-[8px] font-semibold text-slate-400 truncate">10:00+ → ${escapeHtml(bp.t3)}</div>
                 </div>
               </button>`;
           }).join('')}
