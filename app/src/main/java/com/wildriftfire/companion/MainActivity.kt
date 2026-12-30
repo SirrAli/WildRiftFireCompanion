@@ -124,11 +124,12 @@ class MainActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): Boolean {
-                    val uri = request.url ?: return false
-                    if (uri.host == "appassets.androidplatform.net") {
+                    val uri = request.url ?: return true
+                    if (uri.scheme == "https" && uri.encodedAuthority == "appassets.androidplatform.net" &&
+                        uri.encodedPath == "/assets/wrf_companion.html") {
                         return false
                     }
-                    openInExternalBrowser(uri.toString())
+                    if (request.isForMainFrame && uri.host != "appassets.androidplatform.net") openInExternalBrowser(uri.toString())
                     return true
                 }
 
@@ -1366,7 +1367,7 @@ class MainActivity : AppCompatActivity() {
                     val targetUrl = url.ifBlank {
                         "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/master_wr_7.3g.json"
                     }
-                    if (!OtaFetch.isOwnUpdate(targetUrl)) {
+                    if (targetUrl != OtaFetch.DATABASE) {
                         notifyOtaResult(false, "Updates only come from this app's own GitHub page.")
                         return@launch
                     }
@@ -1391,40 +1392,34 @@ class MainActivity : AppCompatActivity() {
                         val tmp = File(filesDir, "master_wr_live.tmp")
                         val dst = File(filesDir, "master_wr_live.json")
                         tmp.writeText(body, Charsets.UTF_8)
-                        if (!tmp.renameTo(dst)) {
-                            dst.delete()
-                            tmp.renameTo(dst)
-                        }
+                        check(tmp.renameTo(dst)) { "Could not replace database" }
                         jsonUpdated = true
                     }
                     // Also check sibling Hot-OTA HTML Engine (wrf_companion.html) — zero APK rebuild needed!
                     var engineUpdVer = ""
                     try {
-                        val htmlUrl = if (targetUrl.endsWith("master_wr_7.3g.json")) {
-                            targetUrl.substring(0, targetUrl.length - "master_wr_7.3g.json".length) + "wrf_companion.html"
-                        } else {
-                            "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/wrf_companion.html"
-                        }
-                        val hBody = OtaFetch.text(httpClient, htmlUrl, "WildRiftFireCompanion/4.6")
+                        val hBody = OtaFetch.text(httpClient, OtaFetch.PAGE, "WildRiftFireCompanion/4.6")
                         if (hBody.length in 150_000..3_000_000 &&
                             hBody.trimStart().startsWith("<!DOCTYPE html>", ignoreCase = true) &&
                             hBody.contains("</html>", ignoreCase = true) &&
                             hBody.contains("applyThreatsToBuild")
                         ) {
                             val remVer = OtaDbHelper.extractHtmlEngineVersion(hBody.take(1024))
+                            check(remVer.isNotEmpty()) { "Missing engine version" }
                             val curVer = OtaDbHelper.getEffectiveHtmlEngineVersion(this@MainActivity)
                             if (remVer.isNotEmpty() && (curVer.isEmpty() || OtaDbHelper.compareSemver(remVer, curVer) > 0)) {
                                 val hTmp = File(filesDir, "wrf_companion_live.tmp")
                                 val hDst = File(filesDir, "wrf_companion_live.html")
                                 hTmp.writeText(hBody, Charsets.UTF_8)
-                                if (!hTmp.renameTo(hDst)) {
-                                    hDst.delete()
-                                    hTmp.renameTo(hDst)
-                                }
+                                check(hTmp.renameTo(hDst)) { "Could not replace page" }
                                 engineUpdVer = remVer
                             }
-                        }
+                        } else error("Invalid engine page")
                     } catch (_: Exception) {
+                        if (jsonUpdated) notifyRunningOverlayRefresh(fullReload = true)
+                        val status = if (jsonUpdated) "Database saved." else "Database unchanged."
+                        notifyOtaResult(false, "$status Engine check failed. Retry Live Sync.")
+                        return@launch
                     }
                     val engSuffix = if (engineUpdVer.isNotEmpty()) " + Hot-OTA Engine v$engineUpdVer!" else "!"
                     if (jsonUpdated || engineUpdVer.isNotEmpty()) {

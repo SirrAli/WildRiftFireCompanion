@@ -548,6 +548,7 @@ function renderAnalyzerOutput(res, opts = {}) {
           </button>
         </div>
         ${renderPurchasePanel(res)}
+        ${typeof renderDamageLab === 'function' ? renderDamageLab(res) : ''}
         ${Array.isArray(res.spareItems) && res.spareItems.length ? `
           <div id="draft-spare-section" class="mt-2 rounded-xl p-2 bg-amber-500/8 border border-amber-400/35 space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -780,7 +781,7 @@ function renderPurchasePanel(res) {
   const {key,plan}=inventoryForResult(res);if(!key)return '';
   const choices=[...new Set([...plan.desired,...DB.items.map(x=>inventoryItem(x.name)).filter(Boolean).sort((a,b)=>a.localeCompare(b))])].filter(n=>!plan.owned.includes(n));
   const warn=plan.offPlan.length||plan.blocked.length ? '<p class="text-[10px] text-amber-300">Build changed or inventory differs. Keep what you bought; review conflicts before replacing anything.</p>':'';
-  return `<div class="mt-2 rounded-xl bg-obsidian border border-emerald-500/35 p-2 space-y-1.5">
+  return `<div class="purchase-tracker mt-2 rounded-xl bg-obsidian border border-emerald-500/35 p-2 space-y-1.5">
     <div class="flex items-center justify-between gap-2"><span class="text-[11px] font-extrabold text-emerald-300">Purchase Planner · Manual</span><span class="text-[10px] text-slate-400">${plan.owned.length}/5 core items</span></div>
     <div class="text-xs font-bold text-champagne">${plan.next?'Next suggested core: '+escapeHtml(plan.next):plan.free===0?'Core slots full — review only':'No compatible planned item remaining'}</div>
     <p class="text-[10px] text-slate-400">Mark bought items yourself (boots separate). No automatic inventory detection or selling.</p>

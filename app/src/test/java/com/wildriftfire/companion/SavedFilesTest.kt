@@ -42,6 +42,10 @@ class SavedFilesTest {
         assertNotNull(saved("https://appassets.androidplatform.net/assets/wrf_companion.html"))
         assertNotNull(saved("https://appassets.androidplatform.net/assets/master_wr_7.3g.json"))
         assertNull(saved("https://appassets.androidplatform.net/assets/icons/a.png"))
+        assertNull(saved("http://appassets.androidplatform.net/assets/wrf_companion.html"))
+        assertNull(saved("https://appassets.androidplatform.net:8443/assets/wrf_companion.html"))
+        assertNull(saved("https://appassets.androidplatform.net/other/wrf_companion.html"))
+        assertNotNull(saved("https://appassets.androidplatform.net/assets/wrf_companion.html?mode=overlay"))
     }
 
     @Test

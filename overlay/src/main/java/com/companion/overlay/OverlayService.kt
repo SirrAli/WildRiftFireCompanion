@@ -1613,8 +1613,13 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                         view: WebView,
                         request: WebResourceRequest
                     ): WebResourceResponse? {
-                        val path = request.url?.path.orEmpty()
-                        app.openLiveFile(this@OverlayService, path)?.let { return it }
+                        val uri = request.url
+                        if (uri.scheme == "https" && uri.encodedAuthority == "appassets.androidplatform.net") {
+                            val path = uri.encodedPath.orEmpty()
+                            if (path.startsWith("/assets/") && !path.removePrefix("/assets/").contains('/')) {
+                                app.openLiveFile(this@OverlayService, path)?.let { return it }
+                            }
+                        }
                         return assetLoader.shouldInterceptRequest(request.url)
                     }
 
@@ -1622,9 +1627,10 @@ abstract class OverlayService(private val app: OverlayApp) : Service() {
                         view: WebView,
                         request: WebResourceRequest
                     ): Boolean {
-                        val uri = request.url ?: return false
-                        if (uri.host == "appassets.androidplatform.net") return false
-                        openExternalBrowser(uri.toString())
+                        val uri = request.url ?: return true
+                        if (uri.scheme == "https" && uri.encodedAuthority == "appassets.androidplatform.net" &&
+                            uri.encodedPath == "/assets/${app.page}") return false
+                        if (request.isForMainFrame && uri.host != "appassets.androidplatform.net") openExternalBrowser(uri.toString())
                         return true
                     }
                 }

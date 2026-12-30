@@ -9,6 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATABASE = path.join(ROOT, 'app/src/main/assets/master_wr_7.3g.json');
 
 const EXPORTS = [
+  'labSimulate','labInputs','labPaths','LAB_PRESETS','LAB_RULES','LAB_PATCH',
   'ALL_ROLES', 'ENEMY_SLOT_LANES', 'state', 'CHAMPS', 'ITEMS', 'useDatabase',
   'computeLocalAnalysis', 'computeTop3Counters', 'confirmedTeamAllies', 'teamFitReasons', 'lockedMatchHero', 'purchasePlan', 'draftInventoryKey', 'trackedInventory', 'computeBestBotPartners', 'computeSmartBans',
   'applyThreatsToBuild', 'previewCounterBuild', 'computeSituationalRuneCards', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',

@@ -16,8 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OtaFetchTest {
-    private val rawUrl = "https://raw.githubusercontent.com/SirrAli/App/main/app/src/main/assets/master_wr_7.3g.json"
-    private val apiUrl = "https://api.github.com/repos/SirrAli/App/contents/app/src/main/assets/master_wr_7.3g.json?ref=main"
+    private val rawUrl = "https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/master_wr_7.3g.json"
+    private val apiUrl = "https://api.github.com/repos/SirrAli/WildRiftFireCompanion/contents/app/src/main/assets/master_wr_7.3g.json?ref=main"
     private val requests = mutableListOf<Request>()
 
     /** Answers like a network where [answers] lists the reachable hosts and their HTTP status. */
@@ -83,6 +83,29 @@ class OtaFetchTest {
     fun otherAddressesHaveNoBackup() {
         assertNull(OtaFetch.backupUrl("https://example.com/master_wr_7.3g.json"))
         assertThrows(IOException::class.java) { fetch(network("api.github.com" to 200), "https://example.com/master_wr_7.3g.json") }
-        assertEquals(1, requests.size)
+        assertEquals(0, requests.size)
+    }
+
+    @Test
+    fun rejectNonCanonicalUpdatesBeforeAnyRequest() {
+        val client = network("raw.githubusercontent.com" to 200)
+        listOf(rawUrl + "?ref=next", rawUrl + "#test", rawUrl + ".old",
+            rawUrl.replace("https://", "https://user@"),
+            rawUrl.replace(".com/", ".com:8443/"),
+            rawUrl.replace("/main/", "/dev/"),
+            rawUrl.replace("assets/", "assets/sub/../")
+        ).forEach {
+            assertNull(OtaFetch.backupUrl(it))
+            assertThrows(IOException::class.java) { fetch(client, it) }
+        }
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun rejectRedirectAndPartialBodyAndUseKnownFallback() {
+        for (code in listOf(206, 301, 302, 307, 308)) {
+            assertEquals("from api.github.com", fetch(network("raw.githubusercontent.com" to code, "api.github.com" to 200), OtaFetch.PAGE))
+        }
+        assertEquals(10, requests.size)
     }
 }
