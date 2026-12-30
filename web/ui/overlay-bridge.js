@@ -125,6 +125,8 @@ function buildAndroidOverlayPayload(payload) {
 function buildOverlayPayloadFromAnalysis(res) {
   if (!res?.champ) return null;
   const bObj = res.activeBuildObj || res.champ.build;
+  const inventory = state.inGameFocus && typeof inventoryForResult==='function' ? inventoryForResult(res).plan : null;
+  const nextText = inventory?.owned.length ? (inventory.next ? 'Next: '+inventory.next : 'Review owned items') : '';
   const runeList = [
     { name: res.keystone, swapped: false },
     ...(res.primaryRunesObj || (res.primaryRunes || []).map(n => ({ name: n, swapped: false }))),
@@ -132,7 +134,7 @@ function buildOverlayPayloadFromAnalysis(res) {
   ].filter(x => x && x.name);
   return {
     champion: res.champ.name,
-    sustainShort: res.sustainText.split(/\s+\+\s+/)[0].trim(),
+    sustainShort: nextText || res.sustainText.split(/\s+\+\s+/)[0].trim(),
     tag: res.activeTag,
     items: res.items.map(x => x.item),
     swappedItems: res.items.map(x => x.swapped),
@@ -195,7 +197,7 @@ window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
 let draftUnderBase = null;
 function draftPicks() {
   const name = c => c?.name || '';
-  return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell,
+  return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell, state.teamAllies || {}, state.inventory || null,
     state.enemies.map(name), [...state.fedEnemies], [...state.manualThreats], [...state.excludedCounters], state.poolOnly, [...(state.favorites || [])].sort()]);
 }
 const barKeepsBase = () => draftUnderBase === draftPicks();

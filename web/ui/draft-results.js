@@ -14,6 +14,9 @@ function resetFullDraftSession(opts = {}) {
   state.pickerSwapSourceIdx = null;
   state.lastAnalysis = null;
   state.strategyLock = null;
+  state.matchHeroLock = null;
+  state.teamAllies = {};
+  state.inventory = null;
   state.hudData = null;
   state.inGameFocus = false;
   state.draftSetupCollapsed = false;
@@ -46,7 +49,11 @@ window.resetDraftFromOverlay = function () {
 
 function rememberCoreOrder() {
   const r = state.lastAnalysis, core = r?.activeBuildObj?.core, team = state.enemies.filter(Boolean).map(e => e.name).sort().join();
-  if (r?.champ && state.myRole === 'Dragon' && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
+  if (r?.champ && r.draftLane===state.myRole && state.enemies.filter(Boolean).length===5 && r.enemyNames?.slice().sort().join()===team) {
+    state.matchHeroLock={hero:r.champ.name,lane:state.myRole,team,t:Date.now()};
+    if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
+  }
+  if (r?.champ && state.myRole === 'Dragon'  && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
       && r.enemyNames?.slice().sort().join() === team) {
     state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), t: Date.now() };
     if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
@@ -412,7 +419,7 @@ function renderAnalyzerOutput(res, opts = {}) {
   const enemyCount = (res.enemyNames || []).length;
   // Over a game the small panel uses the bundled portrait instead of downloading splash art.
   const pickSplashUrl = (IS_OVERLAY_MODE || DD_UNAVAILABLE_CHAMPS.has(c.name) || !c.ddragonId) ? '' : `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${c.ddragonId}_0.jpg`;
-  const isLockedChamp = Boolean(state.myChamp && state.myChamp.name === c.name);
+  const isLockedChamp = Boolean((state.myChamp || lockedMatchHero(state.matchHeroLock,state.myRole,state.enemies))?.name === c.name);
   const activeTier = (res.activeCounterMeta && res.activeCounterMeta.tier) || (c.tierByLane && c.tierByLane[state.myRole]) || c.tier;
   const activeRank = res.activeCounterMeta ? res.activeCounterMeta.rank : null;
   const altPicks = Array.isArray(res.altCounters)
@@ -540,6 +547,7 @@ function renderAnalyzerOutput(res, opts = {}) {
             ${itemWhy(res.bootWhy)}
           </button>
         </div>
+        ${renderPurchasePanel(res)}
         ${Array.isArray(res.spareItems) && res.spareItems.length ? `
           <div id="draft-spare-section" class="mt-2 rounded-xl p-2 bg-amber-500/8 border border-amber-400/35 space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -759,4 +767,38 @@ function renderAnalyzerOutput(res, opts = {}) {
       });
     });
   }
+}
+
+
+function inventoryForResult(res) {
+  const key=res?.draftLane===state.myRole && res.enemyNames?.slice().sort().join()===state.enemies.filter(Boolean).map(e=>e.name).sort().join() ? draftInventoryKey(res.champ?.name,state.myRole,state.enemies) : '';
+  const plan=purchasePlan((res?.items||[]).map(x=>x.item),trackedInventory(state.inventory,key));
+  return {key,plan};
+}
+function renderPurchasePanel(res) {
+  if(!state.inGameFocus||!res?.champ)return '';
+  const {key,plan}=inventoryForResult(res);if(!key)return '';
+  const choices=[...new Set([...plan.desired,...DB.items.map(x=>inventoryItem(x.name)).filter(Boolean).sort((a,b)=>a.localeCompare(b))])].filter(n=>!plan.owned.includes(n));
+  const warn=plan.offPlan.length||plan.blocked.length ? '<p class="text-[10px] text-amber-300">Build changed or inventory differs. Keep what you bought; review conflicts before replacing anything.</p>':'';
+  return `<div class="mt-2 rounded-xl bg-obsidian border border-emerald-500/35 p-2 space-y-1.5">
+    <div class="flex items-center justify-between gap-2"><span class="text-[11px] font-extrabold text-emerald-300">Purchase Planner · Manual</span><span class="text-[10px] text-slate-400">${plan.owned.length}/5 core items</span></div>
+    <div class="text-xs font-bold text-champagne">${plan.next?'Next suggested core: '+escapeHtml(plan.next):plan.free===0?'Core slots full — review only':'No compatible planned item remaining'}</div>
+    <p class="text-[10px] text-slate-400">Mark bought items yourself (boots separate). No automatic inventory detection or selling.</p>
+    ${plan.owned.length?`<div class="flex flex-wrap gap-1">${plan.owned.map(n=>`<button type="button" data-inventory-remove="${escapeHtml(n)}" class="rounded-lg px-2 py-1 border border-emerald-500/35 text-[10px] text-emerald-300">✓ ${escapeHtml(n)} ×</button>`).join('')}</div>`:''}
+    ${plan.free?`<select aria-label="Mark purchased core item" data-inventory-add="1" class="w-full rounded-lg bg-obsidian border border-slate-700 p-1.5 text-xs text-champagne"><option value="">Mark a purchased item…</option>${choices.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</select>`:''}
+    ${warn}${plan.blocked.length?`<p class="text-[10px] text-amber-300">Blocked by owned item: ${escapeHtml(plan.blocked.join(', '))}</p>`:''}
+  </div>`;
+}
+function updateInventory(name,remove=false) {
+  const r=state.lastAnalysis;if(!state.inGameFocus||!r?.champ)return;
+  const {key,plan}=inventoryForResult(r), item=inventoryItem(name);
+  if(!key||!item)return;
+  const owned=remove?plan.owned.filter(n=>n!==item):plan.free&&!plan.owned.includes(item)?[...plan.owned,item]:plan.owned;
+  state.inventory={key,t:Date.now(),owned};if(typeof saveOverlayDraft==='function')saveOverlayDraft();
+  renderAnalyzerOutput(r,{scroll:false});
+  if(typeof IS_OVERLAY_MODE!=='undefined'&&IS_OVERLAY_MODE&&typeof syncOverlayPayloadSilent==='function')syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(r));
+}
+if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+  document.addEventListener('change',e=>{if(e.target?.dataset?.inventoryAdd)updateInventory(e.target.value);});
+  document.addEventListener('click',e=>{const n=e.target?.closest?.('[data-inventory-remove]')?.dataset?.inventoryRemove;if(n)updateInventory(n,true);});
 }

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.30.0 -->
+<!-- OTA_ENGINE_VER: 4.31.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.30.0 </title>
+  <title>Wild Rift Fire Companion v4.31.0 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -1229,6 +1229,11 @@
                 <div id="ally-synergy-recs" class="hidden mt-2.5 space-y-1.5"></div>
               </div>
 
+              <details id="team-fit-panel" class="rounded-xl bg-obsidian border border-emerald-500/35 p-2">
+                <summary class="text-xs font-extrabold text-emerald-300">Ally Team (Optional) <span id="team-fit-count"></span></summary>
+                <div id="team-fit-fields" class="space-y-1.5 mt-2"></div>
+                <p class="text-[10px] text-slate-400 mt-1">With 3+ confirmed allies, counter picks consider damage balance and frontline. Estimated, not measured win rate.</p>
+              </details>
               <!-- Dynamic Patch-Aware Top 3 Bans -->
               <div id="smart-bans-wrap" class="pt-2.5 border-t border-slate-800/80 space-y-2"></div>
             </div>
@@ -1682,6 +1687,9 @@
         myChamp: null,
         allyPartner: null,
         allyPartnerSpell: null,
+        teamAllies: {},
+        matchHeroLock: null,
+        inventory: null,
         enemies: [null, null, null, null, null],
         fedEnemies: new Set(),
         manualThreats: new Set(),
@@ -2656,7 +2664,7 @@
         return {
           myRole: state.myRole, myChamp: name(state.myChamp), ally: name(state.allyPartner), allySpell: state.allyPartnerSpell || '',
           enemies: state.enemies.map(name), fed: [...state.fedEnemies], threats: [...state.manualThreats],
-          strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
+          teamAllies: state.teamAllies || {}, matchHeroLock: state.matchHeroLock || null, inventory: state.inventory || null, strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
         };
       }
 
@@ -2675,7 +2683,12 @@
         try {
           const d = JSON.parse(localStorage.getItem(OVERLAY_DRAFT_KEY) || 'null');
           const age = Date.now() - d?.t;
-          if (!d || !(age >= 0 && age < OVERLAY_DRAFT_MS) || !Array.isArray(d.enemies)) return;
+          if (!d || !Array.isArray(d.enemies)) return;
+          const match = d.matchHeroLock, matchAge = Date.now()-match?.t;
+          const liveMatch = match && matchAge>=0 && matchAge<40*60*1000 && d.computed
+            && match.lane===d.myRole && d.enemies.filter(Boolean).length===5
+            && match.team===d.enemies.filter(Boolean).sort().join() && Boolean(CHAMPS_BY_NAME[match.hero]);
+          if (!(age >= 0 && age < OVERLAY_DRAFT_MS) && !liveMatch) return;
           if (!d.myChamp && !d.ally && !d.enemies.some(Boolean)) return;
           const champ = n => CHAMPS_BY_NAME[n] || null;
           const names = list => (Array.isArray(list) ? list : []).filter(champ);
@@ -2683,6 +2696,13 @@
           if (typeof d.poolOnly === 'boolean') state.poolOnly = d.poolOnly;
           state.myChamp = champ(d.myChamp);
           state.strategyLock = d.strategyLock || null;
+          state.teamAllies = d.teamAllies || {};
+          state.matchHeroLock = liveMatch ? match : null;
+          if (liveMatch) {
+            state.inGameFocus=true;state.draftSetupCollapsed=true;state.draftRunesCollapsed=true;
+            state.draftCountersCollapsed=true;state.draftThreatsCollapsed=true;
+          }
+          state.inventory = d.inventory || null;
           state.allyPartner = champ(d.ally);
           state.allyPartnerSpell = (state.allyPartner && d.allySpell) || null;
           state.enemies = state.enemies.map((_, i) => champ(d.enemies[i]));
@@ -3107,7 +3127,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.30.0';
+      const CURRENT_OTA_ENGINE_VER = '4.31.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4500,6 +4520,26 @@
       function isOnHitOrHighAsEnemy(champObj) {
         if (!champObj) return false;
         return champObj.archetype === 'On-Hit' || HIGH_AS_ONHIT_NAMES.has(champObj.name);
+      }
+
+
+      function inventoryItem(name) {
+        const canonical=getShopItemName(name), m=ITEMS_BY_NAME[canonical];
+        return m && m.category!=='Boots' && m.cost>0 && !(DB?.blacklist?.items||[]).includes(canonical) ? canonical : null;
+      }
+      function purchasePlan(planned, entered) {
+        const valid=xs=>[...new Set((xs||[]).map(inventoryItem).filter(Boolean))];
+        const owned=valid(Array.isArray(entered)?entered:[]).slice(0,5), desired=valid(planned);
+        const remaining=desired.filter(n=>!owned.includes(n)), free=Math.max(0,5-owned.length);
+        const blocked=remaining.filter(n=>findWrfExclusiveConflict(n,owned,-1,{includeAntiTags:true}));
+        const compatible=remaining.filter(n=>!blocked.includes(n));
+        return {owned,desired,free,blocked,offPlan:owned.filter(n=>!desired.includes(n)),next:free?compatible[0]||null:null};
+      }
+      function draftInventoryKey(hero,lane,enemies) {
+        return hero && enemies.filter(Boolean).length===5 ? `${hero}|${lane}|${enemies.filter(Boolean).map(e=>typeof e==='string'?e:e.name).sort().join()}` : '';
+      }
+      function trackedInventory(record,key,now=Date.now()) {
+        return key && record?.key===key && now-record.t>=0 && now-record.t<40*60*1000 && Array.isArray(record.owned) ? record.owned : [];
       }
 
       // Replaces parts of a guide's build where another choice measurably wins more on the official server.
@@ -8708,6 +8748,7 @@
           }
         }
 
+        renderTeamFitFields();
         // Update ★ My Pool Only button
         const poolBtn = document.getElementById('btn-pool-only');
         if (poolBtn) {
@@ -9340,7 +9381,7 @@
         }
         if (targetType === 'myChamp') {
           const found = CHAMPS_BY_NAME[name] || null;
-          state.myChamp = found;
+          state.myChamp = found; state.matchHeroLock = null;
           if (found) {
             state.excludedCounters.delete(found.name);
             recordChampPick('my', found.name);
@@ -9494,6 +9535,32 @@
         }).join('');
       }
 
+
+      function renderTeamFitFields() {
+        const fields=document.getElementById('team-fit-fields');if(!fields)return;
+        const lane=state.myRole, duo=lane==='Dragon'?'Support':lane==='Support'?'Dragon':'';
+        const rows=confirmedTeamAllies(lane,state.teamAllies,state.allyPartner,state.enemies);
+        const picked=new Map(rows.map(r=>[r.lane,r.hero.name]));
+        // Drop stale/duplicate selections so an enemy cleared later never secretly returns as an ally.
+        state.teamAllies=Object.fromEntries(rows.filter(r=>r.lane!==duo).map(r=>[r.lane,r.hero.name]));
+        const blocked=new Set([...state.enemies.filter(Boolean).map(h=>h.name), state.myChamp?.name]);
+        const signature=JSON.stringify([DB.syncedAt, lane, rows.map(r=>[r.lane,r.hero.name]), [...blocked]]);
+        if(fields.teamFitSignature===signature)return;
+        fields.teamFitSignature=signature;
+        fields.innerHTML=ALL_ROLES.filter(r=>r!==lane&&r!==duo).map(role=>{
+          const val=picked.get(role)||'';
+          const choices=DB.champions.filter(h=>(h.name===val||!blocked.has(h.name))&&(!rows.some(a=>a.hero.name===h.name&&a.lane!==role)))
+            .sort((a,b)=>Number(b.lanes.includes(role))-Number(a.lanes.includes(role))||a.name.localeCompare(b.name));
+          return `<label class="flex items-center gap-2 text-xs text-slate-300"><span>${escapeHtml(role)}</span><select data-team-lane="${escapeHtml(role)}" class="flex-1 min-w-0 bg-obsidian border border-slate-700 rounded-lg p-1.5 text-xs text-champagne"><option value="">Unknown</option>${choices.map(h=>`<option value="${escapeHtml(h.name)}"${val===h.name?' selected':''}>${escapeHtml(h.name)}${h.lanes.includes(role)?'':' (off-role)'}</option>`).join('')}</select></label>`;
+        }).join('');
+        document.getElementById('team-fit-count').textContent=`(${rows.length}/4)`;
+      }
+      if(typeof document!=='undefined'&&typeof document.addEventListener==='function') document.addEventListener('change', e=>{
+        const role=e.target?.dataset?.teamLane;if(!role||!ALL_ROLES.includes(role)||role===state.myRole)return;
+        state.teamAllies={...(state.teamAllies||{}),[role]:e.target.value};
+        renderDraftBoard();refreshLiveAnalysisIfOpen();
+      });
+
       // Every score below is in win rate points: +1 means one more win in a hundred games.
       const WEAK_WIN_RATE = 49;
       // Being on the site's counter list, where the matchup itself is not measured. In lanes that are
@@ -9526,14 +9593,15 @@
         return (own?.length ? own : (victim.counteredBy || [])).includes(name) ? 'guide' : 'estimate';
       }
 
-      function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null) {
+      function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null, teammates = [], fed = new Set()) {
         const enemyNames = new Set(enemies.map(e => e.name));
         const slottedEnemies = Array.isArray(enemySlots)
           ? enemySlots.map((e, i) => (e ? { champ: e, slotLane: ENEMY_SLOT_LANES[i] || '' } : null)).filter(Boolean)
           : enemies.map(e => ({ champ: e, slotLane: '' }));
+        const allyNames = new Set(teammates.map(x=>x.hero.name));
         const isUnavailable = (c) =>
           state.excludedCounters.has(c.name)
-          || enemyNames.has(c.name)
+          || enemyNames.has(c.name) || allyNames.has(c.name)
           || Boolean(allyPartner && c.name === allyPartner.name);
 
         // Hard availability constraints never relax, even when no candidate remains.
@@ -9579,15 +9647,16 @@
           slottedEnemies.forEach(({ champ: e, slotLane }) => {
             if (e === laneOpponent) return;
             const isBotPartnerOpp = (role === 'Dragon' && slotLane === 'Support') || (role === 'Support' && slotLane === 'Dragon');
-            const points = isBotPartnerOpp ? BOT_PARTNER_COUNTER_POINTS : TEAM_COUNTER_POINTS;
+            const points = (isBotPartnerOpp ? BOT_PARTNER_COUNTER_POINTS : TEAM_COUNTER_POINTS) * (fed.has(e.name) ? 1.5 : 1);
+            const fedLabel = fed.has(e.name) ? ' (fed)' : '';
             if (getCounteredBy(e, slotLane).includes(c.name)) {
               if (isBotPartnerOpp) countersLaneOpp = true;
               score += points;
-              add(counterSource(e, slotLane, c.name), `Counter to ${e.name}${slotLane ? ` (${slotLane})` : ''}`, points, { enemy: e.name });
+              add(counterSource(e, slotLane, c.name), `Counter to ${e.name}${slotLane ? ` (${slotLane})` : ''}${fedLabel}`, points, { enemy: e.name });
             }
             if (getCounteredBy(c, role).includes(e.name)) {
               score -= points;
-              add(counterSource(c, role, e.name), `Weak vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`, -points, { enemy: e.name });
+              add(counterSource(c, role, e.name), `Weak vs ${e.name}${slotLane ? ` (${slotLane})` : ''}${fedLabel}`, -points, { enemy: e.name });
             }
           });
 
@@ -9649,6 +9718,8 @@
             add('estimate', syn.reason, syn.score * SYNERGY_POINT_VALUE);
           }
 
+          teamFitReasons(c, role, teammates).forEach(r => { score += r.points; reasons.push(r); });
+
           // Against a measured opponent the win rate is already part of the matchup.
           const seenWin = matchup ? matchup.seenWin : null;
           const winPoints = seenWin === null ? (matchup ? matchup.win : laneWin.win) - 50 : 0;
@@ -9681,6 +9752,47 @@
         return `No real games vs ${laneOpponent.name}`;
       }
 
+
+      /** Selected allies are authoritative only when known, in a different lane, and not already on the enemy team. */
+      function confirmedTeamAllies(lane, selections, partner, enemies) {
+        const unavailable = new Set((enemies || []).filter(Boolean).map(h => h.name)), rows = [];
+        const duo = lane === 'Dragon' ? 'Support' : lane === 'Support' ? 'Dragon' : '';
+        const add = (role, h) => {
+          if (!h || unavailable.has(h.name) || !CHAMPS_BY_NAME[h.name]) return;
+          unavailable.add(h.name); rows.push({ lane: role, hero: CHAMPS_BY_NAME[h.name] });
+        };
+        if (duo) add(duo, partner);
+        ALL_ROLES.filter(r => r !== lane && r !== duo).forEach(r => add(r, CHAMPS_BY_NAME[selections?.[r]]));
+        return rows;
+      }
+      function teamFitProfile(h, lane) {
+        const arch = h.archetype;
+        const frontline = ['Tank','Engage Support'].includes(arch) ? 1 : ['AD Bruiser','AP Bruiser'].includes(arch) ? 0.5 : 0;
+        const carry = !['Tank','Engage Support','Enchanter'].includes(arch) && lane !== 'Support';
+        const d = carry ? damageWeights(h) : { physical:0, magic:0 };
+        return { frontline, physical:d.physical, magic:d.magic };
+      }
+      /** Bounded, explicitly estimated draft-fit bonus, not a measured win-rate improvement. */
+      function teamFitReasons(candidate, lane, teammates) {
+        if (teammates.length < 3) return [];
+        const own = teamFitProfile(candidate,lane), total = teammates.reduce((a,{hero,lane}) => {
+          const p=teamFitProfile(hero,lane);
+          return {frontline:a.frontline+p.frontline,physical:a.physical+p.physical,magic:a.magic+p.magic};
+        },{frontline:0,physical:0,magic:0});
+        const out=[];
+        if (total.physical >= 2 && total.magic <= 0.25 && own.magic >= 0.5) out.push({source:'estimate',text:'Team fit: adds magic damage to known physical-heavy allies',points:0.9});
+        if (total.magic >= 2 && total.physical <= 0.25 && own.physical >= 0.5) out.push({source:'estimate',text:'Team fit: adds physical damage to known magic-heavy allies',points:0.9});
+        if (total.frontline === 0 && own.frontline >= 0.5) out.push({source:'estimate',text:'Team fit: adds frontline to known allies',points:own.frontline === 1 ? 0.65 : 0.35});
+        let room=1.25;
+        return out.map(r=>{const points=Math.min(room,r.points);room-=points;return {...r,points};}).filter(r=>r.points>0);
+      }
+      /** A confirmed auto-pick is not re-picked because an enemy becomes fed during the match. */
+      function lockedMatchHero(lock, lane, enemies, now=Date.now()) {
+        return lock && lock.lane === lane && lock.team === enemies.filter(Boolean).map(e=>e.name).sort().join()
+          && enemies.filter(Boolean).length === 5 && now-lock.t >= 0 && now-lock.t < 40*60*1000
+          ? CHAMPS_BY_NAME[lock.hero] || null : null;
+      }
+
       function computeLocalAnalysis() {
         const threats = getCombinedThreats();
         const enemySlots = state.enemies.slice(0, 5);
@@ -9692,17 +9804,18 @@
           : (state.myRole === 'Support' ? (enemySlots[ENEMY_SLOT_LANES.indexOf('Dragon')] || null) : null);
         const allyPartner = (state.myRole === 'Dragon' || state.myRole === 'Support') ? state.allyPartner : null;
         const allyPartnerSpell = allyPartner ? getEffectiveAllyPartnerSpell(allyPartner, state.myRole, state.allyPartnerSpell) : null;
-        const top4 = computeTop3Counters(state.myRole, enemies, threats, allyPartner, enemySlots);
-        const locked = state.myChamp;
+        const teammates = confirmedTeamAllies(state.myRole, state.teamAllies, allyPartner, enemies);
+        const top4 = computeTop3Counters(state.myRole, enemies, threats, allyPartner, enemySlots, teammates, state.fedEnemies);
+        const locked = state.myChamp || lockedMatchHero(state.matchHeroLock, state.myRole, enemies);
         const lockUnavailable = locked && (enemies.some(e => e.name === locked.name)
-          || allyPartner?.name === locked.name || state.excludedCounters.has(locked.name));
+          || teammates.some(a=>a.hero.name===locked.name) || allyPartner?.name === locked.name || state.excludedCounters.has(locked.name));
         const champObj = lockUnavailable ? null : (locked || top4[0]?.champ || null);
         if (!champObj) {
           return {
             champ: null, enemyNames: enemies.map(e => e.name), threats: Array.from(threats),
             top3: [], top4: [], altCounters: [], bestPartners: [], items: [], allyPartner, enemySlots,
             unavailableReason: lockUnavailable
-              ? 'Locked champion is taken or banned. Unlock to choose an available counter.'
+              ? 'Locked champion is taken, banned, or selected as an ally. Unlock to choose an available counter.'
               : state.poolOnly
                 ? 'No available champions in your pool for this lane. Change your pool or filters.'
                 : 'No available champions for this lane. Review taken/banned picks.'
@@ -9733,8 +9846,10 @@
 
         return {
           champ: champObj,
+          draftLane: state.myRole,
           allyPartner,
           allyPartnerSpell,
+          teammates,
           directLaneOpp,
           botPartnerOpp,
           enemySlots,
@@ -9766,6 +9881,9 @@
         state.pickerSwapSourceIdx = null;
         state.lastAnalysis = null;
         state.strategyLock = null;
+        state.matchHeroLock = null;
+        state.teamAllies = {};
+        state.inventory = null;
         state.hudData = null;
         state.inGameFocus = false;
         state.draftSetupCollapsed = false;
@@ -9798,7 +9916,11 @@
 
       function rememberCoreOrder() {
         const r = state.lastAnalysis, core = r?.activeBuildObj?.core, team = state.enemies.filter(Boolean).map(e => e.name).sort().join();
-        if (r?.champ && state.myRole === 'Dragon' && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
+        if (r?.champ && r.draftLane===state.myRole && state.enemies.filter(Boolean).length===5 && r.enemyNames?.slice().sort().join()===team) {
+          state.matchHeroLock={hero:r.champ.name,lane:state.myRole,team,t:Date.now()};
+          if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
+        }
+        if (r?.champ && state.myRole === 'Dragon'  && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
             && r.enemyNames?.slice().sort().join() === team) {
           state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), t: Date.now() };
           if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
@@ -10164,7 +10286,7 @@
         const enemyCount = (res.enemyNames || []).length;
         // Over a game the small panel uses the bundled portrait instead of downloading splash art.
         const pickSplashUrl = (IS_OVERLAY_MODE || DD_UNAVAILABLE_CHAMPS.has(c.name) || !c.ddragonId) ? '' : `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${c.ddragonId}_0.jpg`;
-        const isLockedChamp = Boolean(state.myChamp && state.myChamp.name === c.name);
+        const isLockedChamp = Boolean((state.myChamp || lockedMatchHero(state.matchHeroLock,state.myRole,state.enemies))?.name === c.name);
         const activeTier = (res.activeCounterMeta && res.activeCounterMeta.tier) || (c.tierByLane && c.tierByLane[state.myRole]) || c.tier;
         const activeRank = res.activeCounterMeta ? res.activeCounterMeta.rank : null;
         const altPicks = Array.isArray(res.altCounters)
@@ -10292,6 +10414,7 @@
                   ${itemWhy(res.bootWhy)}
                 </button>
               </div>
+              ${renderPurchasePanel(res)}
               ${Array.isArray(res.spareItems) && res.spareItems.length ? `
                 <div id="draft-spare-section" class="mt-2 rounded-xl p-2 bg-amber-500/8 border border-amber-400/35 space-y-1.5">
                   <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -10511,6 +10634,40 @@
             });
           });
         }
+      }
+
+
+      function inventoryForResult(res) {
+        const key=res?.draftLane===state.myRole && res.enemyNames?.slice().sort().join()===state.enemies.filter(Boolean).map(e=>e.name).sort().join() ? draftInventoryKey(res.champ?.name,state.myRole,state.enemies) : '';
+        const plan=purchasePlan((res?.items||[]).map(x=>x.item),trackedInventory(state.inventory,key));
+        return {key,plan};
+      }
+      function renderPurchasePanel(res) {
+        if(!state.inGameFocus||!res?.champ)return '';
+        const {key,plan}=inventoryForResult(res);if(!key)return '';
+        const choices=[...new Set([...plan.desired,...DB.items.map(x=>inventoryItem(x.name)).filter(Boolean).sort((a,b)=>a.localeCompare(b))])].filter(n=>!plan.owned.includes(n));
+        const warn=plan.offPlan.length||plan.blocked.length ? '<p class="text-[10px] text-amber-300">Build changed or inventory differs. Keep what you bought; review conflicts before replacing anything.</p>':'';
+        return `<div class="mt-2 rounded-xl bg-obsidian border border-emerald-500/35 p-2 space-y-1.5">
+          <div class="flex items-center justify-between gap-2"><span class="text-[11px] font-extrabold text-emerald-300">Purchase Planner · Manual</span><span class="text-[10px] text-slate-400">${plan.owned.length}/5 core items</span></div>
+          <div class="text-xs font-bold text-champagne">${plan.next?'Next suggested core: '+escapeHtml(plan.next):plan.free===0?'Core slots full — review only':'No compatible planned item remaining'}</div>
+          <p class="text-[10px] text-slate-400">Mark bought items yourself (boots separate). No automatic inventory detection or selling.</p>
+          ${plan.owned.length?`<div class="flex flex-wrap gap-1">${plan.owned.map(n=>`<button type="button" data-inventory-remove="${escapeHtml(n)}" class="rounded-lg px-2 py-1 border border-emerald-500/35 text-[10px] text-emerald-300">✓ ${escapeHtml(n)} ×</button>`).join('')}</div>`:''}
+          ${plan.free?`<select aria-label="Mark purchased core item" data-inventory-add="1" class="w-full rounded-lg bg-obsidian border border-slate-700 p-1.5 text-xs text-champagne"><option value="">Mark a purchased item…</option>${choices.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</select>`:''}
+          ${warn}${plan.blocked.length?`<p class="text-[10px] text-amber-300">Blocked by owned item: ${escapeHtml(plan.blocked.join(', '))}</p>`:''}
+        </div>`;
+      }
+      function updateInventory(name,remove=false) {
+        const r=state.lastAnalysis;if(!state.inGameFocus||!r?.champ)return;
+        const {key,plan}=inventoryForResult(r), item=inventoryItem(name);
+        if(!key||!item)return;
+        const owned=remove?plan.owned.filter(n=>n!==item):plan.free&&!plan.owned.includes(item)?[...plan.owned,item]:plan.owned;
+        state.inventory={key,t:Date.now(),owned};if(typeof saveOverlayDraft==='function')saveOverlayDraft();
+        renderAnalyzerOutput(r,{scroll:false});
+        if(typeof IS_OVERLAY_MODE!=='undefined'&&IS_OVERLAY_MODE&&typeof syncOverlayPayloadSilent==='function')syncOverlayPayloadSilent(buildOverlayPayloadFromAnalysis(r));
+      }
+      if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+        document.addEventListener('change',e=>{if(e.target?.dataset?.inventoryAdd)updateInventory(e.target.value);});
+        document.addEventListener('click',e=>{const n=e.target?.closest?.('[data-inventory-remove]')?.dataset?.inventoryRemove;if(n)updateInventory(n,true);});
       }
 
       // =======================================================================
@@ -12136,6 +12293,8 @@
       function buildOverlayPayloadFromAnalysis(res) {
         if (!res?.champ) return null;
         const bObj = res.activeBuildObj || res.champ.build;
+        const inventory = state.inGameFocus && typeof inventoryForResult==='function' ? inventoryForResult(res).plan : null;
+        const nextText = inventory?.owned.length ? (inventory.next ? 'Next: '+inventory.next : 'Review owned items') : '';
         const runeList = [
           { name: res.keystone, swapped: false },
           ...(res.primaryRunesObj || (res.primaryRunes || []).map(n => ({ name: n, swapped: false }))),
@@ -12143,7 +12302,7 @@
         ].filter(x => x && x.name);
         return {
           champion: res.champ.name,
-          sustainShort: res.sustainText.split(/\s+\+\s+/)[0].trim(),
+          sustainShort: nextText || res.sustainText.split(/\s+\+\s+/)[0].trim(),
           tag: res.activeTag,
           items: res.items.map(x => x.item),
           swappedItems: res.items.map(x => x.swapped),
@@ -12206,7 +12365,7 @@
       let draftUnderBase = null;
       function draftPicks() {
         const name = c => c?.name || '';
-        return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell,
+        return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell, state.teamAllies || {}, state.inventory || null,
           state.enemies.map(name), [...state.fedEnemies], [...state.manualThreats], [...state.excludedCounters], state.poolOnly, [...(state.favorites || [])].sort()]);
       }
       const barKeepsBase = () => draftUnderBase === draftPicks();
@@ -13331,8 +13490,9 @@
             syncInGameFocusBtn();
           } else if (action === 'set-my-role') {
             state.myRole = el.dataset.role || 'Dragon';
+            state.matchHeroLock=null; state.inventory=null;
             try { localStorage.setItem('wrf_last_lane', state.myRole); } catch (_) {}
-            state.myChamp = null;
+            state.myChamp = null; state.matchHeroLock = null;
             state.allyPartner = null;
             state.allyPartnerSpell = null;
             renderDraftBoard();
@@ -13413,7 +13573,7 @@
               }
             }
           } else if (action === 'clear-my-champ') {
-            state.myChamp = null;
+            state.myChamp = null; state.matchHeroLock = null;
             renderDraftBoard();
             refreshLiveAnalysisIfOpen();
             showToast('Cleared Your Champion — Auto-Counter active.');
@@ -13473,7 +13633,7 @@
               state.allyPartner = null;
               state.allyPartnerSpell = null;
             } else {
-              state.myChamp = null;
+              state.myChamp = null; state.matchHeroLock = null;
             }
             closePicker();
             renderDraftBoard();
@@ -13557,6 +13717,8 @@
             e.stopPropagation();
             state.enemies = [null, null, null, null, null];
             state.strategyLock = null;
+            state.matchHeroLock = null;
+            state.inventory = null;
             state.fedEnemies.clear();
             state.manualThreats.clear();
             state.swapEnemyMode = false;
@@ -13658,6 +13820,8 @@
           } else if (action === 'clear-enemies') {
             state.enemies = [null, null, null, null, null];
             state.strategyLock = null;
+            state.matchHeroLock = null;
+            state.inventory = null;
             state.fedEnemies.clear();
             state.manualThreats.clear();
             state.swapEnemyMode = false;
@@ -13681,14 +13845,14 @@
             const found = CHAMPS_BY_NAME[el.dataset.champName];
             if (found) {
               state.excludedCounters.delete(found.name);
-              state.myChamp = found;
+              state.myChamp = found; state.matchHeroLock = null;
               recordChampPick('my', found.name);
               state.draftRunesCollapsed = false;
               renderDraftBoard();
               runAnalysis({ scroll: true, scrollTarget: 'runes' });
             }
           } else if (action === 'unlock-my-champ') {
-            state.myChamp = null;
+            state.myChamp = null; state.matchHeroLock = null;
             renderDraftBoard();
             runAnalysis({ scroll: false });
           } else if (action === 'exclude-counter-pick') {
@@ -13697,7 +13861,7 @@
             if (nm) {
               state.excludedCounters.add(nm);
               if (state.myChamp && state.myChamp.name === nm) {
-                state.myChamp = null;
+                state.myChamp = null; state.matchHeroLock = null;
               }
               renderDraftBoard();
               runAnalysis({ scroll: false });

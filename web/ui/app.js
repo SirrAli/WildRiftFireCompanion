@@ -974,8 +974,9 @@ async function initApp() {
       syncInGameFocusBtn();
     } else if (action === 'set-my-role') {
       state.myRole = el.dataset.role || 'Dragon';
+      state.matchHeroLock=null; state.inventory=null;
       try { localStorage.setItem('wrf_last_lane', state.myRole); } catch (_) {}
-      state.myChamp = null;
+      state.myChamp = null; state.matchHeroLock = null;
       state.allyPartner = null;
       state.allyPartnerSpell = null;
       renderDraftBoard();
@@ -1056,7 +1057,7 @@ async function initApp() {
         }
       }
     } else if (action === 'clear-my-champ') {
-      state.myChamp = null;
+      state.myChamp = null; state.matchHeroLock = null;
       renderDraftBoard();
       refreshLiveAnalysisIfOpen();
       showToast('Cleared Your Champion — Auto-Counter active.');
@@ -1116,7 +1117,7 @@ async function initApp() {
         state.allyPartner = null;
         state.allyPartnerSpell = null;
       } else {
-        state.myChamp = null;
+        state.myChamp = null; state.matchHeroLock = null;
       }
       closePicker();
       renderDraftBoard();
@@ -1200,6 +1201,8 @@ async function initApp() {
       e.stopPropagation();
       state.enemies = [null, null, null, null, null];
       state.strategyLock = null;
+      state.matchHeroLock = null;
+      state.inventory = null;
       state.fedEnemies.clear();
       state.manualThreats.clear();
       state.swapEnemyMode = false;
@@ -1301,6 +1304,8 @@ async function initApp() {
     } else if (action === 'clear-enemies') {
       state.enemies = [null, null, null, null, null];
       state.strategyLock = null;
+      state.matchHeroLock = null;
+      state.inventory = null;
       state.fedEnemies.clear();
       state.manualThreats.clear();
       state.swapEnemyMode = false;
@@ -1324,14 +1329,14 @@ async function initApp() {
       const found = CHAMPS_BY_NAME[el.dataset.champName];
       if (found) {
         state.excludedCounters.delete(found.name);
-        state.myChamp = found;
+        state.myChamp = found; state.matchHeroLock = null;
         recordChampPick('my', found.name);
         state.draftRunesCollapsed = false;
         renderDraftBoard();
         runAnalysis({ scroll: true, scrollTarget: 'runes' });
       }
     } else if (action === 'unlock-my-champ') {
-      state.myChamp = null;
+      state.myChamp = null; state.matchHeroLock = null;
       renderDraftBoard();
       runAnalysis({ scroll: false });
     } else if (action === 'exclude-counter-pick') {
@@ -1340,7 +1345,7 @@ async function initApp() {
       if (nm) {
         state.excludedCounters.add(nm);
         if (state.myChamp && state.myChamp.name === nm) {
-          state.myChamp = null;
+          state.myChamp = null; state.matchHeroLock = null;
         }
         renderDraftBoard();
         runAnalysis({ scroll: false });

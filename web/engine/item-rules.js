@@ -299,3 +299,23 @@ function isOnHitOrHighAsEnemy(champObj) {
   if (!champObj) return false;
   return champObj.archetype === 'On-Hit' || HIGH_AS_ONHIT_NAMES.has(champObj.name);
 }
+
+
+function inventoryItem(name) {
+  const canonical=getShopItemName(name), m=ITEMS_BY_NAME[canonical];
+  return m && m.category!=='Boots' && m.cost>0 && !(DB?.blacklist?.items||[]).includes(canonical) ? canonical : null;
+}
+function purchasePlan(planned, entered) {
+  const valid=xs=>[...new Set((xs||[]).map(inventoryItem).filter(Boolean))];
+  const owned=valid(Array.isArray(entered)?entered:[]).slice(0,5), desired=valid(planned);
+  const remaining=desired.filter(n=>!owned.includes(n)), free=Math.max(0,5-owned.length);
+  const blocked=remaining.filter(n=>findWrfExclusiveConflict(n,owned,-1,{includeAntiTags:true}));
+  const compatible=remaining.filter(n=>!blocked.includes(n));
+  return {owned,desired,free,blocked,offPlan:owned.filter(n=>!desired.includes(n)),next:free?compatible[0]||null:null};
+}
+function draftInventoryKey(hero,lane,enemies) {
+  return hero && enemies.filter(Boolean).length===5 ? `${hero}|${lane}|${enemies.filter(Boolean).map(e=>typeof e==='string'?e:e.name).sort().join()}` : '';
+}
+function trackedInventory(record,key,now=Date.now()) {
+  return key && record?.key===key && now-record.t>=0 && now-record.t<40*60*1000 && Array.isArray(record.owned) ? record.owned : [];
+}
