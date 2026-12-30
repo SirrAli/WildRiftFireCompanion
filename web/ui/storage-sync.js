@@ -144,7 +144,7 @@ function overlayDraftPicks() {
   return {
     myRole: state.myRole, myChamp: name(state.myChamp), ally: name(state.allyPartner), allySpell: state.allyPartnerSpell || '',
     enemies: state.enemies.map(name), fed: [...state.fedEnemies], threats: [...state.manualThreats],
-    strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
+    teamAllies: state.teamAllies || {}, matchHeroLock: state.matchHeroLock || null, inventory: state.inventory || null, strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
   };
 }
 
@@ -163,7 +163,12 @@ function restoreOverlayDraft() {
   try {
     const d = JSON.parse(localStorage.getItem(OVERLAY_DRAFT_KEY) || 'null');
     const age = Date.now() - d?.t;
-    if (!d || !(age >= 0 && age < OVERLAY_DRAFT_MS) || !Array.isArray(d.enemies)) return;
+    if (!d || !Array.isArray(d.enemies)) return;
+    const match = d.matchHeroLock, matchAge = Date.now()-match?.t;
+    const liveMatch = match && matchAge>=0 && matchAge<40*60*1000 && d.computed
+      && match.lane===d.myRole && d.enemies.filter(Boolean).length===5
+      && match.team===d.enemies.filter(Boolean).sort().join() && Boolean(CHAMPS_BY_NAME[match.hero]);
+    if (!(age >= 0 && age < OVERLAY_DRAFT_MS) && !liveMatch) return;
     if (!d.myChamp && !d.ally && !d.enemies.some(Boolean)) return;
     const champ = n => CHAMPS_BY_NAME[n] || null;
     const names = list => (Array.isArray(list) ? list : []).filter(champ);
@@ -171,6 +176,13 @@ function restoreOverlayDraft() {
     if (typeof d.poolOnly === 'boolean') state.poolOnly = d.poolOnly;
     state.myChamp = champ(d.myChamp);
     state.strategyLock = d.strategyLock || null;
+    state.teamAllies = d.teamAllies || {};
+    state.matchHeroLock = liveMatch ? match : null;
+    if (liveMatch) {
+      state.inGameFocus=true;state.draftSetupCollapsed=true;state.draftRunesCollapsed=true;
+      state.draftCountersCollapsed=true;state.draftThreatsCollapsed=true;
+    }
+    state.inventory = d.inventory || null;
     state.allyPartner = champ(d.ally);
     state.allyPartnerSpell = (state.allyPartner && d.allySpell) || null;
     state.enemies = state.enemies.map((_, i) => champ(d.enemies[i]));

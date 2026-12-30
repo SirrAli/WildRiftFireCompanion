@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { ROOT } from './helpers.mjs';
 
 const source = readFileSync(path.join(ROOT, 'web/ui/storage-sync.js'), 'utf8');
-const CHAMPS = Object.fromEntries(['Jinx', 'Thresh', 'Ahri'].map(name => [name, { name }]));
+const CHAMPS = Object.fromEntries(['Jinx', 'Thresh', 'Ahri', 'Darius', 'Lee Sin', 'Lux'].map(name => [name, { name }]));
 
 function openWindow(store, { overlay = true, minutesLater = 0 } = {}) {
   const now = Date.now() + minutesLater * 60_000;
@@ -71,4 +71,19 @@ test('a champion that is gone from the database, or a broken save, is skipped', 
   assert.deepEqual([...state.enemies].map(e => e?.name), [undefined, 'Ahri', undefined, undefined, undefined]);
   assert.equal(state.fedEnemies.size + state.manualThreats.size, 0);
   assert.ok(openWindow(save('{broken')).state.enemies.every(e => !e));
+});
+
+test('an explicitly started match restores its hero lock and manual inventory after ten minutes',()=>{
+  const store=new Map(), first=openWindow(store), s=first.state;
+  s.myRole='Mid';s.enemies=['Jinx','Thresh','Darius','Lee Sin','Lux'].map(n=>CHAMPS[n]);
+  s.lastAnalysis={champ:CHAMPS.Ahri};
+  const team=s.enemies.map(h=>h.name).sort().join(),t=Date.now();
+  s.matchHeroLock={hero:'Ahri',lane:'Mid',team,t};
+  s.inventory={key:'Ahri|Mid|'+team,t,owned:['Infinity Orb']};
+  first.saveOverlayDraft();
+  const again=openWindow(store,{minutesLater:20});
+  assert.equal(again.state.matchHeroLock.hero,'Ahri');
+  assert.equal(again.state.inGameFocus,true);
+  assert.deepEqual([...again.state.inventory.owned],['Infinity Orb']);
+  assert.equal(openWindow(store,{minutesLater:41}).state.enemies.filter(Boolean).length,0);
 });

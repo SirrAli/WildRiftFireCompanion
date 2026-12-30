@@ -140,6 +140,7 @@ function renderDraftBoard() {
     }
   }
 
+  renderTeamFitFields();
   // Update ★ My Pool Only button
   const poolBtn = document.getElementById('btn-pool-only');
   if (poolBtn) {
@@ -772,7 +773,7 @@ function applyPickerSelection(name, opts = {}) {
   }
   if (targetType === 'myChamp') {
     const found = CHAMPS_BY_NAME[name] || null;
-    state.myChamp = found;
+    state.myChamp = found; state.matchHeroLock = null;
     if (found) {
       state.excludedCounters.delete(found.name);
       recordChampPick('my', found.name);
@@ -925,3 +926,29 @@ function renderPickerGrid() {
     </button>`;
   }).join('');
 }
+
+
+function renderTeamFitFields() {
+  const fields=document.getElementById('team-fit-fields');if(!fields)return;
+  const lane=state.myRole, duo=lane==='Dragon'?'Support':lane==='Support'?'Dragon':'';
+  const rows=confirmedTeamAllies(lane,state.teamAllies,state.allyPartner,state.enemies);
+  const picked=new Map(rows.map(r=>[r.lane,r.hero.name]));
+  // Drop stale/duplicate selections so an enemy cleared later never secretly returns as an ally.
+  state.teamAllies=Object.fromEntries(rows.filter(r=>r.lane!==duo).map(r=>[r.lane,r.hero.name]));
+  const blocked=new Set([...state.enemies.filter(Boolean).map(h=>h.name), state.myChamp?.name]);
+  const signature=JSON.stringify([DB.syncedAt, lane, rows.map(r=>[r.lane,r.hero.name]), [...blocked]]);
+  if(fields.teamFitSignature===signature)return;
+  fields.teamFitSignature=signature;
+  fields.innerHTML=ALL_ROLES.filter(r=>r!==lane&&r!==duo).map(role=>{
+    const val=picked.get(role)||'';
+    const choices=DB.champions.filter(h=>(h.name===val||!blocked.has(h.name))&&(!rows.some(a=>a.hero.name===h.name&&a.lane!==role)))
+      .sort((a,b)=>Number(b.lanes.includes(role))-Number(a.lanes.includes(role))||a.name.localeCompare(b.name));
+    return `<label class="flex items-center gap-2 text-xs text-slate-300"><span>${escapeHtml(role)}</span><select data-team-lane="${escapeHtml(role)}" class="flex-1 min-w-0 bg-obsidian border border-slate-700 rounded-lg p-1.5 text-xs text-champagne"><option value="">Unknown</option>${choices.map(h=>`<option value="${escapeHtml(h.name)}"${val===h.name?' selected':''}>${escapeHtml(h.name)}${h.lanes.includes(role)?'':' (off-role)'}</option>`).join('')}</select></label>`;
+  }).join('');
+  document.getElementById('team-fit-count').textContent=`(${rows.length}/4)`;
+}
+if(typeof document!=='undefined'&&typeof document.addEventListener==='function') document.addEventListener('change', e=>{
+  const role=e.target?.dataset?.teamLane;if(!role||!ALL_ROLES.includes(role)||role===state.myRole)return;
+  state.teamAllies={...(state.teamAllies||{}),[role]:e.target.value};
+  renderDraftBoard();refreshLiveAnalysisIfOpen();
+});

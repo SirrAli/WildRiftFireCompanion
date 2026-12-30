@@ -30,14 +30,15 @@ function counterSource(victim, lane, name) {
   return (own?.length ? own : (victim.counteredBy || [])).includes(name) ? 'guide' : 'estimate';
 }
 
-function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null) {
+function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null, teammates = [], fed = new Set()) {
   const enemyNames = new Set(enemies.map(e => e.name));
   const slottedEnemies = Array.isArray(enemySlots)
     ? enemySlots.map((e, i) => (e ? { champ: e, slotLane: ENEMY_SLOT_LANES[i] || '' } : null)).filter(Boolean)
     : enemies.map(e => ({ champ: e, slotLane: '' }));
+  const allyNames = new Set(teammates.map(x=>x.hero.name));
   const isUnavailable = (c) =>
     state.excludedCounters.has(c.name)
-    || enemyNames.has(c.name)
+    || enemyNames.has(c.name) || allyNames.has(c.name)
     || Boolean(allyPartner && c.name === allyPartner.name);
 
   // Hard availability constraints never relax, even when no candidate remains.
@@ -83,15 +84,16 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
     slottedEnemies.forEach(({ champ: e, slotLane }) => {
       if (e === laneOpponent) return;
       const isBotPartnerOpp = (role === 'Dragon' && slotLane === 'Support') || (role === 'Support' && slotLane === 'Dragon');
-      const points = isBotPartnerOpp ? BOT_PARTNER_COUNTER_POINTS : TEAM_COUNTER_POINTS;
+      const points = (isBotPartnerOpp ? BOT_PARTNER_COUNTER_POINTS : TEAM_COUNTER_POINTS) * (fed.has(e.name) ? 1.5 : 1);
+      const fedLabel = fed.has(e.name) ? ' (fed)' : '';
       if (getCounteredBy(e, slotLane).includes(c.name)) {
         if (isBotPartnerOpp) countersLaneOpp = true;
         score += points;
-        add(counterSource(e, slotLane, c.name), `Counter to ${e.name}${slotLane ? ` (${slotLane})` : ''}`, points, { enemy: e.name });
+        add(counterSource(e, slotLane, c.name), `Counter to ${e.name}${slotLane ? ` (${slotLane})` : ''}${fedLabel}`, points, { enemy: e.name });
       }
       if (getCounteredBy(c, role).includes(e.name)) {
         score -= points;
-        add(counterSource(c, role, e.name), `Weak vs ${e.name}${slotLane ? ` (${slotLane})` : ''}`, -points, { enemy: e.name });
+        add(counterSource(c, role, e.name), `Weak vs ${e.name}${slotLane ? ` (${slotLane})` : ''}${fedLabel}`, -points, { enemy: e.name });
       }
     });
 
@@ -153,6 +155,8 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
       add('estimate', syn.reason, syn.score * SYNERGY_POINT_VALUE);
     }
 
+    teamFitReasons(c, role, teammates).forEach(r => { score += r.points; reasons.push(r); });
+
     // Against a measured opponent the win rate is already part of the matchup.
     const seenWin = matchup ? matchup.seenWin : null;
     const winPoints = seenWin === null ? (matchup ? matchup.win : laneWin.win) - 50 : 0;
@@ -183,4 +187,45 @@ function describeBasis(laneOpponent, reason) {
   if (reason?.source === 'games') return `${reason.thin ? 'Few real' : 'Real'} games vs ${laneOpponent.name}`;
   if (reason?.source === 'guide') return `Guide on ${laneOpponent.name}`;
   return `No real games vs ${laneOpponent.name}`;
+}
+
+
+/** Selected allies are authoritative only when known, in a different lane, and not already on the enemy team. */
+function confirmedTeamAllies(lane, selections, partner, enemies) {
+  const unavailable = new Set((enemies || []).filter(Boolean).map(h => h.name)), rows = [];
+  const duo = lane === 'Dragon' ? 'Support' : lane === 'Support' ? 'Dragon' : '';
+  const add = (role, h) => {
+    if (!h || unavailable.has(h.name) || !CHAMPS_BY_NAME[h.name]) return;
+    unavailable.add(h.name); rows.push({ lane: role, hero: CHAMPS_BY_NAME[h.name] });
+  };
+  if (duo) add(duo, partner);
+  ALL_ROLES.filter(r => r !== lane && r !== duo).forEach(r => add(r, CHAMPS_BY_NAME[selections?.[r]]));
+  return rows;
+}
+function teamFitProfile(h, lane) {
+  const arch = h.archetype;
+  const frontline = ['Tank','Engage Support'].includes(arch) ? 1 : ['AD Bruiser','AP Bruiser'].includes(arch) ? 0.5 : 0;
+  const carry = !['Tank','Engage Support','Enchanter'].includes(arch) && lane !== 'Support';
+  const d = carry ? damageWeights(h) : { physical:0, magic:0 };
+  return { frontline, physical:d.physical, magic:d.magic };
+}
+/** Bounded, explicitly estimated draft-fit bonus, not a measured win-rate improvement. */
+function teamFitReasons(candidate, lane, teammates) {
+  if (teammates.length < 3) return [];
+  const own = teamFitProfile(candidate,lane), total = teammates.reduce((a,{hero,lane}) => {
+    const p=teamFitProfile(hero,lane);
+    return {frontline:a.frontline+p.frontline,physical:a.physical+p.physical,magic:a.magic+p.magic};
+  },{frontline:0,physical:0,magic:0});
+  const out=[];
+  if (total.physical >= 2 && total.magic <= 0.25 && own.magic >= 0.5) out.push({source:'estimate',text:'Team fit: adds magic damage to known physical-heavy allies',points:0.9});
+  if (total.magic >= 2 && total.physical <= 0.25 && own.physical >= 0.5) out.push({source:'estimate',text:'Team fit: adds physical damage to known magic-heavy allies',points:0.9});
+  if (total.frontline === 0 && own.frontline >= 0.5) out.push({source:'estimate',text:'Team fit: adds frontline to known allies',points:own.frontline === 1 ? 0.65 : 0.35});
+  let room=1.25;
+  return out.map(r=>{const points=Math.min(room,r.points);room-=points;return {...r,points};}).filter(r=>r.points>0);
+}
+/** A confirmed auto-pick is not re-picked because an enemy becomes fed during the match. */
+function lockedMatchHero(lock, lane, enemies, now=Date.now()) {
+  return lock && lock.lane === lane && lock.team === enemies.filter(Boolean).map(e=>e.name).sort().join()
+    && enemies.filter(Boolean).length === 5 && now-lock.t >= 0 && now-lock.t < 40*60*1000
+    ? CHAMPS_BY_NAME[lock.hero] || null : null;
 }

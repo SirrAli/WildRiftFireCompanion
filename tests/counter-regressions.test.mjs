@@ -129,3 +129,40 @@ test('a melee HP shred item does not masquerade as armor penetration', () => {
     assert.ok(!r.notes.some(n=>/Kept (Blade of the Ruined King|Divine Sunderer).*for Armor Pen/.test(n)),name);
   }
 });
+
+test('known allies complement damage and stay excluded; partial drafts do not invent team gaps', () => {
+  const e=make(), c=e.CHAMPS(), selections={Baron:'Riven',Jungle:"Kha'Zix",Dragon:'Jinx',Support:'Janna'};
+  const allies=e.confirmedTeamAllies('Mid',selections,null,[]);
+  assert.equal(allies.length,4);
+  assert.match(e.teamFitReasons(c.Ahri,'Mid',allies)[0].text,/adds magic damage/);
+  assert.equal(e.teamFitReasons(c.Ahri,'Mid',allies.slice(0,2)).length,0);
+  assert.ok(e.teamFitReasons(c.Ahri,'Mid',allies).reduce((sum,r)=>sum+r.points,0)<=1.25);
+  const duplicate=e.confirmedTeamAllies('Mid',{...selections,Support:'Jinx'},null,[c.Riven]);
+  assert.deepEqual(duplicate.map(a=>a.hero.name),["Kha'Zix",'Jinx']);
+  const mine=e.confirmedTeamAllies('Mid',{Baron:'Yasuo',Jungle:'Zed',Dragon:'Jinx'},null,[]);
+  const picks=e.computeTop3Counters('Mid',[],new Set(),null,null,mine);
+  assert.ok(picks.every(p=>!mine.some(a=>a.hero.name===p.champ.name)));
+});
+
+test('confirmed AUTO champion remains locked in the match and expires correctly', () => {
+  const e=make(),c=e.CHAMPS(),s=e.state;
+  s.myRole='Mid';s.enemies=['Darius','Lee Sin','Lux','Jinx','Leona'].map(n=>c[n]);
+  const team=s.enemies.map(h=>h.name).sort().join(),t=Date.now();
+  s.matchHeroLock={hero:'Ahri',lane:'Mid',team,t};
+  s.fedEnemies.add('Lux');assert.equal(e.computeLocalAnalysis().champ.name,'Ahri');
+  assert.equal(e.lockedMatchHero(s.matchHeroLock,'Baron',s.enemies,t),null);
+  assert.equal(e.lockedMatchHero(s.matchHeroLock,'Mid',s.enemies,t+41*60*1000),null);
+});
+
+test('purchase planner respects manually owned items, aliases, incompatible recommendations and full slots', () => {
+  const e=make(),planned=["Lord Dominik's Regard",'Blade of the Ruined King','Guardian Angel'];
+  const p=e.purchasePlan(planned,['Mortal Reminder','Blade of the Ruined King','Blade of the Ruined King','does-not-exist']);
+  assert.deepEqual(p.owned,['Mortal Reminder','Blade of the Ruined King']);
+  assert.deepEqual(p.blocked,["Lord Dominik's Regard"]);assert.equal(p.next,'Guardian Angel');
+  const full=e.purchasePlan(planned,['Mortal Reminder','Blade of the Ruined King','Infinity Edge','Bloodthirster','Stormrazor']);
+  assert.equal(full.free,0);assert.equal(full.next,null);
+  const key='test',t=1000,record={key,t,owned:p.owned};
+  assert.deepEqual(e.trackedInventory(record,'another',t),[]);
+  assert.deepEqual(e.trackedInventory(record,key,t+41*60000),[]);
+  assert.deepEqual(e.trackedInventory(record,key,t),p.owned);
+});

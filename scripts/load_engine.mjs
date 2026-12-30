@@ -10,7 +10,7 @@ export const DATABASE = path.join(ROOT, 'app/src/main/assets/master_wr_7.3g.json
 
 const EXPORTS = [
   'ALL_ROLES', 'ENEMY_SLOT_LANES', 'state', 'CHAMPS', 'ITEMS', 'useDatabase',
-  'computeLocalAnalysis', 'computeTop3Counters', 'computeBestBotPartners', 'computeSmartBans',
+  'computeLocalAnalysis', 'computeTop3Counters', 'confirmedTeamAllies', 'teamFitReasons', 'lockedMatchHero', 'purchasePlan', 'draftInventoryKey', 'trackedInventory', 'computeBestBotPartners', 'computeSmartBans',
   'applyThreatsToBuild', 'previewCounterBuild', 'computeSituationalRuneCards', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
   'findWrfExclusiveConflict', 'isWrfAntiHeal', 'isWrfAntiShield', 'healsInFights', 'shieldsInFights', 'hasAnswerableCc', 'lockdownWeight', 'cleansableSeconds', 'CHAMPION_KITS', 'damageWeights', 'dealsMagicDamage', 'isCritEnemyChamp', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
   'HEAVY_LOCKDOWN_CC', 'SUPPRESSION_CHAMPS', 'CC_IMMUNE_CHAMPS',

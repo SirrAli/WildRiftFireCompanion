@@ -9,17 +9,18 @@ function computeLocalAnalysis() {
     : (state.myRole === 'Support' ? (enemySlots[ENEMY_SLOT_LANES.indexOf('Dragon')] || null) : null);
   const allyPartner = (state.myRole === 'Dragon' || state.myRole === 'Support') ? state.allyPartner : null;
   const allyPartnerSpell = allyPartner ? getEffectiveAllyPartnerSpell(allyPartner, state.myRole, state.allyPartnerSpell) : null;
-  const top4 = computeTop3Counters(state.myRole, enemies, threats, allyPartner, enemySlots);
-  const locked = state.myChamp;
+  const teammates = confirmedTeamAllies(state.myRole, state.teamAllies, allyPartner, enemies);
+  const top4 = computeTop3Counters(state.myRole, enemies, threats, allyPartner, enemySlots, teammates, state.fedEnemies);
+  const locked = state.myChamp || lockedMatchHero(state.matchHeroLock, state.myRole, enemies);
   const lockUnavailable = locked && (enemies.some(e => e.name === locked.name)
-    || allyPartner?.name === locked.name || state.excludedCounters.has(locked.name));
+    || teammates.some(a=>a.hero.name===locked.name) || allyPartner?.name === locked.name || state.excludedCounters.has(locked.name));
   const champObj = lockUnavailable ? null : (locked || top4[0]?.champ || null);
   if (!champObj) {
     return {
       champ: null, enemyNames: enemies.map(e => e.name), threats: Array.from(threats),
       top3: [], top4: [], altCounters: [], bestPartners: [], items: [], allyPartner, enemySlots,
       unavailableReason: lockUnavailable
-        ? 'Locked champion is taken or banned. Unlock to choose an available counter.'
+        ? 'Locked champion is taken, banned, or selected as an ally. Unlock to choose an available counter.'
         : state.poolOnly
           ? 'No available champions in your pool for this lane. Change your pool or filters.'
           : 'No available champions for this lane. Review taken/banned picks.'
@@ -50,8 +51,10 @@ function computeLocalAnalysis() {
 
   return {
     champ: champObj,
+    draftLane: state.myRole,
     allyPartner,
     allyPartnerSpell,
+    teammates,
     directLaneOpp,
     botPartnerOpp,
     enemySlots,
