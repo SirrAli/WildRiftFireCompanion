@@ -225,6 +225,7 @@ function syncOverlayPayloadSilent(payload) {
 }
 
 window.handleAndroidBack = function () {
+  if (closeDraftChoice()) return 'handled';
   if (!document.getElementById('item-modal').classList.contains('hidden')) { closeItemModal(); return 'handled'; }
   if (!document.getElementById('build-editor-modal').classList.contains('hidden')) { closeBuildEditor(); return 'handled'; }
   if (!document.getElementById('link-drawer').classList.contains('hidden')) { closeLinkDrawer(); return 'handled'; }

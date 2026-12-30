@@ -51,6 +51,60 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           change('target',6000,'input');
           if(box.querySelectorAll('.lab-meter').length!==2) throw Error('comparison missing');
           if(!box.clientWidth || box.scrollWidth>box.clientWidth+1) throw Error('layout '+box.clientWidth+'/'+box.scrollWidth);
+          // Exercise the actual tap targets with no platform popup or Android bridge.
+          renderDraftBoard();
+          document.getElementById('team-fit-panel').open=true;
+          const draft=state;
+          const lanes=['Baron','Jungle','Mid'];
+          const field=role=>document.querySelector('[data-team-lane="'+role+'"]');
+          function openChoice(el){
+            const button=el.previousElementSibling;
+            if (!button || !el.hasAttribute('inert')) throw Error('missing in-page trigger');
+            if(el.dataset.teamLane && button.textContent!=='Search') throw Error('missing search');
+            button.click();
+            const modal=document.querySelector('#draft-choice[open]');
+            if(!modal || !modal.clientWidth || modal.scrollWidth>modal.clientWidth+1) throw Error('picker clipped or missing');
+            return modal;
+          }
+          function search(modal,term){
+            const input=modal.querySelector('input');
+            input.value=term;
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+            return [...modal.querySelectorAll('.choice-list button:not([hidden])')];
+          }
+          const picked=[];
+          for(const role of lanes){
+            const el=field(role);
+            if([...el.options].some(o=>picked.includes(o.value)||[draft.myChamp.name,...draft.enemies.map(h=>h.name)].includes(o.value))) throw Error('duplicate option');
+            const opt=el.options[1], modal=openChoice(el);
+            if(search(modal,'zzzz000').length || modal.querySelector('p').hidden) throw Error('missing empty state');
+            modal.querySelector('[data-clear]').click();
+            if(modal.querySelectorAll('.choice-list button:not([hidden])').length!==el.options.length) throw Error('clear failed');
+            const match=search(modal,opt.text.slice(0,3).toUpperCase()).find(b=>b.textContent===opt.text);
+            if(!match) throw Error('search failed '+role);
+            match.click();
+            if(document.getElementById('draft-choice') || draft.teamAllies[role]!==opt.value || field(role).value!==opt.value) throw Error('selection lost '+role);
+            picked.push(opt.value);
+          }
+          if(document.getElementById('team-fit-count').textContent!=='(3/4)') throw Error('wrong team count');
+          const cancel=openChoice(field('Mid'));
+          search(cancel,'abc');
+          if(window.handleAndroidBack()!=='handled'||cancel.isConnected||draft.teamAllies.Mid!==picked[2]) throw Error('cancel changed ally');
+          search(openChoice(field('Mid')),'Unknown')[0].click();
+          if(draft.teamAllies.Mid || field('Mid').value) throw Error('reset failed');
+          if(location.search){
+            const lab=document.querySelector('.damage-lab');
+            lab.open=true;
+            const target=lab.querySelector('[data-lab=preset]');
+            openChoice(target).querySelectorAll('.choice-list button')[1].click();
+            if(target.value!=='light'||labSession.values.target!==2200) throw Error('lab picker');
+            state.inGameFocus=true;
+            renderAnalyzerOutput(state.lastAnalysis,{scroll:false});
+            const inventory=document.querySelector('select[data-inventory-add]');
+            const item=inventory.options[1];
+            search(openChoice(inventory),item.text)[0].click();
+            if(!draft.inventory?.owned.includes(item.value)) throw Error('inventory picker');
+          }
           document.title='PASSED';
         } catch(e) { document.title='FAIL '+e.message+' '+e.stack?.slice(0,180); }
       },250));`;

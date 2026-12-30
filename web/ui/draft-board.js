@@ -946,6 +946,7 @@ function renderTeamFitFields() {
     return `<label class="flex items-center gap-2 text-xs text-slate-300"><span>${escapeHtml(role)}</span><select data-team-lane="${escapeHtml(role)}" class="flex-1 min-w-0 bg-obsidian border border-slate-700 rounded-lg p-1.5 text-xs text-champagne"><option value="">Unknown</option>${choices.map(h=>`<option value="${escapeHtml(h.name)}"${val===h.name?' selected':''}>${escapeHtml(h.name)}${h.lanes.includes(role)?'':' (off-role)'}</option>`).join('')}</select></label>`;
   }).join('');
   document.getElementById('team-fit-count').textContent=`(${rows.length}/4)`;
+  enhanceDraftChoices(fields);
 }
 if(typeof document!=='undefined'&&typeof document.addEventListener==='function') document.addEventListener('change', e=>{
   const role=e.target?.dataset?.teamLane;if(!role||!ALL_ROLES.includes(role)||role===state.myRole)return;
