@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.29.2 -->
+<!-- OTA_ENGINE_VER: 4.30.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.29.2 </title>
+  <title>Wild Rift Fire Companion v4.30.0 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -2656,7 +2656,7 @@
         return {
           myRole: state.myRole, myChamp: name(state.myChamp), ally: name(state.allyPartner), allySpell: state.allyPartnerSpell || '',
           enemies: state.enemies.map(name), fed: [...state.fedEnemies], threats: [...state.manualThreats],
-          excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
+          strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
         };
       }
 
@@ -2682,6 +2682,7 @@
           if (ALL_ROLES.includes(d.myRole)) state.myRole = d.myRole;
           if (typeof d.poolOnly === 'boolean') state.poolOnly = d.poolOnly;
           state.myChamp = champ(d.myChamp);
+          state.strategyLock = d.strategyLock || null;
           state.allyPartner = champ(d.ally);
           state.allyPartnerSpell = (state.allyPartner && d.allySpell) || null;
           state.enemies = state.enemies.map((_, i) => champ(d.enemies[i]));
@@ -3106,7 +3107,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.29.2';
+      const CURRENT_OTA_ENGINE_VER = '4.30.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4640,6 +4641,37 @@
         return picked;
       }
 
+      /** An On-Hit carry can buy its HP-damage item earlier against an unusually durable draft.
+       * This is an order change, not an invented build, and aggregate observed win rates are not
+       * conditional on the opposing draft. Keep the current order when evidence is missing. */
+      function measuredTankStart(champ, lane, build, threatSet, draftCtx) {
+        const enemies = draftCtx?.enemies?.filter(Boolean) || [];
+        if (build.isCustom || lane !== 'Dragon' || !threatSet.has('tanks') || new Set(enemies.map(e => e.name)).size !== 5
+            || enemies.filter(e => e.archetype === 'Tank' || e.archetype === 'Engage Support').length < 3
+            || enemies.filter(e => HP_STACKER_TANKS.has(e.name)).length < 2
+            || enemies.filter(e => ['AD Assassin', 'AP Assassin'].includes(e.archetype)).length >= 2
+            || inferEffectiveBuildProfile(champ, build, lane).archetype !== 'On-Hit') return null;
+        const bork = 'Blade of the Ruined King', rage = "Guinsoo's Rageblade", core = build.core;
+        if (core.slice(0, 3).includes(bork) || !core.includes(bork) || !core.includes(rage)) return null;
+        const rows = champ.measured?.[lane]?.cores;
+        if (!rows?.length) return null;
+        const { choices } = trustedChoices(mergeCoreOrders(rows));
+        const baseline = choices.find(c => sameNames(c.names, core.slice(0, 3)));
+        if (!baseline || baseline.weight < CHOICE_MIN_WEIGHT) return null;
+        const best = choices.filter(c => c.weight >= CHOICE_HALF_TRUST && c.weight >= baseline.weight * 0.15
+          && c.names.includes(bork) && c.names.includes(rage) && c.names.every(n => core.includes(n))
+          && baseline.trusted - c.trusted <= 1).sort((a,b) => b.trusted - a.trusted)[0];
+        if (!best) return null;
+        const nextCore = [...best.names, ...core.filter(n => !best.names.includes(n))];
+        if (nextCore.length !== 5 || new Set(nextCore).size !== 5 || nextCore.some((n,i) => !ITEMS_BY_NAME[n]
+            || findWrfExclusiveConflict(n, nextCore, i, {includeAntiTags:true}))) return null;
+        const reason = `Strategy: On-Hit HP damage earlier vs ${enemies.filter(e => HP_STACKER_TANKS.has(e.name)).length} likely HP stackers. Measured Diamond+ start: ${best.names.join(' + ')}. Aggregate evidence, not tank-matchup win rate.`;
+        const picked = { ...build, core: nextCore, source: `${build.source} + adaptive order`,
+          measuredNotes: (build.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
+        picked.sustain = computeCustomSustainSummary(picked);
+        return { build: picked, reason };
+      }
+
       // A synced lane build is only used when every part of it is known to this app version.
       // Anything incomplete falls through to the champion's primary build.
       function isUsableLaneBuild(b) {
@@ -4941,7 +4973,17 @@
         // Without anything to counter this is the Base build, which stays exactly as the site has it.
         const isCounter = threatSet.size > 0 || draftCtx?.enemies?.length > 0;
         const base = (isCounter ? getRecommendedBuild : getBaseBuild)(champObj, roleKey, activeLane);
-        const b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode, base);
+        let b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode, base);
+        const lock = draftCtx?.strategyLock;
+        if (!b.isCustom && activeLane === 'Dragon' && lock && lock.champ === champObj.name && lock.lane === activeLane
+            && lock.team === (draftCtx.enemies || []).map(e => e.name).sort().join()
+            && Array.isArray(lock.core) && lock.core.length === 5 && new Set(lock.core).size === 5 && sameNames(lock.core, b.core)) {
+          b = { ...b, core: lock.core.slice(), measuredNotes: (b.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
+          ctx.strategy = 'In-game: keeping the previously selected core order; counter slots can adapt.';
+        } else {
+          const adaptive = measuredTankStart(champObj, activeLane, b, threatSet, draftCtx);
+          if (adaptive) { b = adaptive.build; ctx.strategy = adaptive.reason; }
+        }
         const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
         const effArchetype = buildProfile.archetype;
         const group = buildProfile.group;
@@ -4983,7 +5025,7 @@
         });
         const primaryTree = Object.entries(treeCounts).sort((a, z) => z[1] - a[1])[0]?.[0] || 'Precision';
 
-        const notes = [];
+        const notes = ctx.strategy ? [ctx.strategy] : [];
         const isJungleRole = activeLane === 'Jungle';
         const isSupportRole = activeLane === 'Support';
 
@@ -5496,6 +5538,9 @@
         }
       }
 
+      // HP-based damage is not armor penetration. They answer different defenses.
+      const isPhysicalTankPen = name => name === 'Black Cleaver' || ARMOR_PEN_PCT_ITEMS.has(name);
+
       /** Keeps penetration the build already has before later stages look for a slot. */
       function lockPenVsTanks(ctx) {
         const { threatSet, group, items } = ctx;
@@ -5509,8 +5554,7 @@
             if (existingAdcPen !== -1) items[existingAdcPen].locked = true;
           } else if (group === 'AD_MELEE') {
             const existingMeleePen = items.findIndex(x =>
-              x.item === 'Black Cleaver' || x.item === 'Divine Sunderer' || x.item === 'Blade of the Ruined King'
-              || x.item === "Serylda's Grudge" || x.item === "Lord Dominik's Regard" || x.item === 'Mortal Reminder' || x.item === 'Terminus'
+              isPhysicalTankPen(x.item)
             );
             if (existingMeleePen !== -1) items[existingMeleePen].locked = true;
           } else if (group === 'AP') {
@@ -5544,8 +5588,7 @@
           } else if (group === 'AD_MELEE') {
             const parts = [];
             const existingShred = items.findIndex(x =>
-              x.item === 'Black Cleaver' || x.item === 'Divine Sunderer' || x.item === 'Blade of the Ruined King'
-              || x.item === "Serylda's Grudge" || x.item === "Lord Dominik's Regard" || x.item === 'Mortal Reminder' || x.item === 'Terminus'
+              isPhysicalTankPen(x.item)
             );
             if (existingShred !== -1) {
               items[existingShred].locked = true;
@@ -5557,7 +5600,8 @@
               const r = placeCounterItem("Serylda's Grudge", '+35% Armor Pen + Slow vs armored targets.', [3, 4, 2]);
               if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Serylda's Grudge (Slot #${r.idx + 1})`);
             } else {
-              const pick = answerThreat('tanks', 'Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
+              const proposed = answerThreat('tanks', 'Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
+              const pick = isPhysicalTankPen(proposed.item) ? proposed : { item: 'Black Cleaver', reason: 'Armor shred for the team; max/current HP damage does not reduce armor.', order: [2, 3, 4, 1] };
               const r = placeCounterItem(pick.item, pick.reason, pick.order);
               if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1})`);
             }
@@ -7372,7 +7416,7 @@
         const summary = notes.length ? notes[0] : `Verified Patch ${DB.patch} core build (${b.source}).`;
         return {
           // The build before any counter, which the reasons compare with.
-          activeBuildObj: b,
+          activeBuildObj: b, strategy: ctx.strategy || null,
           items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
           bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
           keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
@@ -9679,7 +9723,8 @@
           allyPartner,
           allyPartnerSpell,
           manualThreats: state.manualThreats,
-          fedEnemies: state.fedEnemies
+          fedEnemies: state.fedEnemies,
+          strategyLock: state.strategyLock && Date.now() - state.strategyLock.t >= 0 && Date.now() - state.strategyLock.t < 40 * 60 * 1000 ? state.strategyLock : null
         };
         const buildRes = applyThreatsToBuild(champObj, threats, roleKey, draftCtx);
         const activeTag = threats.size
@@ -9720,6 +9765,7 @@
         state.pickerSwapMode = false;
         state.pickerSwapSourceIdx = null;
         state.lastAnalysis = null;
+        state.strategyLock = null;
         state.hudData = null;
         state.inGameFocus = false;
         state.draftSetupCollapsed = false;
@@ -9750,9 +9796,19 @@
         resetFullDraftSession({ clearNativeHud: false, silent: true });
       };
 
+      function rememberCoreOrder() {
+        const r = state.lastAnalysis, core = r?.activeBuildObj?.core, team = state.enemies.filter(Boolean).map(e => e.name).sort().join();
+        if (r?.champ && state.myRole === 'Dragon' && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
+            && r.enemyNames?.slice().sort().join() === team) {
+          state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), t: Date.now() };
+          if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
+        }
+      }
+
       function toggleInGameFocus() {
         const next = !state.inGameFocus;
         state.inGameFocus = next;
+        if (next) rememberCoreOrder();
         state.draftSetupCollapsed = next;
         state.draftRunesCollapsed = next;
         state.draftCountersCollapsed = next;
@@ -9776,6 +9832,7 @@
         if (!state.lastAnalysis || pickedEnemiesCount < 5) return;
         if (!state.inGameFocus) {
           state.inGameFocus = true;
+          rememberCoreOrder();
           state.draftSetupCollapsed = true;
           state.draftRunesCollapsed = true;
           state.draftCountersCollapsed = true;
@@ -13499,6 +13556,7 @@
           } else if (action === 'picker-clear-all-enemies') {
             e.stopPropagation();
             state.enemies = [null, null, null, null, null];
+            state.strategyLock = null;
             state.fedEnemies.clear();
             state.manualThreats.clear();
             state.swapEnemyMode = false;
@@ -13599,6 +13657,7 @@
             resetFullDraftSession({ clearNativeHud: true, silent: false });
           } else if (action === 'clear-enemies') {
             state.enemies = [null, null, null, null, null];
+            state.strategyLock = null;
             state.fedEnemies.clear();
             state.manualThreats.clear();
             state.swapEnemyMode = false;

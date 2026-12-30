@@ -40,7 +40,8 @@ function computeLocalAnalysis() {
     allyPartner,
     allyPartnerSpell,
     manualThreats: state.manualThreats,
-    fedEnemies: state.fedEnemies
+    fedEnemies: state.fedEnemies,
+    strategyLock: state.strategyLock && Date.now() - state.strategyLock.t >= 0 && Date.now() - state.strategyLock.t < 40 * 60 * 1000 ? state.strategyLock : null
   };
   const buildRes = applyThreatsToBuild(champObj, threats, roleKey, draftCtx);
   const activeTag = threats.size

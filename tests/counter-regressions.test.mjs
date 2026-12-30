@@ -107,3 +107,25 @@ test('bot spells prevent double Heal, and counter spells never remove jungle Smi
   assert.deepEqual(spells(draft(E, 'Sona', 'Support', [], [], 'Jinx', 'Heal')), ['Flash', 'Ignite']);
   assert.deepEqual(spells(draft(E, 'Vi', 'Jungle', ['Malphite', 'Jax', 'Yasuo', 'Ezreal', 'Leona'], ['cc','burst'])), ['Flash','Smite']);
 });
+
+test('measured On-Hit start buys HP damage earlier against a full tank draft without inventing a core', () => {
+  const E = make(), c = E.CHAMPS(), champ = c["Kog'Maw"], enemies = ['Dr. Mundo','Sion','Ornn','Maokai','Shen'].map(n => c[n]);
+  const run = (team, extra = {}, h = champ) => E.applyThreatsToBuild(h, new Set(['tanks']), 'primary', {myRole:'Dragon', enemies:team, ...extra});
+  const usual = run([]), adapted = run(enemies);
+  assert.ok(adapted.strategy);
+  assert.ok(adapted.activeBuildObj.core.slice(0,3).includes('Blade of the Ruined King'));
+  assert.deepEqual([...adapted.activeBuildObj.core].sort(), [...usual.activeBuildObj.core].sort());
+  assert.equal(run(enemies.slice(0,4)).strategy, null);
+  assert.equal(run(enemies, {}, c.Ashe).strategy, null);
+  const lock = { champ:champ.name, lane:'Dragon', team:enemies.map(e=>e.name).sort().join(), core:usual.activeBuildObj.core };
+  const locked = run(enemies, {strategyLock:lock});
+  assert.deepEqual(locked.activeBuildObj.core, usual.activeBuildObj.core);
+});
+
+test('a melee HP shred item does not masquerade as armor penetration', () => {
+  const E = make(), c = E.CHAMPS(), foes = ['Dr. Mundo','Sion','Ornn','Maokai','Shen'].map(n=>c[n]);
+  for (const name of ['Irelia','Jax','Warwick']) {
+    const r = E.applyThreatsToBuild(c[name],new Set(['tanks']),'primary',{myRole:'Baron',enemies:foes});
+    assert.ok(!r.notes.some(n=>/Kept (Blade of the Ruined King|Divine Sunderer).*for Armor Pen/.test(n)),name);
+  }
+});

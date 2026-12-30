@@ -7,7 +7,17 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
   // Without anything to counter this is the Base build, which stays exactly as the site has it.
   const isCounter = threatSet.size > 0 || draftCtx?.enemies?.length > 0;
   const base = (isCounter ? getRecommendedBuild : getBaseBuild)(champObj, roleKey, activeLane);
-  const b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode, base);
+  let b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode, base);
+  const lock = draftCtx?.strategyLock;
+  if (!b.isCustom && activeLane === 'Dragon' && lock && lock.champ === champObj.name && lock.lane === activeLane
+      && lock.team === (draftCtx.enemies || []).map(e => e.name).sort().join()
+      && Array.isArray(lock.core) && lock.core.length === 5 && new Set(lock.core).size === 5 && sameNames(lock.core, b.core)) {
+    b = { ...b, core: lock.core.slice(), measuredNotes: (b.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
+    ctx.strategy = 'In-game: keeping the previously selected core order; counter slots can adapt.';
+  } else {
+    const adaptive = measuredTankStart(champObj, activeLane, b, threatSet, draftCtx);
+    if (adaptive) { b = adaptive.build; ctx.strategy = adaptive.reason; }
+  }
   const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
   const effArchetype = buildProfile.archetype;
   const group = buildProfile.group;
@@ -49,7 +59,7 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
   });
   const primaryTree = Object.entries(treeCounts).sort((a, z) => z[1] - a[1])[0]?.[0] || 'Precision';
 
-  const notes = [];
+  const notes = ctx.strategy ? [ctx.strategy] : [];
   const isJungleRole = activeLane === 'Jungle';
   const isSupportRole = activeLane === 'Support';
 

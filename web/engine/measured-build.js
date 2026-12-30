@@ -136,3 +136,34 @@ function withMeasuredChoices(build, champObj, lane) {
   picked.sustain = computeCustomSustainSummary(picked);
   return picked;
 }
+
+/** An On-Hit carry can buy its HP-damage item earlier against an unusually durable draft.
+ * This is an order change, not an invented build, and aggregate observed win rates are not
+ * conditional on the opposing draft. Keep the current order when evidence is missing. */
+function measuredTankStart(champ, lane, build, threatSet, draftCtx) {
+  const enemies = draftCtx?.enemies?.filter(Boolean) || [];
+  if (build.isCustom || lane !== 'Dragon' || !threatSet.has('tanks') || new Set(enemies.map(e => e.name)).size !== 5
+      || enemies.filter(e => e.archetype === 'Tank' || e.archetype === 'Engage Support').length < 3
+      || enemies.filter(e => HP_STACKER_TANKS.has(e.name)).length < 2
+      || enemies.filter(e => ['AD Assassin', 'AP Assassin'].includes(e.archetype)).length >= 2
+      || inferEffectiveBuildProfile(champ, build, lane).archetype !== 'On-Hit') return null;
+  const bork = 'Blade of the Ruined King', rage = "Guinsoo's Rageblade", core = build.core;
+  if (core.slice(0, 3).includes(bork) || !core.includes(bork) || !core.includes(rage)) return null;
+  const rows = champ.measured?.[lane]?.cores;
+  if (!rows?.length) return null;
+  const { choices } = trustedChoices(mergeCoreOrders(rows));
+  const baseline = choices.find(c => sameNames(c.names, core.slice(0, 3)));
+  if (!baseline || baseline.weight < CHOICE_MIN_WEIGHT) return null;
+  const best = choices.filter(c => c.weight >= CHOICE_HALF_TRUST && c.weight >= baseline.weight * 0.15
+    && c.names.includes(bork) && c.names.includes(rage) && c.names.every(n => core.includes(n))
+    && baseline.trusted - c.trusted <= 1).sort((a,b) => b.trusted - a.trusted)[0];
+  if (!best) return null;
+  const nextCore = [...best.names, ...core.filter(n => !best.names.includes(n))];
+  if (nextCore.length !== 5 || new Set(nextCore).size !== 5 || nextCore.some((n,i) => !ITEMS_BY_NAME[n]
+      || findWrfExclusiveConflict(n, nextCore, i, {includeAntiTags:true}))) return null;
+  const reason = `Strategy: On-Hit HP damage earlier vs ${enemies.filter(e => HP_STACKER_TANKS.has(e.name)).length} likely HP stackers. Measured Diamond+ start: ${best.names.join(' + ')}. Aggregate evidence, not tank-matchup win rate.`;
+  const picked = { ...build, core: nextCore, source: `${build.source} + adaptive order`,
+    measuredNotes: (build.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
+  picked.sustain = computeCustomSustainSummary(picked);
+  return { build: picked, reason };
+}
