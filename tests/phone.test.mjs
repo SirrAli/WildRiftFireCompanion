@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadEngine,readDatabase} from '../scripts/load_engine.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 // Exercise the packaged page offline. No bridge, remote images or third-party scripts.
 const chrome = ['/usr/bin/google-chrome','/usr/bin/google-chrome-stable'].find(x=>fs.existsSync(x));
@@ -22,7 +21,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
     const bootstrap=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; font-src data:"><script>
       window.addEventListener('error',e=>{if(e.message) document.title='ERROR '+e.message});
       window.fetch=async url=>String(url).startsWith('master_wr_7.3g.json') ?
-        {ok:true,json:async()=>${db.replace(/</g,'\\u003c')}} : {ok:false,status:404};
+        {ok:true,json:async()=>(${db.replace(/</g,'\\u003c')})} : {ok:false,status:404};
       </script>`;
     const check=`
       window.addEventListener('load',()=>setTimeout(()=>{
@@ -55,6 +54,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           document.title='PASSED';
         } catch(e) { document.title='FAIL '+e.message+' '+e.stack?.slice(0,180); }
       },250));`;
+    new Function(bootstrap.split('<script>')[1].split('</script>')[0]);
     const end=page.lastIndexOf('})();');
     assert.ok(end>0);
     fs.writeFileSync(file,(page.slice(0,end)+check+page.slice(end)).replace('<head>',()=>'<head>'+bootstrap));
