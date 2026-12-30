@@ -1,3 +1,4 @@
+import './lab.mjs';
 // The engine on the database phones download today. The daily sync runs this file before publishing.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -1,0 +1,33 @@
+.damage-lab, #team-fit-panel { color:#deebf5; background:linear-gradient(115deg,#102032,#091420); border:1px solid #345369; border-radius:14px; padding:0 12px; margin:10px 0; font-size:12px; line-height:1.5; min-width:0; }
+.damage-lab summary, #team-fit-panel summary { cursor:pointer; padding:12px 0; color:#69e3d0; font-weight:750; }
+.damage-lab>summary { font-size:14px; }
+.damage-lab summary small { margin-left:6px; }
+.damage-lab small, .damage-lab p { color:#b4c7d9; font-size:11px; font-weight:500; margin:6px 0; }
+.lab-controls, .lab-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.lab-controls label { color:#ccdae9; font-size:11px; }
+.damage-lab :is(select,input,button), #team-fit-fields select, .purchase-tracker select { display:block; width:100%; min-width:0; padding:8px; border-radius:9px; background:#08111d; color:#f5e7c8; border:1px solid #3b556b; min-height:40px; font-size:13px; }
+.damage-lab input:invalid { border-color:#ff8686; }
+.damage-lab button, #team-fit-fields { margin:8px 0; }
+.lab-pair section { --tone:#4ae1cb; border-radius:10px; background:#07141f; padding:9px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.lab-pair section+section { --tone:#ffc674; }
+.lab-pair strong { font-size:14px; color:var(--tone); }
+.lab-meter { margin:6px 0; height:5px; border-radius:6px; overflow:hidden; background:#203449; }
+.lab-meter i { display:block; height:100%; background:var(--tone); transform-origin:left; }
+.purchase-tracker button { min-height:36px; }
+#team-fit-fields label span { min-width:56px; }
+:is(button,input,select,summary,[tabindex]):focus-visible { outline:2px solid #66e2db; outline-offset:2px; }
+@media (min-width:560px) {
+  .lab-controls { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .lab-pair section { padding:14px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes lab-fill { from { transform:scaleX(.35); opacity:.45; } }
+  @keyframes panel-open { from { opacity:.6; transform:translateY(-3px); } }
+  .lab-meter i { animation:lab-fill .22s ease-out; }
+  #team-fit-panel[open] #team-fit-fields, .damage-lab[open]>.lab-controls, .purchase-tracker { animation:panel-open .18s ease-out; }
+  #draft-build-grid button, #team-fit-fields select { transition:border-color .16s, box-shadow .16s; }
+  #draft-build-grid button:active, #team-fit-fields select:focus { box-shadow:inset 0 0 0 2px #4ae1cb; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
+}

@@ -53,7 +53,7 @@ async function downloadUpdateFile(url) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), OTA_CHECK_TIMEOUT_MS);
   try {
-    const resp = await fetch(url, { cache: 'no-store', signal: abort.signal, headers: { Accept: 'application/vnd.github.raw, */*' } });
+    const resp = await fetch(url, { cache: 'no-store', redirect: 'error', signal: abort.signal, headers: { Accept: 'application/vnd.github.raw, */*' } });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     return await resp.text();
   } finally {

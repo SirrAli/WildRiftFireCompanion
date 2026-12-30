@@ -15,8 +15,8 @@ android {
         applicationId = "com.wildriftfire.companion"
         minSdk = 26
         targetSdk = 34
-        versionCode = 132
-        versionName = "4.29.0-7.3i"
+        versionCode = 133
+        versionName = "4.32.0-7.3i"
     }
 
     signingConfigs {

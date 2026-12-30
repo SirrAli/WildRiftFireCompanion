@@ -5,7 +5,6 @@ import android.net.Uri
 import android.util.JsonReader
 import android.util.JsonToken
 import android.webkit.WebResourceResponse
-import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -96,12 +95,11 @@ object OtaDbHelper {
      * counts: the update check asks GitHub for files with the same names and needs GitHub's answer.
      */
     fun openSavedFile(context: Context, url: Uri): WebResourceResponse? {
-        if (url.host != WebViewAssetLoader.DEFAULT_DOMAIN) return null
-        val path = url.path.orEmpty()
-        return when {
-            path.endsWith("/wrf_companion.html") -> openPreferredLiveHtml(context)
-            path.endsWith("/master_wr_7.3g.json") -> openPreferredLiveDatabase(context)
-            path.endsWith("/wrf_live_overlay.json") -> openLiveOverlayJson(context)
+        if (url.scheme != "https" || url.encodedAuthority != "appassets.androidplatform.net") return null
+        return when (url.encodedPath) {
+            "/assets/wrf_companion.html" -> openPreferredLiveHtml(context)
+            "/assets/master_wr_7.3g.json" -> openPreferredLiveDatabase(context)
+            "/assets/wrf_live_overlay.json" -> openLiveOverlayJson(context)
             else -> null
         }
     }

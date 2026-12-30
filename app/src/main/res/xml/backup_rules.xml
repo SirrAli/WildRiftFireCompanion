@@ -1,0 +1,7 @@
+<full-backup-content>
+    <exclude domain="file" path="wrf_companion_live.html" />
+    <exclude domain="file" path="wrf_companion_live.tmp" />
+    <exclude domain="file" path="wrf_live_overlay.json" />
+    <exclude domain="file" path="master_wr_live.json" />
+    <exclude domain="file" path="master_wr_live.tmp" />
+</full-backup-content>
