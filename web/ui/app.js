@@ -1199,6 +1199,7 @@ async function initApp() {
     } else if (action === 'picker-clear-all-enemies') {
       e.stopPropagation();
       state.enemies = [null, null, null, null, null];
+      state.strategyLock = null;
       state.fedEnemies.clear();
       state.manualThreats.clear();
       state.swapEnemyMode = false;
@@ -1299,6 +1300,7 @@ async function initApp() {
       resetFullDraftSession({ clearNativeHud: true, silent: false });
     } else if (action === 'clear-enemies') {
       state.enemies = [null, null, null, null, null];
+      state.strategyLock = null;
       state.fedEnemies.clear();
       state.manualThreats.clear();
       state.swapEnemyMode = false;

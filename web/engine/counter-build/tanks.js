@@ -1,3 +1,6 @@
+// HP-based damage is not armor penetration. They answer different defenses.
+const isPhysicalTankPen = name => name === 'Black Cleaver' || ARMOR_PEN_PCT_ITEMS.has(name);
+
 /** Keeps penetration the build already has before later stages look for a slot. */
 function lockPenVsTanks(ctx) {
   const { threatSet, group, items } = ctx;
@@ -11,8 +14,7 @@ function lockPenVsTanks(ctx) {
       if (existingAdcPen !== -1) items[existingAdcPen].locked = true;
     } else if (group === 'AD_MELEE') {
       const existingMeleePen = items.findIndex(x =>
-        x.item === 'Black Cleaver' || x.item === 'Divine Sunderer' || x.item === 'Blade of the Ruined King'
-        || x.item === "Serylda's Grudge" || x.item === "Lord Dominik's Regard" || x.item === 'Mortal Reminder' || x.item === 'Terminus'
+        isPhysicalTankPen(x.item)
       );
       if (existingMeleePen !== -1) items[existingMeleePen].locked = true;
     } else if (group === 'AP') {
@@ -46,8 +48,7 @@ function counterTanks(ctx) {
     } else if (group === 'AD_MELEE') {
       const parts = [];
       const existingShred = items.findIndex(x =>
-        x.item === 'Black Cleaver' || x.item === 'Divine Sunderer' || x.item === 'Blade of the Ruined King'
-        || x.item === "Serylda's Grudge" || x.item === "Lord Dominik's Regard" || x.item === 'Mortal Reminder' || x.item === 'Terminus'
+        isPhysicalTankPen(x.item)
       );
       if (existingShred !== -1) {
         items[existingShred].locked = true;
@@ -59,7 +60,8 @@ function counterTanks(ctx) {
         const r = placeCounterItem("Serylda's Grudge", '+35% Armor Pen + Slow vs armored targets.', [3, 4, 2]);
         if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → Serylda's Grudge (Slot #${r.idx + 1})`);
       } else {
-        const pick = answerThreat('tanks', 'Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
+        const proposed = answerThreat('tanks', 'Black Cleaver', '30% Armor Shred for entire team.', [2, 3, 4, 1]);
+        const pick = isPhysicalTankPen(proposed.item) ? proposed : { item: 'Black Cleaver', reason: 'Armor shred for the team; max/current HP damage does not reduce armor.', order: [2, 3, 4, 1] };
         const r = placeCounterItem(pick.item, pick.reason, pick.order);
         if (r.status === 'swapped') parts.push(`Swapped ${r.oldItem} → ${pick.item} (Slot #${r.idx + 1})`);
       }

@@ -144,7 +144,7 @@ function overlayDraftPicks() {
   return {
     myRole: state.myRole, myChamp: name(state.myChamp), ally: name(state.allyPartner), allySpell: state.allyPartnerSpell || '',
     enemies: state.enemies.map(name), fed: [...state.fedEnemies], threats: [...state.manualThreats],
-    excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
+    strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
   };
 }
 
@@ -170,6 +170,7 @@ function restoreOverlayDraft() {
     if (ALL_ROLES.includes(d.myRole)) state.myRole = d.myRole;
     if (typeof d.poolOnly === 'boolean') state.poolOnly = d.poolOnly;
     state.myChamp = champ(d.myChamp);
+    state.strategyLock = d.strategyLock || null;
     state.allyPartner = champ(d.ally);
     state.allyPartnerSpell = (state.allyPartner && d.allySpell) || null;
     state.enemies = state.enemies.map((_, i) => champ(d.enemies[i]));

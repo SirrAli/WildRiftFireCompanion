@@ -13,6 +13,7 @@ function resetFullDraftSession(opts = {}) {
   state.pickerSwapMode = false;
   state.pickerSwapSourceIdx = null;
   state.lastAnalysis = null;
+  state.strategyLock = null;
   state.hudData = null;
   state.inGameFocus = false;
   state.draftSetupCollapsed = false;
@@ -43,9 +44,19 @@ window.resetDraftFromOverlay = function () {
   resetFullDraftSession({ clearNativeHud: false, silent: true });
 };
 
+function rememberCoreOrder() {
+  const r = state.lastAnalysis, core = r?.activeBuildObj?.core, team = state.enemies.filter(Boolean).map(e => e.name).sort().join();
+  if (r?.champ && state.myRole === 'Dragon' && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
+      && r.enemyNames?.slice().sort().join() === team) {
+    state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), t: Date.now() };
+    if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
+  }
+}
+
 function toggleInGameFocus() {
   const next = !state.inGameFocus;
   state.inGameFocus = next;
+  if (next) rememberCoreOrder();
   state.draftSetupCollapsed = next;
   state.draftRunesCollapsed = next;
   state.draftCountersCollapsed = next;
@@ -69,6 +80,7 @@ window.enterInGameFocusFromOverlay = function () {
   if (!state.lastAnalysis || pickedEnemiesCount < 5) return;
   if (!state.inGameFocus) {
     state.inGameFocus = true;
+    rememberCoreOrder();
     state.draftSetupCollapsed = true;
     state.draftRunesCollapsed = true;
     state.draftCountersCollapsed = true;
