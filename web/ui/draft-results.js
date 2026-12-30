@@ -749,6 +749,7 @@ function renderAnalyzerOutput(res, opts = {}) {
     </div>
   `;
   out.classList.remove('hidden', 'tab-animate-in');
+  enhanceDraftChoices(out);
   requestAnimationFrame(() => out.classList.add('tab-animate-in'));
   updateDraftQuickNavVisibility();
   if (shouldScroll) {
