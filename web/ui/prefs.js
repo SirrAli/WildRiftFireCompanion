@@ -19,6 +19,7 @@ function migrateWrfLaneKeyName(rawKey) {
 
 // === FAVORITES (★ My Pool) & RECENT DRAFTS PERSISTENCE ===
 function loadUserPrefs() {
+  loadAdcPlaystyle();
   try {
     const favRaw = JSON.parse(localStorage.getItem('wrf_fav_champs_v1') || '[]');
     if (Array.isArray(favRaw)) state.favorites = new Set(favRaw);
@@ -127,4 +128,15 @@ function getWrfLiveOverlaySig(ov) {
   const dI = Array.isArray(ov.discoveredItems) ? ov.discoveredItems.length : 0;
   const dR = Array.isArray(ov.discoveredRunes) ? ov.discoveredRunes.length : 0;
   return `${ov.syncedAt || ''}|${ov.patch || ''}|${bCnt}|${tCnt}|${dC}|${dI}|${dR}`;
+}
+
+// A separate versioned preference key: no change to saved custom slots.
+function loadAdcPlaystyle() {
+  try {
+    state.adcPlaystyle = normalizeAdcPlaystyle(JSON.parse(localStorage.getItem(PLAYSTYLE_KEY) || 'null'));
+  } catch (_) { state.adcPlaystyle = normalizeAdcPlaystyle(null); }
+}
+function saveAdcPlaystyle(profile) {
+  state.adcPlaystyle = normalizeAdcPlaystyle(profile);
+  try { localStorage.setItem(PLAYSTYLE_KEY, JSON.stringify(state.adcPlaystyle)); } catch (_) {}
 }

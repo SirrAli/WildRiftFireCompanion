@@ -37,6 +37,9 @@ window.syncUserPrefsFromStorage = syncUserPrefs;
 
 function syncUserPrefs(forceRefresh = false) {
   let changed = false;
+  const previousProfile = JSON.stringify(normalizeAdcPlaystyle(state.adcPlaystyle));
+  loadAdcPlaystyle();
+  if (previousProfile !== JSON.stringify(state.adcPlaystyle)) changed = true;
   try {
     const rawCb = localStorage.getItem('wrf_custom_builds_v1') || '{}';
     if (forceRefresh || rawCb !== _lastSyncedCustomBuildsStr) {
