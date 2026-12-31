@@ -808,8 +808,8 @@ if(typeof document!=='undefined'&&typeof document.addEventListener==='function')
 }
 
 // Same controls in the app and floating draft. Uses the existing preference store and event delegation.
-function renderAdcPlaystylePanel(res) {
-  if (state.myRole !== 'Dragon' || res.effectiveGroup !== 'ADC') return '';
+function renderAdcPlaystylePanel(res, lane = state.myRole) {
+  if (lane !== 'Dragon' || res.effectiveGroup !== 'ADC') return '';
   const p = normalizeAdcPlaystyle(state.adcPlaystyle);
   const applied = res.playstyle;
   const lifesteal = res.items.filter(x => profileItemHasLifesteal(x.item)).map(x => x.item);

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.33.0 -->
+<!-- OTA_ENGINE_VER: 4.34.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.33.0 </title>
+  <title>Wild Rift Fire Companion v4.34.0 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -959,6 +959,28 @@
     .item-basis { font-size: 10.5px; font-weight: 700; line-height: 1.15; color: #E2E8F0; }
     .item-basis.why-against { color: #FDA4AF; }
     .item-basis .src-dot { width: 7px; height: 7px; margin-right: 4px; }
+
+    /* The Base shortcut shares the champion picker so Back keeps the current search. */
+    #hud-build-choices {display:none}
+    #picker-modal.choosing-build .picker-search-bar,
+    #picker-modal.choosing-build #picker-grid {display:none!important}
+    #picker-modal.choosing-build #hud-build-choices {
+      display:flex; flex-direction:column; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+      width:100%; max-width:560px; margin:auto; padding:8px; gap:6px; color:#e2e8f0;
+    }
+    #hud-build-choices > * {flex-shrink:0}
+    .hud-lanes, .hud-build-row {display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700}
+    .hud-lanes {flex-wrap:wrap}
+    .hud-lanes span {margin-left:auto; color:#94a3b8; font-size:10px}
+    .hud-lanes button, .hud-build-row {border:1px solid #334155; background:#0a101c; border-radius:10px; padding:8px 10px}
+    .hud-lanes button[aria-pressed="true"], .hud-build-row:focus-visible, .hud-build-row:active {border-color:#22d3ee; color:#67e8f9; background:#10313a}
+    .hud-build-row {min-height:52px; text-align:left; width:100%}
+    .hud-build-label {flex:1; min-width:0}
+    .hud-build-label > * {display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    .hud-build-label small, #hud-build-choices > small {color:#a7b6cc; font-size:10px; margin-top:2px; font-weight:500}
+    .hud-build-row[data-choice="personalized"] strong {color:#67e8f9}
+    .hud-build-row[data-choice="base"] strong {color:#f7d989}
+    .hud-build-item {width:clamp(20px,7vw,32px); aspect-ratio:1; border-radius:7px; overflow:hidden; border:1px solid #524834}
   </style>
   <!-- After styles.css, where Tailwind itself used to add it. -->
   <style>
@@ -1600,7 +1622,7 @@
   <div id="picker-modal" data-action="close-picker-backdrop" style="z-index: 1000;" class="fixed inset-0 hidden bg-obsidian/[0.92] flex items-start justify-center p-1.5 sm:p-3">
     <div class="bg-card border border-hexCyan/45 rounded-2xl w-full max-w-4xl max-h-full flex flex-col overflow-hidden shadow-2xl">
       <div class="picker-hdr-bar shrink-0 bg-card px-2.5 py-1.5 sm:px-3.5 sm:py-2 border-b border-slate-700/80 flex items-center justify-between gap-2">
-        <button type="button" data-action="close-picker" class="min-h-[32px] px-3 rounded-xl bg-obsidian border border-slate-700 hover:border-hexCyan text-[11px] font-extrabold text-champagne flex items-center gap-1 shrink-0">
+        <button type="button" data-action="back-picker" class="min-h-[32px] px-3 rounded-xl bg-obsidian border border-slate-700 hover:border-hexCyan text-[11px] font-extrabold text-champagne flex items-center gap-1 shrink-0">
           ← Back
         </button>
         <h3 id="picker-title" class="text-[11px] sm:text-xs font-black text-champagne uppercase tracking-wider truncate">Select Champion</h3>
@@ -1627,6 +1649,7 @@
           </button>
         </div>
       </div>
+      <div id="hud-build-choices" aria-label="Choose a build"></div>
       <div id="picker-grid" class="flex-1 min-h-0 p-2 sm:p-2.5 grid gap-1.5 auto-rows-max content-start items-start overflow-y-auto overscroll-contain"></div>
     </div>
   </div>
@@ -3217,7 +3240,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.33.0';
+      const CURRENT_OTA_ENGINE_VER = '4.34.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -3674,11 +3697,16 @@
       }
 
       // Preview and situational cards share the same hypothetical draft context.
-      function previewCounterBuild(champObj, mode, roleKey = 'primary') {
+      function previewCounterBuild(champObj, mode, roleKey = 'primary', hudChoice = '') {
         const lane = roleKey === 'primary' ? (champObj.lanes[0] || '') : roleKey;
         const threats = mode === 'base' ? new Set() : new Set([mode === 'sustain' ? 'poke' : mode]);
+        // A one-time HUD selection must not change either the active guide or the shared profile.
+        const personalized = hudChoice === 'personalized';
+        const playstyle = personalized ? { ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: true }
+          : hudChoice ? null : state.adcPlaystyle;
         return applyThreatsToBuild(champObj, threats, roleKey, {
-          myRole: lane, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
+          loadoutMode: personalized ? 'base' : hudChoice,
+          myRole: lane, playstyle, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
         });
       }
       function computeSituationalRuneCards(champObj, roleKey = 'primary') {
@@ -8078,6 +8106,10 @@
         const b = getEffectiveBuild(c, roleKey, modalLane);
         const mode = state.activeModalSwap;
         const res = previewCounterBuild(c, mode, roleKey);
+        // Check the underlying lane build even if a custom slot currently changes its class.
+        const canPersonalize = modalLane === 'Dragon' &&
+          profileEligible(c, getBaseBuild(c, roleKey, modalLane), modalLane, { enabled: true });
+        const baseActive = !b.isCustom && !res.playstyle;
         const extraLanes = (c.lanes || []).slice(1);
         const altKeys = Array.from(new Set([...(c.altBuilds ? Object.keys(c.altBuilds) : []), ...extraLanes])).filter(k => k !== c.lanes[0]);
         const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
@@ -8238,18 +8270,23 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div class="text-[11px] font-black uppercase tracking-wider text-hexGold">⚡ Active Loadout (Used in Draft Coach &amp; HUD)</div>
-                    <div class="text-[10px] text-slate-400">Pick <strong>Base ${escapeHtml(DB.patch)}</strong> (auto-synced from WildRiftFire) or any of your <strong>3 Custom Slots</strong>.</div>
+                    <div class="text-[10px] text-slate-400">${canPersonalize ? 'Base and Personalized share one setting across Dragon ADC guides and Draft. Custom slots stay specific to each champion.' : 'Choose the synced base build or one of three custom slots.'}</div>
                   </div>
                   <button type="button" data-action="sync-champ-guide-live" data-champ="${escapeHtml(c.name)}" class="px-2.5 py-1 rounded-lg bg-card border border-hexCyan/50 hover:bg-hexCyan hover:text-obsidian text-[10px] font-black text-hexCyan transition shrink-0">↻ Sync WRF Base</button>
                 </div>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="base" class="p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${!b.isCustom ? 'bg-hexGold/20 border-hexGold text-hexGold ring-1 ring-hexGold/60 shadow-goldGlow' : 'bg-card/85 border-slate-700/80 text-slate-300 hover:border-hexGold'}">
+                <div data-guide-loadouts class="grid grid-cols-2 ${canPersonalize ? 'lg:grid-cols-5' : 'sm:grid-cols-4'} gap-2">
+                  <button type="button" data-action="set-loadout-mode" data-guide-base="${canPersonalize}" aria-pressed="${baseActive}" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="base" class="min-w-0 p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${baseActive ? 'bg-hexGold/20 border-hexGold text-hexGold ring-1 ring-hexGold/60 shadow-goldGlow' : 'bg-card/85 border-slate-700/80 text-slate-300 hover:border-hexGold'}">
                     <div class="flex items-center justify-between gap-1">
                       <span class="text-[11px] font-black truncate">🔥 Base ${escapeHtml(DB.patch)}</span>
-                      ${!b.isCustom ? '<span class="px-1.5 py-0.5 rounded bg-hexGold text-obsidian text-[8px] font-black uppercase shrink-0">ACTIVE</span>' : ''}
+                      ${baseActive ? '<span class="px-1.5 py-0.5 rounded bg-hexGold text-obsidian text-[8px] font-black uppercase shrink-0">ACTIVE</span>' : ''}
                     </div>
                     <span class="text-[9px] text-slate-400 truncate">WildRiftFire Auto-Sync</span>
                   </button>
+                  ${canPersonalize ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}"
+                    class="min-w-0 p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${res.playstyle ? 'bg-hexCyan/15 border-hexCyan text-hexCyan shadow-cyanGlow' : 'bg-card/85 border-slate-700/80 text-slate-300 hover:border-hexCyan'}">
+                    <span class="text-[11px] font-black">⚡ Personalized</span>
+                    <span class="text-[9px] ${res.playstyle ? 'text-hexCyan' : 'text-slate-400'}">${res.playstyle ? '✓ ACTIVE' : 'Use player preferences'}</span>
+                  </button>` : ''}
                   ${CUSTOM_SLOT_IDS.map(sid => {
                     const slotData = (b.customSlots || {})[sid] || null;
                     const isPicked = b.isCustom && b.activeSlot === sid;
@@ -8284,7 +8321,7 @@
                   ${SWAP_MODES.map(m => {
                     const active = mode === m.id;
                     const pillLabel = m.id === 'base'
-                      ? (b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
+                      ? (res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
                       : m.label;
                     const cls = active
                       ? (m.id === 'sustain' ? 'bg-sustainGreen text-obsidian font-black' : 'bg-hexCyan text-obsidian font-black shadow-cyanGlow')
@@ -8294,12 +8331,13 @@
                 </div>
               </div>
 
+              ${res.playstyle ? renderAdcPlaystylePanel(res, modalLane) : ''}
               <!-- 6-Slot Clickable Build -->
               <div>
                 <div class="flex items-center justify-between mb-3">
                   <h3 class="text-xs font-extrabold uppercase tracking-wider text-hexGold">6-Slot Build Order (Tap any item for full stats)</h3>
                 </div>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div data-guide-items class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                   ${res.items.map((s, idx) => {
                     const itMeta = ITEMS_BY_NAME[getShopItemName(s.item)];
                     return `
@@ -9612,7 +9650,7 @@
         const enemySlotLane = ENEMY_SLOT_LANES[state.pickerTarget?.slotIndex || 0] || '#1';
         document.getElementById('picker-title').textContent =
           type === 'baseBuild'
-            ? `📖 Pin Base Build • ${DB.patch} (Items + Runes)`
+            ? `📖 Base • Pick champion`
             : (type === 'myChamp'
                 ? `Pick Your Champion (${DB.champions.length})`
                 : (type === 'allyPartner'
@@ -9645,6 +9683,7 @@
 
       function openPicker(type, slotIndex) {
         if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) _pickerOpenedAt = Date.now();
+        document.getElementById('picker-modal').classList.remove('choosing-build');
         state.pickerTarget = { type, slotIndex: Number(slotIndex || 0) };
         state.pickerSwapMode = false;
         state.pickerSwapSourceIdx = null;
@@ -9718,6 +9757,79 @@
         openPicker('baseBuild', 0);
       };
 
+      // A second step in the existing Base picker. Keep the champion search and scroll position on Back.
+      function backFromPicker() {
+        const target = state.pickerTarget;
+        if (target?.type !== 'baseBuild' || !target.champion) return closePicker();
+        delete target.champion;
+        delete target.lane;
+        document.getElementById('picker-modal').classList.remove('choosing-build');
+        updatePickerHeaderTitle();
+        _pickerOpenedAt = Date.now();
+      }
+
+      function hudBuildOptions(champ, lane, roleKey) {
+        const options = [{ id: 'base', label: 'Base' }];
+        if (profileEligible(champ, getBaseBuild(champ, roleKey, lane), lane, {enabled:true})) {
+          options.push({ id: 'personalized', label: '⚡ Personalized' });
+        }
+        const slots = getCustomSlotsFor(champ.name, lane);
+        for (const id of CUSTOM_SLOT_IDS) {
+          if (!slots[id]) continue;
+          const name = String(slots[id].name || '').trim();
+          const label = 'Custom ' + id;
+          options.push({ id, label: name && name !== label ? label + ' · ' + name : label });
+        }
+        return options;
+      }
+
+      function showHudBuildChoices(name, preferredLane) {
+        const champ = CHAMPS_BY_NAME[name], target = state.pickerTarget;
+        if (!champ || target?.type !== 'baseBuild') return;
+        dismissKeyboard();
+        const lane = champ.lanes.includes(preferredLane) ? preferredLane : champ.lanes[0];
+        Object.assign(target, {champion:name, lane});
+        const roleKey = lane === champ.lanes[0] ? 'primary' : lane;
+        document.getElementById('picker-title').textContent = name + ' · Choose build';
+        const panel = document.getElementById('hud-build-choices');
+        const options = hudBuildOptions(champ, lane, roleKey);
+        panel.innerHTML = `<div class="hud-lanes">${champ.lanes.map(ln =>
+          `<button type="button" data-action="hud-build-lane" data-lane="${escapeHtml(ln)}" aria-pressed="${lane === ln}">${escapeHtml(ln)}</button>`
+        ).join('')}<span>HUD only</span></div>
+        ${options.map(({id,label}) => {
+          const result = previewCounterBuild(champ, 'base', roleKey, id);
+          const runes = [result.keystone, ...result.primaryRunes, result.secondaryRune];
+          const legend = runes.find(n => n?.startsWith('Legend:'));
+          const note = [result.keystone, legend?.slice(8)].filter(Boolean).join(' · ');
+          const icons = result.items.slice(0,3).map(s =>
+            `<span class="hud-build-item" title="${escapeHtml(s.item)}">${renderItemImg(getShopItemName(s.item))}</span>`).join('');
+          return `<button type="button" class="hud-build-row" data-action="hud-build-choice" data-choice="${id}">
+            <span class="hud-build-label"><strong>${escapeHtml(label)}</strong><small>${escapeHtml(note)}</small></span>
+            ${icons}<span aria-hidden="true">›</span></button>`;
+        }).join('')}
+        ${options.length === 1 ? '<small>No saved Custom builds for this lane.</small>' : ''}`;
+        document.getElementById('picker-modal').classList.add('choosing-build');
+        panel.scrollTop = 0;
+        _pickerOpenedAt = Date.now();
+      }
+
+      function chooseHudBuild(id) {
+        const target = state.pickerTarget;
+        if (target?.type !== 'baseBuild' || !target.champion) return;
+        const champ = CHAMPS_BY_NAME[target.champion], lane = target.lane;
+        if (!champ || !champ.lanes.includes(lane)) return;
+        const roleKey = lane === champ.lanes[0] ? 'primary' : lane;
+        if (!hudBuildOptions(champ, lane, roleKey).some(o => o.id === id)) {
+          showHudBuildChoices(champ.name, lane);
+          return;
+        }
+        recordChampPick('my', champ.name);
+        delete target.champion;
+        delete target.lane;
+        closePicker(true);
+        pinBaseBuildToOverlay(champ, lane, id);
+      }
+
       function getPickerSmartScore(c, targetType, roleF, nowMs) {
         const laneKey = (roleF !== 'All' && roleF !== 'Favorites')
           ? roleF
@@ -9760,9 +9872,7 @@
         if (targetType === 'baseBuild') {
           const found = CHAMPS_BY_NAME[name] || null;
           const prefLane = (state.pickerRoleFilter !== 'All' && state.pickerRoleFilter !== 'Favorites') ? state.pickerRoleFilter : '';
-          if (found) recordChampPick('my', found.name);
-          closePicker(true);
-          if (found) pinBaseBuildToOverlay(found, prefLane, 'base');
+          if (found) showHudBuildChoices(found.name, prefLane);
           return;
         }
         if (targetType === 'myChamp') {
@@ -11390,8 +11500,8 @@
     }
 
     // Same controls in the app and floating draft. Uses the existing preference store and event delegation.
-    function renderAdcPlaystylePanel(res) {
-      if (state.myRole !== 'Dragon' || res.effectiveGroup !== 'ADC') return '';
+    function renderAdcPlaystylePanel(res, lane = state.myRole) {
+      if (lane !== 'Dragon' || res.effectiveGroup !== 'ADC') return '';
       const p = normalizeAdcPlaystyle(state.adcPlaystyle);
       const applied = res.playstyle;
       const lifesteal = res.items.filter(x => profileItemHasLifesteal(x.item)).map(x => x.item);
@@ -13085,24 +13195,15 @@
         };
       }
 
-      /** Pins a champion's build with no enemies. loadoutMode 'base' ignores the player's own saved builds. */
-      function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
+      // The HUD's Base shortcut uses the selected guide loadout without live draft threats.
+      function pinBaseBuildToOverlay(champObj, preferredLane = '', choice = '') {
         if (!champObj) return;
-        const lanes = Array.isArray(champObj.lanes) && champObj.lanes.length ? champObj.lanes : ['Mid'];
-        const activeLane = (preferredLane && lanes.includes(preferredLane)) ? preferredLane : lanes[0];
-        const roleKey = (champObj.altBuilds && champObj.altBuilds[activeLane])
-          ? activeLane
-          : (activeLane !== lanes[0] ? activeLane : 'primary');
-        const bObj = getEffectiveBuild(champObj, roleKey, activeLane, loadoutMode);
-        const baseRes = applyThreatsToBuild(champObj, new Set(), roleKey, {
-          myRole: activeLane,
-          enemies: [],
-          allyPartner: null,
-          manualThreats: new Set(),
-          fedEnemies: new Set(),
-          loadoutMode
-        });
-        const tag = bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
+        const lanes = champObj.lanes?.length ? champObj.lanes : ['Mid'];
+        const activeLane = lanes.includes(preferredLane) ? preferredLane : lanes[0];
+        const roleKey = activeLane === lanes[0] ? 'primary' : activeLane;
+        const baseRes = previewCounterBuild(champObj, 'base', roleKey, choice);
+        const bObj = baseRes.activeBuildObj;
+        const tag = baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
         const p = buildOverlayPayloadFromAnalysis({
           ...baseRes,
           champ: champObj,
@@ -13115,13 +13216,13 @@
         const nativeSent = syncToAndroidSystemHud(p);
         draftUnderBase = draftPicks();
         updateHud(p, nativeSent);
-        if (!nativeSent) showToast(`${champObj.name} (${activeLane}) Base Build pinned!`);
+        if (!nativeSent) showToast(`${champObj.name} (${activeLane}) ${tag} pinned!`);
       }
 
       window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
         syncUserPrefs();
         const found = CHAMPS_BY_NAME[champName];
-        if (found) pinBaseBuildToOverlay(found, laneName || '', 'base');
+        if (found) pinBaseBuildToOverlay(found, laneName || '');
       };
 
       // While a base build is pinned, the bar keeps it until the player changes the draft or asks for its build.
@@ -13161,7 +13262,7 @@
         if (!document.getElementById('item-modal').classList.contains('hidden')) { closeItemModal(); return 'handled'; }
         if (!document.getElementById('build-editor-modal').classList.contains('hidden')) { closeBuildEditor(); return 'handled'; }
         if (!document.getElementById('link-drawer').classList.contains('hidden')) { closeLinkDrawer(); return 'handled'; }
-        if (!document.getElementById('picker-modal').classList.contains('hidden')) { closePicker(); return 'handled'; }
+        if (!document.getElementById('picker-modal').classList.contains('hidden')) { backFromPicker(); return 'handled'; }
         if (!document.getElementById('guide-modal').classList.contains('hidden')) { closeGuideModal(); return 'handled'; }
         if (!IS_OVERLAY_MODE && state.activeTab !== 'guides') { switchTab('guides'); return 'handled'; }
         return 'exit';
@@ -14092,22 +14193,21 @@
             if (c) {
               const modalRole = state.activeModalRole || 'primary';
               const modalLane = modalRole === 'primary' ? (c.lanes[0] || '') : modalRole;
-              const threatSet = state.activeModalSwap === 'base' ? new Set() : new Set([state.activeModalSwap]);
-              const res = applyThreatsToBuild(c, threatSet, modalRole, { myRole: modalLane, enemies: [], manualThreats: new Set(), fedEnemies: new Set() });
+              const res = previewCounterBuild(c, state.activeModalSwap, modalRole);
               const baseTag = c.lanes.length > 1 ? `BASE ${modalLane.toUpperCase()}` : `BASE ${DB.patch}`;
-              const tagLabel = state.activeModalSwap === 'base'
-                ? baseTag
-                : (SWAP_MODES.find(m => m.id === state.activeModalSwap)?.label || baseTag);
+              const modeTag = state.activeModalSwap === 'base' ? '' : SWAP_MODES.find(m => m.id === state.activeModalSwap)?.label;
+              const tagLabel = res.playstyle ? ['Personalized', modeTag].filter(Boolean).join(' · ')
+                : modeTag || (res.activeBuildObj.isCustom ? res.activeBuildObj.activeSlotLabel : baseTag);
               const p = buildOverlayPayloadFromAnalysis({
                 ...res,
                 champ: c,
                 activeTag: tagLabel,
-                activeBuildObj: getEffectiveBuild(c, modalRole, modalLane),
                 activeLane: modalLane,
                 availableLanes: c.lanes || [],
                 preferFullLoadout: true
               });
               const nativeSent = syncToAndroidSystemHud(p);
+              draftUnderBase = draftPicks();
               updateHud(p, nativeSent);
               closeGuideModal();
               if (!nativeSent) showToast(`${c.name} (${tagLabel}) pinned to Floating HUD!`);
@@ -14394,6 +14494,12 @@
                 runAnalysis({ scroll: true, scrollTarget: 'top' });
               }
             });
+          } else if (action === 'back-picker') {
+            backFromPicker();
+          } else if (action === 'hud-build-lane') {
+            showHudBuildChoices(state.pickerTarget?.champion, el.dataset.lane);
+          } else if (action === 'hud-build-choice') {
+            chooseHudBuild(el.dataset.choice);
           } else if (action === 'close-picker') {
             e.stopPropagation();
             closePicker();
@@ -14712,8 +14818,14 @@
             document.getElementById('wrf-compare-dropdown')?.classList.add('hidden');
             renderStatsTab();
           } else if (action === 'enable-adc-playstyle' || action === 'save-adc-playstyle') {
-            const r = state.lastAnalysis;
-            if (state.myRole !== 'Dragon' || r?.effectiveGroup !== 'ADC' || !r.champ) return;
+            const inGuide = Boolean(el.closest('#guide-modal-panel'));
+            const champ = inGuide ? state.activeModalChamp : state.lastAnalysis?.champ;
+            if (!champ) return;
+            if (inGuide) {
+              const role = state.activeModalRole || 'primary';
+              const lane = role === 'primary' ? champ.lanes[0] : role;
+              if (!profileEligible(champ, getBaseBuild(champ, role, lane), lane, { enabled: true })) return;
+            } else if (state.myRole !== 'Dragon' || state.lastAnalysis?.effectiveGroup !== 'ADC') return;
             const p = normalizeAdcPlaystyle(state.adcPlaystyle);
             if (action === 'save-adc-playstyle') {
               const form = el.closest('[data-adc-playstyle-form]');
@@ -14726,8 +14838,14 @@
               p.legendRune = form.querySelector('[data-adc-rune]')?.checked ? 'alacrity' : 'auto';
             }
             saveAdcPlaystyle({ ...p, enabled: true });
-            state.loadoutModes[getCustomBuildKey(r.champ.name, 'Dragon')] = 'base';
+            state.loadoutModes[getCustomBuildKey(champ.name, 'Dragon')] = 'base';
             saveCustomBuilds();
+            if (inGuide) {
+              state._preserveGuideScroll = true;
+              renderGuideModal();
+              renderChampionGrid();
+              renderDraftBoard();
+            }
             refreshLiveAnalysisIfOpen();
             showToast('Personalized Counter active — saved custom builds are unchanged.');
           } else if (action === 'set-loadout-mode') {
@@ -14740,7 +14858,8 @@
               return;
             }
             state.loadoutModes[key] = reqMode;
-            if (reqMode === 'base' && ln === 'Dragon' && state.lastAnalysis?.effectiveGroup === 'ADC' && el.dataset.draftFullCounter === 'true') {
+            if (reqMode === 'base' && ln === 'Dragon' && (el.dataset.guideBase === 'true' ||
+                (state.lastAnalysis?.effectiveGroup === 'ADC' && el.dataset.draftFullCounter === 'true'))) {
               saveAdcPlaystyle({ ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: false });
             }
             saveCustomBuilds();

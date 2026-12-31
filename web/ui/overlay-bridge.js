@@ -153,24 +153,15 @@ function buildOverlayPayloadFromAnalysis(res) {
   };
 }
 
-/** Pins a champion's build with no enemies. loadoutMode 'base' ignores the player's own saved builds. */
-function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
+// The HUD's Base shortcut uses the selected guide loadout without live draft threats.
+function pinBaseBuildToOverlay(champObj, preferredLane = '', choice = '') {
   if (!champObj) return;
-  const lanes = Array.isArray(champObj.lanes) && champObj.lanes.length ? champObj.lanes : ['Mid'];
-  const activeLane = (preferredLane && lanes.includes(preferredLane)) ? preferredLane : lanes[0];
-  const roleKey = (champObj.altBuilds && champObj.altBuilds[activeLane])
-    ? activeLane
-    : (activeLane !== lanes[0] ? activeLane : 'primary');
-  const bObj = getEffectiveBuild(champObj, roleKey, activeLane, loadoutMode);
-  const baseRes = applyThreatsToBuild(champObj, new Set(), roleKey, {
-    myRole: activeLane,
-    enemies: [],
-    allyPartner: null,
-    manualThreats: new Set(),
-    fedEnemies: new Set(),
-    loadoutMode
-  });
-  const tag = bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
+  const lanes = champObj.lanes?.length ? champObj.lanes : ['Mid'];
+  const activeLane = lanes.includes(preferredLane) ? preferredLane : lanes[0];
+  const roleKey = activeLane === lanes[0] ? 'primary' : activeLane;
+  const baseRes = previewCounterBuild(champObj, 'base', roleKey, choice);
+  const bObj = baseRes.activeBuildObj;
+  const tag = baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
   const p = buildOverlayPayloadFromAnalysis({
     ...baseRes,
     champ: champObj,
@@ -183,13 +174,13 @@ function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
   const nativeSent = syncToAndroidSystemHud(p);
   draftUnderBase = draftPicks();
   updateHud(p, nativeSent);
-  if (!nativeSent) showToast(`${champObj.name} (${activeLane}) Base Build pinned!`);
+  if (!nativeSent) showToast(`${champObj.name} (${activeLane}) ${tag} pinned!`);
 }
 
 window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
   syncUserPrefs();
   const found = CHAMPS_BY_NAME[champName];
-  if (found) pinBaseBuildToOverlay(found, laneName || '', 'base');
+  if (found) pinBaseBuildToOverlay(found, laneName || '');
 };
 
 // While a base build is pinned, the bar keeps it until the player changes the draft or asks for its build.
@@ -229,7 +220,7 @@ window.handleAndroidBack = function () {
   if (!document.getElementById('item-modal').classList.contains('hidden')) { closeItemModal(); return 'handled'; }
   if (!document.getElementById('build-editor-modal').classList.contains('hidden')) { closeBuildEditor(); return 'handled'; }
   if (!document.getElementById('link-drawer').classList.contains('hidden')) { closeLinkDrawer(); return 'handled'; }
-  if (!document.getElementById('picker-modal').classList.contains('hidden')) { closePicker(); return 'handled'; }
+  if (!document.getElementById('picker-modal').classList.contains('hidden')) { backFromPicker(); return 'handled'; }
   if (!document.getElementById('guide-modal').classList.contains('hidden')) { closeGuideModal(); return 'handled'; }
   if (!IS_OVERLAY_MODE && state.activeTab !== 'guides') { switchTab('guides'); return 'handled'; }
   return 'exit';

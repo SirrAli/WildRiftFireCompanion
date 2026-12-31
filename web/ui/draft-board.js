@@ -618,7 +618,7 @@ function updatePickerHeaderTitle() {
   const enemySlotLane = ENEMY_SLOT_LANES[state.pickerTarget?.slotIndex || 0] || '#1';
   document.getElementById('picker-title').textContent =
     type === 'baseBuild'
-      ? `📖 Pin Base Build • ${DB.patch} (Items + Runes)`
+      ? `📖 Base • Pick champion`
       : (type === 'myChamp'
           ? `Pick Your Champion (${DB.champions.length})`
           : (type === 'allyPartner'
@@ -651,6 +651,7 @@ document.addEventListener('click', (e) => {
 
 function openPicker(type, slotIndex) {
   if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) _pickerOpenedAt = Date.now();
+  document.getElementById('picker-modal').classList.remove('choosing-build');
   state.pickerTarget = { type, slotIndex: Number(slotIndex || 0) };
   state.pickerSwapMode = false;
   state.pickerSwapSourceIdx = null;
@@ -724,6 +725,79 @@ window.openBaseBuildPickerFromOverlay = function () {
   openPicker('baseBuild', 0);
 };
 
+// A second step in the existing Base picker. Keep the champion search and scroll position on Back.
+function backFromPicker() {
+  const target = state.pickerTarget;
+  if (target?.type !== 'baseBuild' || !target.champion) return closePicker();
+  delete target.champion;
+  delete target.lane;
+  document.getElementById('picker-modal').classList.remove('choosing-build');
+  updatePickerHeaderTitle();
+  _pickerOpenedAt = Date.now();
+}
+
+function hudBuildOptions(champ, lane, roleKey) {
+  const options = [{ id: 'base', label: 'Base' }];
+  if (profileEligible(champ, getBaseBuild(champ, roleKey, lane), lane, {enabled:true})) {
+    options.push({ id: 'personalized', label: '⚡ Personalized' });
+  }
+  const slots = getCustomSlotsFor(champ.name, lane);
+  for (const id of CUSTOM_SLOT_IDS) {
+    if (!slots[id]) continue;
+    const name = String(slots[id].name || '').trim();
+    const label = 'Custom ' + id;
+    options.push({ id, label: name && name !== label ? label + ' · ' + name : label });
+  }
+  return options;
+}
+
+function showHudBuildChoices(name, preferredLane) {
+  const champ = CHAMPS_BY_NAME[name], target = state.pickerTarget;
+  if (!champ || target?.type !== 'baseBuild') return;
+  dismissKeyboard();
+  const lane = champ.lanes.includes(preferredLane) ? preferredLane : champ.lanes[0];
+  Object.assign(target, {champion:name, lane});
+  const roleKey = lane === champ.lanes[0] ? 'primary' : lane;
+  document.getElementById('picker-title').textContent = name + ' · Choose build';
+  const panel = document.getElementById('hud-build-choices');
+  const options = hudBuildOptions(champ, lane, roleKey);
+  panel.innerHTML = `<div class="hud-lanes">${champ.lanes.map(ln =>
+    `<button type="button" data-action="hud-build-lane" data-lane="${escapeHtml(ln)}" aria-pressed="${lane === ln}">${escapeHtml(ln)}</button>`
+  ).join('')}<span>HUD only</span></div>
+  ${options.map(({id,label}) => {
+    const result = previewCounterBuild(champ, 'base', roleKey, id);
+    const runes = [result.keystone, ...result.primaryRunes, result.secondaryRune];
+    const legend = runes.find(n => n?.startsWith('Legend:'));
+    const note = [result.keystone, legend?.slice(8)].filter(Boolean).join(' · ');
+    const icons = result.items.slice(0,3).map(s =>
+      `<span class="hud-build-item" title="${escapeHtml(s.item)}">${renderItemImg(getShopItemName(s.item))}</span>`).join('');
+    return `<button type="button" class="hud-build-row" data-action="hud-build-choice" data-choice="${id}">
+      <span class="hud-build-label"><strong>${escapeHtml(label)}</strong><small>${escapeHtml(note)}</small></span>
+      ${icons}<span aria-hidden="true">›</span></button>`;
+  }).join('')}
+  ${options.length === 1 ? '<small>No saved Custom builds for this lane.</small>' : ''}`;
+  document.getElementById('picker-modal').classList.add('choosing-build');
+  panel.scrollTop = 0;
+  _pickerOpenedAt = Date.now();
+}
+
+function chooseHudBuild(id) {
+  const target = state.pickerTarget;
+  if (target?.type !== 'baseBuild' || !target.champion) return;
+  const champ = CHAMPS_BY_NAME[target.champion], lane = target.lane;
+  if (!champ || !champ.lanes.includes(lane)) return;
+  const roleKey = lane === champ.lanes[0] ? 'primary' : lane;
+  if (!hudBuildOptions(champ, lane, roleKey).some(o => o.id === id)) {
+    showHudBuildChoices(champ.name, lane);
+    return;
+  }
+  recordChampPick('my', champ.name);
+  delete target.champion;
+  delete target.lane;
+  closePicker(true);
+  pinBaseBuildToOverlay(champ, lane, id);
+}
+
 function getPickerSmartScore(c, targetType, roleF, nowMs) {
   const laneKey = (roleF !== 'All' && roleF !== 'Favorites')
     ? roleF
@@ -766,9 +840,7 @@ function applyPickerSelection(name, opts = {}) {
   if (targetType === 'baseBuild') {
     const found = CHAMPS_BY_NAME[name] || null;
     const prefLane = (state.pickerRoleFilter !== 'All' && state.pickerRoleFilter !== 'Favorites') ? state.pickerRoleFilter : '';
-    if (found) recordChampPick('my', found.name);
-    closePicker(true);
-    if (found) pinBaseBuildToOverlay(found, prefLane, 'base');
+    if (found) showHudBuildChoices(found.name, prefLane);
     return;
   }
   if (targetType === 'myChamp') {
