@@ -7,6 +7,8 @@ function counterCcAndBurst(ctx) {
     _critEnemies, answerThreat, isBurstLarger
   } = ctx;
 
+  const f=ctx.flexThreatEvidence;
+  const decisiveMagicBurst=ctx.preferMagicBurstCounter;
   if (threatSet.has('cc')) {
     const parts = [];
     let itemPick, itemReason;
@@ -18,7 +20,7 @@ function counterCcAndBurst(ctx) {
     const isItemForBurst = threatSet.has('burst') && isBurstLarger;
     const isApVsAdBurst = group === 'AP' && isItemForBurst && !isPureHeavyApBurst
       && draftEnemyList.some(e => divesOrBursts(e) && !(e.tags || []).includes('ap'));
-    const isAdcBurstOverride = group === 'ADC' && isItemForBurst && !hasSuppressionEnemy;
+    const isAdcBurstOverride = group === 'ADC' && (isItemForBurst || decisiveMagicBurst && (threatSet.has('ap')||threatSet.has('burst'))) && !hasSuppressionEnemy;
     const isMeleeCritCarry = group === 'AD_MELEE' && (isCritEnemyChamp(champObj) || items.some(x => x.item === 'Immortal Shieldbow'));
     if (group === 'ENCHANTER') {
       itemPick = isItemForBurst ? 'Locket of the Iron Solari' : "Mikael's Blessing";
@@ -80,6 +82,11 @@ function counterCcAndBurst(ctx) {
       itemReason = isSivirShield
         ? `Kept ${keepDef.item} — Sivir Spell Shield (E) + Cleanse cover standard CC (flex QSS 1100g vs suppression).`
         : `Kept ${keepDef.item} — Ally Milio R + Cleanse already cover standard CC.`;
+    } else if (group==='ADC' && witsFits(ctx) && !hasSuppressionEnemy && threatSet.has('ap') &&
+        spellsObj.some(s=>s.name==='Cleanse') && !decisiveMagicBurst) {
+      guideCanAnswer = false;
+      itemPick = ON_HIT_FLEX;
+      itemReason = 'Magic Resist + Tenacity + attack speed; Cleanse answers removable hard CC.';
     } else {
       itemPick = 'Mercurial Scimitar';
       itemReason = hasSuppressionEnemy
@@ -140,13 +147,17 @@ function counterCcAndBurst(ctx) {
     } else if (group === 'AP') {
       itemPick = "Banshee's Veil";
       itemReason = '+40 MR + Spell Shield.';
+    } else if ((group === 'ADC' || group === 'AD_MELEE' && items.some(x=>x.item===ON_HIT_FLEX)) && decisiveMagicBurst) {
+      apBurstOverride = true;
+      itemPick = 'Maw of Malmortius';
+      itemReason = 'Magic Lifeline Shield + MR vs decisive AP burst.';
     } else if (group === 'ADC' && threatSet.has('burst') && isBurstLarger && !isPureHeavyApBurst) {
       apBurstOverride = true;
       const p = pickAdcDefensiveItem(false);
       itemPick = p.item;
       itemReason = p.reason;
     } else {
-      itemPick = effArchetype === 'On-Hit' ? "Wit's End" : 'Maw of Malmortius';
+      itemPick = witsFits(ctx) ? ON_HIT_FLEX : 'Maw of Malmortius';
       itemReason = itemPick === "Wit's End" ? '+45 MR + 50% AS + 20% Tenacity.' : '+45 MR + Magic Lifeline Shield + 10% Omni.';
     }
     const pick = apBurstOverride

@@ -31,7 +31,7 @@ function explainItems(items, champObj, build, lane) {
     else if (build.loadoutMode !== 'onhit' && !build.isCustom && !guideCore.includes(slot.item)) {
       basis = { source: 'games', thin: true, text: 'comes from three items that won more in Diamond+ games', short: 'Strong core' };
     }
-    return { ...slot, why: { answers: slot.byPlayer || !slot.swapped ? '' : slot.reason, basis } };
+    return { ...slot, why: { answers: slot.byPlayer || (!slot.swapped && !(build.loadoutMode==='onhit' && i===4)) ? '' : slot.reason, basis } };
   });
 }
 

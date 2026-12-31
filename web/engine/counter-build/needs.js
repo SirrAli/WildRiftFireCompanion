@@ -73,7 +73,10 @@ function answerIfOpen(ctx, need) {
     answer.locked = true;
     return;
   }
-  const names = ctx.onHitPreset && need === 'healing' ? [ON_HIT_ANTI_HEAL] : byClass[group] || [];
+  const f=ctx.flexThreatEvidence;
+  const names = ctx.onHitPreset && need === 'healing' ? [ON_HIT_ANTI_HEAL]
+    : need==='ap'&&witsFits(ctx)&&!(f.magic>=2&&f.magic>f.physical) ? [ON_HIT_FLEX,'Maw of Malmortius']
+    : byClass[group] || [];
   const picks = names.map(name => ({ item: name, reason: GUIDE_SWAP_REASONS[name] || reason, order: [4, 3, 2] }));
   if (picks.length) picks.unshift(answerThreat(need, names[0], picks[0].reason, picks[0].order));
   for (const pick of picks) {
@@ -82,6 +85,123 @@ function answerIfOpen(ctx, need) {
     notes.push(`vs ${NEED_LABELS[need]}: Swapped ${placed.oldItem} → ${pick.item} (Slot #${placed.idx + 1}).`);
     return;
   }
+}
+
+/** On-Hit's fifth slot is an offensive item that already answers magic damage and CC.
+ * Only replace it when a concrete threat warrants trading away its AS/on-hit damage.
+ * Counts are a conservative draft heuristic, not measured matchup win rates.
+ */
+function flexThreatEvidence(ctx) {
+  const {draftEnemyList:enemies, draftCtx} = ctx;
+  const fed = e => Boolean(draftCtx?.fedEnemies?.has(e.name));
+  const support = draftCtx?.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Support')]?.name;
+  const isSupport = e => draftCtx?.enemySlots ? e.name === support : SUPPORT_ARCHETYPES.has(e.archetype);
+  const damaging = enemies.filter(e => !isSupport(e) || fed(e));
+  const damage = e => damageWeights(e,{isSupport:isSupport(e),isFed:fed(e)});
+  const weight = es => es.reduce((n,e)=>n+(fed(e)?2:1),0);
+  // Do not mistake a sustained magic DPS champion (or a low-gold support) for a burst mage.
+  const magicBurst = damaging.filter(e => damage(e).magic >= 0.75 && divesOrBursts(e));
+  const physicalBurst = damaging.filter(e => damage(e).physical >= 0.75 && divesOrBursts(e));
+  const magic = weight(magicBurst), physical = weight(physicalBurst);
+  const crit = damaging.filter(isCritEnemyChamp);
+  const shielders = enemies.filter(shieldsInFights);
+  const shieldKits = enemies.filter(e => (e.tags||[]).includes('shields'));
+  const suppressors = enemies.filter(e => SUPPRESSION_CHAMPS.has(e.name));
+  return {magicBurst, physicalBurst, magic, physical, crit, shielders, shieldKits, suppressors, fed,
+    magicDamage:damaging.reduce((n,e)=>n+damage(e).magic*(fed(e)?2:1),0),
+    physicalDamage:damaging.reduce((n,e)=>n+damage(e).physical*(fed(e)?2:1),0)};
+}
+
+function witsFits(ctx) {
+  if(ctx.group!=='ADC'&&ctx.group!=='AD_MELEE') return false;
+  const core=ctx.b.core;
+  return ctx.effArchetype==='On-Hit'||core.includes(ON_HIT_FLEX)||
+    core.filter(n=>profileStat(n,'AS',true)>0 || ITEMS_BY_NAME[n]?.tags?.includes('AS')).length>=2;
+}
+function severeShieldThreat(f) {
+  // Predicted shop items alone are not enough to sacrifice a real DPS item.
+  return f.shieldKits.length>=3 || (f.shieldKits.length>=2 && f.shielders.length>=4)
+    || (f.shieldKits.some(f.fed) && f.shielders.length>=2);
+}
+
+/** Wit's End is not an idle MR-only item in any loadout. A genuine counter may
+ * still use its slot if needed; routine AP/CC should not erase an on-hit item. */
+function canReplaceWitsEnd(ctx,item) {
+  const {threatSet:t,draftCtx,items,draftEnemyList:enemies}=ctx;
+  const f=ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+  const marked=n=>Boolean(draftCtx?.manualThreats?.has(n));
+  const has=n=>t.has(n);
+  if(isWrfAntiHeal(item)) return has('healing');
+  if(isWrfAntiShield(item)) return has('shields')&&(marked('shields')||severeShieldThreat(f));
+  if(item==='Maw of Malmortius') return (has('ap')||has('burst'))&&
+    (f.magic>=2&&f.magic>f.physical || marked('ap')&&marked('burst'));
+  if(item==='Mercurial Scimitar') return has('cc')&&
+    (f.suppressors.length>0 || marked('cc') || !enemies.length);
+  if(has('tanks') && (ARMOR_PEN_PCT_ITEMS.has(item)||MAGIC_PEN_PCT_ITEMS.has(item)||
+      item==='Blade of the Ruined King'||item==='Black Cleaver')) return true;
+  if((has('poke')||has('sustain')) && profileItemHasLifesteal(item) &&
+      !items.some(s=>profileItemHasLifesteal(s.item))) return true;
+  const stats=ITEMS_BY_NAME[item]?.stats||'';
+  const defensive=BURST_ITEMS.has(item)||CC_ITEMS.has(item)||ARMOR_STAT.test(stats)||MAGIC_RESIST_STAT.test(stats);
+  return defensive&&((has('burst')&&(marked('burst')||!enemies.length||f.physical>=2||f.magic>=2))||
+    (has('crit')&&(marked('crit')||!enemies.length||f.crit.length>=3||f.crit.some(f.fed))));
+}
+
+function chooseOnHitFlex(ctx) {
+  const {threatSet, draftCtx, items, notes, placeCounterItem} = ctx;
+  const f = ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+  ctx.flexThreatEvidence = f;
+  const marked = n => Boolean(draftCtx?.manualThreats?.has(n));
+  const has = n => threatSet.has(n);
+  const enemies = ctx.draftEnemyList;
+  const pick = (name,reason) => {
+    const r = placeCounterItem(name,reason,[4]);
+    if(r.status==='swapped') {
+      notes.push(`On-Hit flex: ${r.oldItem} → ${name} (#5). ${reason}`);
+      return true;
+    }
+    return r.status==='kept';
+  };
+  if(has('healing')) {
+    counterHealing(ctx);
+    // Healing retains its priority even when another marked threat exists.
+    if(items[4].item===ON_HIT_ANTI_HEAL) return;
+  }
+  // QSS is a distinct answer to suppression, not a routine substitute for Wit's End.
+  if(has('cc') && f.suppressors.length && (marked('cc') || f.suppressors.length>=2 ||
+      f.suppressors.some(f.fed) || sumLockdown(enemies,draftCtx?.fedEnemies)>=3)) {
+    if(pick('Mercurial Scimitar','Quicksilver for suppression; ordinary Tenacity/Cleanse cannot remove suppression.')) return;
+  }
+  if(has('shields') && marked('shields') &&
+      pick("Serpent's Fang",'Player marked shields as a priority.')) return;
+
+  // Two threatening burst sources or one fed source justify a defensive swap.
+  // Magic burst must outweigh physical burst before Maw wins; an AP tag alone is not enough.
+  if((has('ap') || has('burst')) && f.magic>=2 && f.magic>f.physical) {
+    if(pick('Maw of Malmortius','Magic Lifeline + MR vs decisive AP burst: '+f.magicBurst.map(e=>e.name).join(', ')+'.')) return;
+  }
+  if(has('burst') && f.physical>=2 && f.physical>=f.magic) {
+    if(pick('Guardian Angel','Armor + revive vs decisive physical dive/burst: '+f.physicalBurst.map(e=>e.name).join(', ')+'.')) return;
+  }
+  if(has('burst') && marked('burst') && (!enemies.length || f.physical>0) && f.physical>=f.magic) {
+    if(pick('Guardian Angel','Player marked physical/unspecified burst as a priority.')) return;
+  }
+  if(has('burst') && marked('burst') && f.magic>f.physical && f.magic>0) {
+    if(pick('Maw of Malmortius','Player marked burst; known magic burst is the larger threat.')) return;
+  }
+  if(has('crit') && (marked('crit') || (f.physicalDamage>=3 &&
+      (f.crit.length>=3 || (f.crit.length>=2 && f.crit.some(f.fed)))))) {
+    if(pick('Guardian Angel','Armor + revive vs decisive physical crit carries.')) return;
+  }
+  if(has('shields') && severeShieldThreat(f)) {
+    if(pick("Serpent's Fang",'Multiple or fed shield sources justify trading away the attack speed.')) return;
+  }
+  // Ordinary AP, CC, tanks, poke and a balanced/uncertain draft keep the preset as requested.
+  const reason = has('ap') || has('cc')
+    ? "Keep Wit's End: sustained magic defense, Tenacity and On-Hit DPS; no stronger single-slot counter is justified."
+    : "Keep Wit's End: attack speed and On-Hit DPS; no decisive counter requires replacing it.";
+  items[4].reason = reason;
+  notes.push(reason);
 }
 
 /**
@@ -108,6 +228,11 @@ function answerNeeds(ctx) {
     tanks: size('tanks', hasTag('tanks')),
     crit: size('crit', isCritEnemyChamp)
   };
+  const f=ctx.flexThreatEvidence;
+  // A regular loadout still balances all its counter slots. A weak magic-burst
+  // answer must not take the slot of a larger shield need.
+  ctx.preferMagicBurstCounter=f.magic>=2&&f.magic>f.physical&&
+    (ctx.onHitPreset||sizes.ap>=sizes.shields||draftCtx?.manualThreats?.has('ap')||draftCtx?.manualThreats?.has('burst'));
   // Lockdown, magic damage and burst share one stage, which answers one of them with its item.
   const main = threatSet.has('cc') ? 'cc' : 'ap';
   const active = Object.keys(sizes)
@@ -139,9 +264,8 @@ function answerNeeds(ctx) {
   ctx.answerOpenNeeds = () => [...active].sort((a, z) => rank(z) - rank(a))
     .filter(need => !ctx.items.some(x => ANSWERS_LEFT[need].isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')))
     .forEach(need => answerIfOpen(ctx, need));
-  // Healing takes the single flex slot whenever it is an active threat.
-  if (ctx.onHitPreset && threatSet.has('healing')) counterHealing(ctx);
-  [...stages.filter(([fn]) => !ctx.onHitPreset || fn !== counterHealing), ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
+  if (ctx.onHitPreset) chooseOnHitFlex(ctx);
+  else [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
   if (spellNote) ctx.notes.push(spellNote);
   ctx.notes.push(...chooseRunes(ctx));
   addMoreVsTanks(ctx);

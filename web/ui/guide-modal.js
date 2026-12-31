@@ -16,7 +16,10 @@ function openGuideModal(champName) {
   // Re-renders while the sheet is open must not replay the rating ring animation
   clearTimeout(guideModalEl._quietTimer);
   guideModalEl._quietTimer = setTimeout(() => guideModalEl.classList.add('modal-quiet'), 1300);
-  animateModalOpen(guideModalEl);
+  // Avoid transforming a long hardware-accelerated WebView scroll sheet.
+  // A stale composited tile can otherwise show as a blank block after scrolling.
+  clearTimeout(guideModalEl._closeTimer);
+  guideModalEl.classList.remove('hidden','modal-backdrop-closing','modal-backdrop-open');
   document.body.style.overflow = 'hidden';
   // Instant background refresh of official WildRiftFire Base Build (rate-limited 5m/champ; never touches Custom 1/2/3!)
   if (!IS_OVERLAY_MODE && state.autoSync && c.slug) {
@@ -29,9 +32,12 @@ function openGuideModal(champName) {
 }
 
 function closeGuideModal() {
-  animateModalClose(document.getElementById('guide-modal'), () => {
-    document.body.style.overflow = '';
-  });
+  const modal = document.getElementById('guide-modal');
+  clearTimeout(modal._closeTimer);
+  clearTimeout(modal._quietTimer);
+  modal.classList.add('hidden');
+  modal.classList.remove('modal-backdrop-closing','modal-backdrop-open');
+  document.body.style.overflow = '';
 }
 
 function renderGuideModal() {
@@ -276,11 +282,12 @@ function renderGuideModal() {
           <div class="flex items-center justify-between mb-3">
             <h3 class="text-xs font-extrabold uppercase tracking-wider text-hexGold">6-Slot Build Order (Tap any item for full stats)</h3>
           </div>
+          ${onHitActive && res.items[4]?.reason ? `<p data-onhit-flex-reason class="text-[11px] text-slate-300 mb-3">${escapeHtml(res.items[4].reason)}</p>` : ''}
           <div data-guide-items class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             ${res.items.map((s, idx) => {
               const itMeta = ITEMS_BY_NAME[getShopItemName(s.item)];
               return `
-                <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" style="--slot-i:${idx}" class="slot-pop-in rounded-xl p-3 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} flex flex-col items-center text-center gap-2 relative transition">
+                <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" class="rounded-xl p-3 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} flex flex-col items-center text-center gap-2 relative transition">
                   <span class="absolute top-2 left-2 text-[10px] font-black ${s.swapped ? 'text-hexCyan' : 'text-slate-500'}">#${idx + 1}</span>
                   ${s.swapped ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-hexCyan text-obsidian text-[8px] font-black uppercase">SWAP</span>' : (itMeta ? `<span class="absolute top-2 right-2 text-[9px] font-bold text-hexGold">${itMeta.cost}g</span>` : '')}
                   <div class="w-12 h-12 mt-3 rounded-xl overflow-hidden border-2 ${s.swapped ? 'border-hexCyan' : 'border-hexGold/55'} bg-cardLight shrink-0">
@@ -308,7 +315,7 @@ function renderGuideModal() {
         <!-- Visual Runes + Summoner Spells (WildRiftFire Circular Style) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <!-- Visual Rune Page -->
-          <div class="lg:col-span-7 rounded-xl p-4 bg-obsidian/90 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/35'} space-y-3">
+          <div data-guide-runes class="lg:col-span-7 rounded-xl p-4 bg-obsidian/90 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/35'} space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-hexGold">Patch ${escapeHtml(DB.patch)} Rune Page <span class="text-slate-400 font-semibold normal-case">(Tap to inspect)</span></div>
               ${res.runeSwapped ? `<span class="px-2 py-0.5 rounded bg-hexCyan text-obsidian text-[9px] font-black uppercase">${escapeHtml(res.runeSwapLabel)}</span>` : ''}
@@ -388,6 +395,11 @@ function renderGuideModal() {
     </div>
   `;
   const sc = document.getElementById('guide-modal-scroll');
+  // The critical six item tiles and rune page must be painted immediately even when initially below the fold.
+  panel.querySelectorAll('[data-guide-items] img, [data-guide-runes] img').forEach(img => {
+    img.loading = 'eager';
+    img.decoding = 'sync';
+  });
   if (sc) sc.scrollTop = state._preserveGuideScroll ? prevModalScroll : 0;
   state._preserveGuideScroll = false;
 }

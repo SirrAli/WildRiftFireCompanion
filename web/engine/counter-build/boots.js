@@ -1,7 +1,7 @@
 /** Defensive boots only when the enemy team really asks for them. */
 function chooseBoots(ctx) {
   const {
-    draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftAdBurstCount,
+    draftCtx, b, items, draftEnemyList, threatSet, setCounterBoots, notes, draftAdBurstCount,
     draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies
   } = ctx;
 
@@ -42,16 +42,26 @@ function chooseBoots(ctx) {
       const draftAdCount = damage.filter(d => d.physical).length;
 
       // Which dangers are big enough for defensive boots. The limits are close to the ones the engine had from the start.
+      const stats=items.map(s=>ITEMS_BY_NAME[s.item]?.stats||'');
+      const hasMR=stats.some(x=>MAGIC_RESIST_STAT.test(x));
+      const hasArmor=stats.some(x=>ARMOR_STAT.test(x));
+      const f=ctx.flexThreatEvidence;
+      // A carry with Wit's End/Maw or armor already has part of the answer. Only
+      // stack defensive boots if the remaining pressure is substantial.
       const passes = {
-        cc: isHeavyCcTeam(draftEnemyList, draftCtx),
-        ap: apWeight >= 3 || draftApBurstCount >= 2 || hasFedAp || (isDefBaseBoot && apWeight >= 2 && apWeight >= adWeight),
-        ad: adWeight >= 3.5 || (adWeight >= 3 && (draftAdBurstCount >= 2 || _critEnemies.length >= 2))
-          || hasFedCrit || hasFedAdBurst || (isDefBaseBoot && adWeight >= 3 && apWeight <= 1)
+        cc: isHeavyCcTeam(draftEnemyList,draftCtx),
+        ap: apWeight >= 3 ||
+          (draftApBurstCount>=2 && f.magic>=2 && !hasMR) || (hasFedAp && (!hasMR || isDefBaseBoot)) ||
+          (isDefBaseBoot && apWeight >= 2 && apWeight >= adWeight),
+        ad: adWeight >= 3.5 ||
+          (adWeight>=3 && !hasArmor && (draftAdBurstCount>=2 || _critEnemies.length>=2)) ||
+          ((hasFedCrit||hasFedAdBurst) && (!hasArmor || adWeight>=3.5)) ||
+          (isDefBaseBoot && adWeight>=3 && apWeight<=1)
       };
       const marked = {
         cc: draftManual.has('cc'),
-        ap: draftManual.has('ap'),
-        ad: draftManual.has('crit') || (draftManual.has('burst') && !(draftApBurstCount >= 2 && draftAdBurstCount === 0))
+        ap: draftManual.has('ap') || (draftManual.has('burst') && f.magic>f.physical && f.magic>0),
+        ad: draftManual.has('crit') || (draftManual.has('burst') && !(f.magic>f.physical && f.magic>0))
       };
       // What the player marked comes first. Then crowd control, even with more physical damage in the team:
       // whoever cannot walk away dies with armor too. Between magic and physical the larger decides.
@@ -59,13 +69,13 @@ function chooseBoots(ctx) {
         .filter(([kind]) => passes[kind] || marked[kind])
         .sort(([a, m], [z, n]) => (marked[z] - marked[a]) || ((z === 'cc') - (a === 'cc')) || (n - m))[0]?.[0];
 
-      if (danger === 'cc' || danger === 'ap') {
+      if ((danger === 'cc' || danger === 'ap') && validBootPair("Mercury's Treads",'Chainlaced Crushers')) {
         const reason = danger === 'cc'
           ? (draftManual.has('cc') ? '30% Tenacity + MR (player-marked CC priority).' : `30% Tenacity + MR vs heavy CC (${draftCcCount} CC).`)
           : `+30 MR + Magic Shield vs heavy AP (${draftApCount} AP${draftApBurstCount >= 2 ? `, ${draftApBurstCount} AP burst` : ''}).`;
         const msg = setCounterBoots("Mercury's Treads", 'Chainlaced Crushers', reason);
         notes.push(`Boots: ${msg} (${reason.replace(/\.$/, '')}).`);
-      } else if (danger === 'ad') {
+      } else if (danger === 'ad' && validBootPair('Plated Steelcaps','Armored Advance')) {
         const extra = draftAdBurstCount >= 2 ? `, ${draftAdBurstCount} AD burst` : (_critEnemies.length >= 2 ? `, ${_critEnemies.length} crit` : '');
         const reason = `-10% AA Dmg + Armor vs AD-heavy comp (${draftAdCount} AD${extra}).`;
         const msg = setCounterBoots('Plated Steelcaps', 'Armored Advance', reason);

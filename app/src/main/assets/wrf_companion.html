@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.36.1 -->
+<!-- OTA_ENGINE_VER: 4.36.2 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.36.1 </title>
+  <title>Wild Rift Fire Companion v4.36.2 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -981,6 +981,26 @@
     .hud-build-row[data-choice="personalized"] strong {color:#67e8f9}
     .hud-build-row[data-choice="base"] strong {color:#f7d989}
     .hud-build-item {width:clamp(20px,7vw,32px); aspect-ratio:1; border-radius:7px; overflow:hidden; border:1px solid #524834}
+
+    /* Android WebView: keep the long guide sheet on a stable, non-transformed scroll surface.
+       Critical tiles are visible on the very first paint, including after a live guide re-render. */
+    #guide-modal, #guide-modal-panel, #guide-modal-scroll {
+      animation: none !important;
+      transform: none !important;
+      will-change: auto !important;
+    }
+    #guide-modal-scroll {
+      min-height: 0;
+      overscroll-behavior: contain;
+    }
+    #guide-modal [data-guide-items] > button,
+    #guide-modal [data-guide-runes] [data-rune] {
+      animation: none !important;
+      opacity: 1;
+      transform: none;
+      will-change: auto;
+      content-visibility: visible;
+    }
   </style>
   <!-- After styles.css, where Tailwind itself used to add it. -->
   <style>
@@ -2503,6 +2523,10 @@
       const ON_HIT_FLEX = "Wit's End";
       const ON_HIT_ANTI_HEAL = 'Chempunk Chainsword';
       const ON_HIT_LEGEND = 'Legend: Alacrity';
+      const ON_HIT_BOOTS = Object.freeze({bootT2:"Berserker's Greaves",bootT3:'Gunmetal Greaves'});
+      function validBootPair(t2,t3) {
+        return [t2,t3].every(n=>ITEMS_BY_NAME[n]?.category==='Boots'&&!DB?.blacklist?.items?.includes(n));
+      }
 
       // Preserve the champion's rune tree, keystone and other slots. A non-Precision
       // primary page must carry Alacrity as its one valid secondary rune.
@@ -3323,7 +3347,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.36.1';
+      const CURRENT_OTA_ENGINE_VER = '4.36.2';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -5024,7 +5048,8 @@
           const preset = {...base, core:[...ON_HIT_CORE, ON_HIT_FLEX], source:'On-Hit · Player preset',
             isCustom:false, hasCustomLoadout:hasCustom, loadoutMode:'onhit', activeSlot:'onhit',
             activeSlotLabel:'On-Hit', customSlots:slots, situational:{}, measuredNotes:null,
-            runes:getOnHitRunePage(base.runes)};
+            runes:getOnHitRunePage(base.runes),
+            ...(validBootPair(ON_HIT_BOOTS.bootT2,ON_HIT_BOOTS.bootT3)?ON_HIT_BOOTS:{})};
           preset.sustain = computeCustomSustainSummary(preset);
           return preset;
         }
@@ -5186,7 +5211,7 @@
           else if (build.loadoutMode !== 'onhit' && !build.isCustom && !guideCore.includes(slot.item)) {
             basis = { source: 'games', thin: true, text: 'comes from three items that won more in Diamond+ games', short: 'Strong core' };
           }
-          return { ...slot, why: { answers: slot.byPlayer || !slot.swapped ? '' : slot.reason, basis } };
+          return { ...slot, why: { answers: slot.byPlayer || (!slot.swapped && !(build.loadoutMode==='onhit' && i===4)) ? '' : slot.reason, basis } };
         });
       }
 
@@ -5974,6 +5999,11 @@
             };
             effectiveIndices = [...effectiveIndices].sort((x, y) => loss(x) - loss(y));
           }
+          if (itemName==='Maw of Malmortius' && ctx.flexThreatEvidence?.magic>=2 &&
+              ctx.flexThreatEvidence.magic>ctx.flexThreatEvidence.physical && exclConflictIdx===-1) {
+            const witIdx=items.findIndex(x=>x.item===ON_HIT_FLEX);
+            if(witIdx>=2 && effectiveIndices.includes(witIdx)) effectiveIndices=[witIdx,...effectiveIndices.filter(i=>i!==witIdx)];
+          }
           // Cores that counters broke up won about 3 points less than the ones they replaced (see
           // eval/README.md), so counters take slots 4 and 5, then 3, and leave the first two items alone.
           if (exclConflictIdx === -1 && champObj.measured?.[activeLane]?.cores?.length) {
@@ -5986,6 +6016,7 @@
             for (const idx of effectiveIndices) {
               if (idx < 0 || idx >= items.length) continue;
               const slot = items[idx];
+              if (slot.item === ON_HIT_FLEX && !canReplaceWitsEnd(ctx,itemName)) continue;
               if (slot.locked && !(allowLockedPenSwap && idx === exclConflictIdx)) continue;
               // Protect foundational core slots across ALL 5 lanes:
               // - ADCs, Crit Melee Carries & any Crit Core-2 Build (Base or Custom): protect Slot #1 & Slot #2 unconditionally
@@ -6074,6 +6105,7 @@
         };
 
         const setCounterBoots = (newT2, newT3, reason) => {
+          if (!validBootPair(newT2,newT3)) return `Kept ${ctx.bootT3} (counter boots unavailable)`;
           ctx.bootT2 = newT2;
           ctx.bootT3 = newT3;
           if (b.bootT2 !== newT2) {
@@ -6671,6 +6703,7 @@
       /** Whether hardly anyone in a fully known enemy team calls for this item. */
       function isIdleItem(ctx, name) {
         const { draftCtx, draftEnemyList, threatSet } = ctx;
+        if (name === ON_HIT_FLEX && ctx.b.core.includes(name)) return false;
         const needs = ITEM_NEEDS[name];
         if (!needs || draftEnemyList.length < ENEMY_SLOT_LANES.length) return false;
         const causedBy = {
@@ -6799,7 +6832,10 @@
           answer.locked = true;
           return;
         }
-        const names = ctx.onHitPreset && need === 'healing' ? [ON_HIT_ANTI_HEAL] : byClass[group] || [];
+        const f=ctx.flexThreatEvidence;
+        const names = ctx.onHitPreset && need === 'healing' ? [ON_HIT_ANTI_HEAL]
+          : need==='ap'&&witsFits(ctx)&&!(f.magic>=2&&f.magic>f.physical) ? [ON_HIT_FLEX,'Maw of Malmortius']
+          : byClass[group] || [];
         const picks = names.map(name => ({ item: name, reason: GUIDE_SWAP_REASONS[name] || reason, order: [4, 3, 2] }));
         if (picks.length) picks.unshift(answerThreat(need, names[0], picks[0].reason, picks[0].order));
         for (const pick of picks) {
@@ -6808,6 +6844,123 @@
           notes.push(`vs ${NEED_LABELS[need]}: Swapped ${placed.oldItem} → ${pick.item} (Slot #${placed.idx + 1}).`);
           return;
         }
+      }
+
+      /** On-Hit's fifth slot is an offensive item that already answers magic damage and CC.
+       * Only replace it when a concrete threat warrants trading away its AS/on-hit damage.
+       * Counts are a conservative draft heuristic, not measured matchup win rates.
+       */
+      function flexThreatEvidence(ctx) {
+        const {draftEnemyList:enemies, draftCtx} = ctx;
+        const fed = e => Boolean(draftCtx?.fedEnemies?.has(e.name));
+        const support = draftCtx?.enemySlots?.[ENEMY_SLOT_LANES.indexOf('Support')]?.name;
+        const isSupport = e => draftCtx?.enemySlots ? e.name === support : SUPPORT_ARCHETYPES.has(e.archetype);
+        const damaging = enemies.filter(e => !isSupport(e) || fed(e));
+        const damage = e => damageWeights(e,{isSupport:isSupport(e),isFed:fed(e)});
+        const weight = es => es.reduce((n,e)=>n+(fed(e)?2:1),0);
+        // Do not mistake a sustained magic DPS champion (or a low-gold support) for a burst mage.
+        const magicBurst = damaging.filter(e => damage(e).magic >= 0.75 && divesOrBursts(e));
+        const physicalBurst = damaging.filter(e => damage(e).physical >= 0.75 && divesOrBursts(e));
+        const magic = weight(magicBurst), physical = weight(physicalBurst);
+        const crit = damaging.filter(isCritEnemyChamp);
+        const shielders = enemies.filter(shieldsInFights);
+        const shieldKits = enemies.filter(e => (e.tags||[]).includes('shields'));
+        const suppressors = enemies.filter(e => SUPPRESSION_CHAMPS.has(e.name));
+        return {magicBurst, physicalBurst, magic, physical, crit, shielders, shieldKits, suppressors, fed,
+          magicDamage:damaging.reduce((n,e)=>n+damage(e).magic*(fed(e)?2:1),0),
+          physicalDamage:damaging.reduce((n,e)=>n+damage(e).physical*(fed(e)?2:1),0)};
+      }
+
+      function witsFits(ctx) {
+        if(ctx.group!=='ADC'&&ctx.group!=='AD_MELEE') return false;
+        const core=ctx.b.core;
+        return ctx.effArchetype==='On-Hit'||core.includes(ON_HIT_FLEX)||
+          core.filter(n=>profileStat(n,'AS',true)>0 || ITEMS_BY_NAME[n]?.tags?.includes('AS')).length>=2;
+      }
+      function severeShieldThreat(f) {
+        // Predicted shop items alone are not enough to sacrifice a real DPS item.
+        return f.shieldKits.length>=3 || (f.shieldKits.length>=2 && f.shielders.length>=4)
+          || (f.shieldKits.some(f.fed) && f.shielders.length>=2);
+      }
+
+      /** Wit's End is not an idle MR-only item in any loadout. A genuine counter may
+       * still use its slot if needed; routine AP/CC should not erase an on-hit item. */
+      function canReplaceWitsEnd(ctx,item) {
+        const {threatSet:t,draftCtx,items,draftEnemyList:enemies}=ctx;
+        const f=ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+        const marked=n=>Boolean(draftCtx?.manualThreats?.has(n));
+        const has=n=>t.has(n);
+        if(isWrfAntiHeal(item)) return has('healing');
+        if(isWrfAntiShield(item)) return has('shields')&&(marked('shields')||severeShieldThreat(f));
+        if(item==='Maw of Malmortius') return (has('ap')||has('burst'))&&
+          (f.magic>=2&&f.magic>f.physical || marked('ap')&&marked('burst'));
+        if(item==='Mercurial Scimitar') return has('cc')&&
+          (f.suppressors.length>0 || marked('cc') || !enemies.length);
+        if(has('tanks') && (ARMOR_PEN_PCT_ITEMS.has(item)||MAGIC_PEN_PCT_ITEMS.has(item)||
+            item==='Blade of the Ruined King'||item==='Black Cleaver')) return true;
+        if((has('poke')||has('sustain')) && profileItemHasLifesteal(item) &&
+            !items.some(s=>profileItemHasLifesteal(s.item))) return true;
+        const stats=ITEMS_BY_NAME[item]?.stats||'';
+        const defensive=BURST_ITEMS.has(item)||CC_ITEMS.has(item)||ARMOR_STAT.test(stats)||MAGIC_RESIST_STAT.test(stats);
+        return defensive&&((has('burst')&&(marked('burst')||!enemies.length||f.physical>=2||f.magic>=2))||
+          (has('crit')&&(marked('crit')||!enemies.length||f.crit.length>=3||f.crit.some(f.fed))));
+      }
+
+      function chooseOnHitFlex(ctx) {
+        const {threatSet, draftCtx, items, notes, placeCounterItem} = ctx;
+        const f = ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+        ctx.flexThreatEvidence = f;
+        const marked = n => Boolean(draftCtx?.manualThreats?.has(n));
+        const has = n => threatSet.has(n);
+        const enemies = ctx.draftEnemyList;
+        const pick = (name,reason) => {
+          const r = placeCounterItem(name,reason,[4]);
+          if(r.status==='swapped') {
+            notes.push(`On-Hit flex: ${r.oldItem} → ${name} (#5). ${reason}`);
+            return true;
+          }
+          return r.status==='kept';
+        };
+        if(has('healing')) {
+          counterHealing(ctx);
+          // Healing retains its priority even when another marked threat exists.
+          if(items[4].item===ON_HIT_ANTI_HEAL) return;
+        }
+        // QSS is a distinct answer to suppression, not a routine substitute for Wit's End.
+        if(has('cc') && f.suppressors.length && (marked('cc') || f.suppressors.length>=2 ||
+            f.suppressors.some(f.fed) || sumLockdown(enemies,draftCtx?.fedEnemies)>=3)) {
+          if(pick('Mercurial Scimitar','Quicksilver for suppression; ordinary Tenacity/Cleanse cannot remove suppression.')) return;
+        }
+        if(has('shields') && marked('shields') &&
+            pick("Serpent's Fang",'Player marked shields as a priority.')) return;
+
+        // Two threatening burst sources or one fed source justify a defensive swap.
+        // Magic burst must outweigh physical burst before Maw wins; an AP tag alone is not enough.
+        if((has('ap') || has('burst')) && f.magic>=2 && f.magic>f.physical) {
+          if(pick('Maw of Malmortius','Magic Lifeline + MR vs decisive AP burst: '+f.magicBurst.map(e=>e.name).join(', ')+'.')) return;
+        }
+        if(has('burst') && f.physical>=2 && f.physical>=f.magic) {
+          if(pick('Guardian Angel','Armor + revive vs decisive physical dive/burst: '+f.physicalBurst.map(e=>e.name).join(', ')+'.')) return;
+        }
+        if(has('burst') && marked('burst') && (!enemies.length || f.physical>0) && f.physical>=f.magic) {
+          if(pick('Guardian Angel','Player marked physical/unspecified burst as a priority.')) return;
+        }
+        if(has('burst') && marked('burst') && f.magic>f.physical && f.magic>0) {
+          if(pick('Maw of Malmortius','Player marked burst; known magic burst is the larger threat.')) return;
+        }
+        if(has('crit') && (marked('crit') || (f.physicalDamage>=3 &&
+            (f.crit.length>=3 || (f.crit.length>=2 && f.crit.some(f.fed)))))) {
+          if(pick('Guardian Angel','Armor + revive vs decisive physical crit carries.')) return;
+        }
+        if(has('shields') && severeShieldThreat(f)) {
+          if(pick("Serpent's Fang",'Multiple or fed shield sources justify trading away the attack speed.')) return;
+        }
+        // Ordinary AP, CC, tanks, poke and a balanced/uncertain draft keep the preset as requested.
+        const reason = has('ap') || has('cc')
+          ? "Keep Wit's End: sustained magic defense, Tenacity and On-Hit DPS; no stronger single-slot counter is justified."
+          : "Keep Wit's End: attack speed and On-Hit DPS; no decisive counter requires replacing it.";
+        items[4].reason = reason;
+        notes.push(reason);
       }
 
       /**
@@ -6834,6 +6987,11 @@
           tanks: size('tanks', hasTag('tanks')),
           crit: size('crit', isCritEnemyChamp)
         };
+        const f=ctx.flexThreatEvidence;
+        // A regular loadout still balances all its counter slots. A weak magic-burst
+        // answer must not take the slot of a larger shield need.
+        ctx.preferMagicBurstCounter=f.magic>=2&&f.magic>f.physical&&
+          (ctx.onHitPreset||sizes.ap>=sizes.shields||draftCtx?.manualThreats?.has('ap')||draftCtx?.manualThreats?.has('burst'));
         // Lockdown, magic damage and burst share one stage, which answers one of them with its item.
         const main = threatSet.has('cc') ? 'cc' : 'ap';
         const active = Object.keys(sizes)
@@ -6865,9 +7023,8 @@
         ctx.answerOpenNeeds = () => [...active].sort((a, z) => rank(z) - rank(a))
           .filter(need => !ctx.items.some(x => ANSWERS_LEFT[need].isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')))
           .forEach(need => answerIfOpen(ctx, need));
-        // Healing takes the single flex slot whenever it is an active threat.
-        if (ctx.onHitPreset && threatSet.has('healing')) counterHealing(ctx);
-        [...stages.filter(([fn]) => !ctx.onHitPreset || fn !== counterHealing), ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
+        if (ctx.onHitPreset) chooseOnHitFlex(ctx);
+        else [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
         if (spellNote) ctx.notes.push(spellNote);
         ctx.notes.push(...chooseRunes(ctx));
         addMoreVsTanks(ctx);
@@ -6991,11 +7148,14 @@
         const pickAdcDefensiveItem = (ccActive) => {
           const ccCover = hasMilioAlly ? 'Milio R + Cleanse cover CC' : 'Cleanse + Tenacity cover CC';
           const ccSuffix = ccActive ? ` (${ccCover})` : '';
-          if (effArchetype === 'On-Hit') {
+          const f = ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+          const decisiveMagicBurst = ctx.preferMagicBurstCounter;
+          if (decisiveMagicBurst) return {item:'Maw of Malmortius',reason:`Magic Lifeline Shield + MR vs decisive magic burst${ccSuffix}.`};
+          if (effArchetype === 'On-Hit' || items.some(s=>s.item===ON_HIT_FLEX)) {
             if (isPureHeavyApBurst) {
               return {
                 item: "Wit's End",
-                reason: `+45 MR + 50% AS + 20% Tenacity vs pure AP burst${ccSuffix}.`
+                reason: `+45 MR + 50% AS + 20% Tenacity vs sustained magic damage${ccSuffix}.`
               };
             }
             if (isPureAdBurst) {
@@ -7067,6 +7227,7 @@
           draftApCount, draftAdBurstCount, draftApBurstCount,
           isPureHeavyApBurst, isPureAdBurst, hasSuppressionEnemy, hasMilioAlly, pickAdcDefensiveItem
         });
+        ctx.flexThreatEvidence = flexThreatEvidence(ctx);
       }
 
       /** Tenacity, cleanse and survival against lockdown, magic damage and burst. */
@@ -7078,6 +7239,8 @@
           _critEnemies, answerThreat, isBurstLarger
         } = ctx;
 
+        const f=ctx.flexThreatEvidence;
+        const decisiveMagicBurst=ctx.preferMagicBurstCounter;
         if (threatSet.has('cc')) {
           const parts = [];
           let itemPick, itemReason;
@@ -7089,7 +7252,7 @@
           const isItemForBurst = threatSet.has('burst') && isBurstLarger;
           const isApVsAdBurst = group === 'AP' && isItemForBurst && !isPureHeavyApBurst
             && draftEnemyList.some(e => divesOrBursts(e) && !(e.tags || []).includes('ap'));
-          const isAdcBurstOverride = group === 'ADC' && isItemForBurst && !hasSuppressionEnemy;
+          const isAdcBurstOverride = group === 'ADC' && (isItemForBurst || decisiveMagicBurst && (threatSet.has('ap')||threatSet.has('burst'))) && !hasSuppressionEnemy;
           const isMeleeCritCarry = group === 'AD_MELEE' && (isCritEnemyChamp(champObj) || items.some(x => x.item === 'Immortal Shieldbow'));
           if (group === 'ENCHANTER') {
             itemPick = isItemForBurst ? 'Locket of the Iron Solari' : "Mikael's Blessing";
@@ -7151,6 +7314,11 @@
             itemReason = isSivirShield
               ? `Kept ${keepDef.item} — Sivir Spell Shield (E) + Cleanse cover standard CC (flex QSS 1100g vs suppression).`
               : `Kept ${keepDef.item} — Ally Milio R + Cleanse already cover standard CC.`;
+          } else if (group==='ADC' && witsFits(ctx) && !hasSuppressionEnemy && threatSet.has('ap') &&
+              spellsObj.some(s=>s.name==='Cleanse') && !decisiveMagicBurst) {
+            guideCanAnswer = false;
+            itemPick = ON_HIT_FLEX;
+            itemReason = 'Magic Resist + Tenacity + attack speed; Cleanse answers removable hard CC.';
           } else {
             itemPick = 'Mercurial Scimitar';
             itemReason = hasSuppressionEnemy
@@ -7211,13 +7379,17 @@
           } else if (group === 'AP') {
             itemPick = "Banshee's Veil";
             itemReason = '+40 MR + Spell Shield.';
+          } else if ((group === 'ADC' || group === 'AD_MELEE' && items.some(x=>x.item===ON_HIT_FLEX)) && decisiveMagicBurst) {
+            apBurstOverride = true;
+            itemPick = 'Maw of Malmortius';
+            itemReason = 'Magic Lifeline Shield + MR vs decisive AP burst.';
           } else if (group === 'ADC' && threatSet.has('burst') && isBurstLarger && !isPureHeavyApBurst) {
             apBurstOverride = true;
             const p = pickAdcDefensiveItem(false);
             itemPick = p.item;
             itemReason = p.reason;
           } else {
-            itemPick = effArchetype === 'On-Hit' ? "Wit's End" : 'Maw of Malmortius';
+            itemPick = witsFits(ctx) ? ON_HIT_FLEX : 'Maw of Malmortius';
             itemReason = itemPick === "Wit's End" ? '+45 MR + 50% AS + 20% Tenacity.' : '+45 MR + Magic Lifeline Shield + 10% Omni.';
           }
           const pick = apBurstOverride
@@ -7295,7 +7467,7 @@
       /** Defensive boots only when the enemy team really asks for them. */
       function chooseBoots(ctx) {
         const {
-          draftCtx, b, draftEnemyList, threatSet, setCounterBoots, notes, draftAdBurstCount,
+          draftCtx, b, items, draftEnemyList, threatSet, setCounterBoots, notes, draftAdBurstCount,
           draftApBurstCount, hasFedAp, hasFedCrit, hasFedAdBurst, _critEnemies
         } = ctx;
 
@@ -7336,16 +7508,26 @@
             const draftAdCount = damage.filter(d => d.physical).length;
 
             // Which dangers are big enough for defensive boots. The limits are close to the ones the engine had from the start.
+            const stats=items.map(s=>ITEMS_BY_NAME[s.item]?.stats||'');
+            const hasMR=stats.some(x=>MAGIC_RESIST_STAT.test(x));
+            const hasArmor=stats.some(x=>ARMOR_STAT.test(x));
+            const f=ctx.flexThreatEvidence;
+            // A carry with Wit's End/Maw or armor already has part of the answer. Only
+            // stack defensive boots if the remaining pressure is substantial.
             const passes = {
-              cc: isHeavyCcTeam(draftEnemyList, draftCtx),
-              ap: apWeight >= 3 || draftApBurstCount >= 2 || hasFedAp || (isDefBaseBoot && apWeight >= 2 && apWeight >= adWeight),
-              ad: adWeight >= 3.5 || (adWeight >= 3 && (draftAdBurstCount >= 2 || _critEnemies.length >= 2))
-                || hasFedCrit || hasFedAdBurst || (isDefBaseBoot && adWeight >= 3 && apWeight <= 1)
+              cc: isHeavyCcTeam(draftEnemyList,draftCtx),
+              ap: apWeight >= 3 ||
+                (draftApBurstCount>=2 && f.magic>=2 && !hasMR) || (hasFedAp && (!hasMR || isDefBaseBoot)) ||
+                (isDefBaseBoot && apWeight >= 2 && apWeight >= adWeight),
+              ad: adWeight >= 3.5 ||
+                (adWeight>=3 && !hasArmor && (draftAdBurstCount>=2 || _critEnemies.length>=2)) ||
+                ((hasFedCrit||hasFedAdBurst) && (!hasArmor || adWeight>=3.5)) ||
+                (isDefBaseBoot && adWeight>=3 && apWeight<=1)
             };
             const marked = {
               cc: draftManual.has('cc'),
-              ap: draftManual.has('ap'),
-              ad: draftManual.has('crit') || (draftManual.has('burst') && !(draftApBurstCount >= 2 && draftAdBurstCount === 0))
+              ap: draftManual.has('ap') || (draftManual.has('burst') && f.magic>f.physical && f.magic>0),
+              ad: draftManual.has('crit') || (draftManual.has('burst') && !(f.magic>f.physical && f.magic>0))
             };
             // What the player marked comes first. Then crowd control, even with more physical damage in the team:
             // whoever cannot walk away dies with armor too. Between magic and physical the larger decides.
@@ -7353,13 +7535,13 @@
               .filter(([kind]) => passes[kind] || marked[kind])
               .sort(([a, m], [z, n]) => (marked[z] - marked[a]) || ((z === 'cc') - (a === 'cc')) || (n - m))[0]?.[0];
 
-            if (danger === 'cc' || danger === 'ap') {
+            if ((danger === 'cc' || danger === 'ap') && validBootPair("Mercury's Treads",'Chainlaced Crushers')) {
               const reason = danger === 'cc'
                 ? (draftManual.has('cc') ? '30% Tenacity + MR (player-marked CC priority).' : `30% Tenacity + MR vs heavy CC (${draftCcCount} CC).`)
                 : `+30 MR + Magic Shield vs heavy AP (${draftApCount} AP${draftApBurstCount >= 2 ? `, ${draftApBurstCount} AP burst` : ''}).`;
               const msg = setCounterBoots("Mercury's Treads", 'Chainlaced Crushers', reason);
               notes.push(`Boots: ${msg} (${reason.replace(/\.$/, '')}).`);
-            } else if (danger === 'ad') {
+            } else if (danger === 'ad' && validBootPair('Plated Steelcaps','Armored Advance')) {
               const extra = draftAdBurstCount >= 2 ? `, ${draftAdBurstCount} AD burst` : (_critEnemies.length >= 2 ? `, ${_critEnemies.length} crit` : '');
               const reason = `-10% AA Dmg + Armor vs AD-heavy comp (${draftAdCount} AD${extra}).`;
               const msg = setCounterBoots('Plated Steelcaps', 'Armored Advance', reason);
@@ -7832,7 +8014,7 @@
           };
           const isCaused = (need) => behind[need].length > 0 || Boolean(draftCtx?.manualThreats?.has(need));
           const isTeamKnown = enList.length >= 5;
-          const isPointless = (name) => isTeamKnown && SPARE_NEEDS[name] && !SPARE_NEEDS[name].some(isCaused);
+          const isPointless = (name) => !(ctx.b.core.includes(ON_HIT_FLEX) && name===ON_HIT_FLEX) && isTeamKnown && SPARE_NEEDS[name] && !SPARE_NEEDS[name].some(isCaused);
 
           const isProtectedSpareTarget = (idx) => {
             if (idx === 0) return true;
@@ -7885,6 +8067,13 @@
             });
           };
 
+          // On-Hit's default is useful for DPS even without AP; Maw is a distinct anti-magic-burst option.
+          if(ctx.onHitPreset || witsFits(ctx)) {
+            const f=ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+            if(ctx.b.core.includes(ON_HIT_FLEX)) addSpare(97,ON_HIT_FLEX,'ON-HIT DEFAULT','Return to attack speed, on-hit damage, MR and Tenacity.');
+            if(f.magicBurst.length) addSpare(ctx.onHitPreset?98:84,'Maw of Malmortius','VS AP BURST',
+              'Magic Lifeline if '+f.magicBurst.map(e=>e.name).join(', ')+' burst becomes decisive.');
+          }
           // 1) AP / Magic Defense (key in Mixed AP+AD games like Kai'Sa vs 3 AP + Master Yi!)
           if (behind.ap.length >= 1 || threatSet.has('ap') || spApBurstCnt >= 1) {
             const p = (spApCnt >= 3 || threatSet.has('ap')) ? 96 : (spApCnt >= 1 ? 80 : 71);
@@ -8080,7 +8269,26 @@
           spares.push(...cands.filter(c => !spares.includes(c)).slice(0, 3 - spares.length));
           if (needsAntiHeal && !spares.some(c => isWrfAntiHeal(c.item))) {
             const antiHeal = cands.find(c => isWrfAntiHeal(c.item));
-            if (antiHeal) spares[2] = antiHeal;
+            if (antiHeal) { if(spares.length<3) spares.push(antiHeal); else spares[2] = antiHeal; }
+          }
+          const maw=cands.find(c=>c.item==='Maw of Malmortius');
+          if(maw && ctx.onHitPreset && ctx.flexThreatEvidence?.magicBurst.length &&
+              !spares.some(c=>c.item===maw.item)) {
+            if(spares.length<3) spares.push(maw);
+            else {
+              const at=spares.findLastIndex(c=>!isWrfAntiHeal(c.item)&&c.item!==ON_HIT_FLEX);
+              if(at>=0) spares[at]=maw;
+            }
+          }
+          if (ctx.onHitPreset && !curSet.has(ON_HIT_FLEX) && !spares.some(c=>c.item===ON_HIT_FLEX)) {
+            const restore=cands.find(c=>c.item===ON_HIT_FLEX);
+            if(restore) {
+              if(spares.length<3) spares.push(restore);
+              else {
+                const at=spares.findLastIndex(c=>!isWrfAntiHeal(c.item)&&c.item!=='Maw of Malmortius');
+                if(at>=0) spares[at]=restore;
+              }
+            }
           }
           return spares;
         })();
@@ -8340,7 +8548,10 @@
         // Re-renders while the sheet is open must not replay the rating ring animation
         clearTimeout(guideModalEl._quietTimer);
         guideModalEl._quietTimer = setTimeout(() => guideModalEl.classList.add('modal-quiet'), 1300);
-        animateModalOpen(guideModalEl);
+        // Avoid transforming a long hardware-accelerated WebView scroll sheet.
+        // A stale composited tile can otherwise show as a blank block after scrolling.
+        clearTimeout(guideModalEl._closeTimer);
+        guideModalEl.classList.remove('hidden','modal-backdrop-closing','modal-backdrop-open');
         document.body.style.overflow = 'hidden';
         // Instant background refresh of official WildRiftFire Base Build (rate-limited 5m/champ; never touches Custom 1/2/3!)
         if (!IS_OVERLAY_MODE && state.autoSync && c.slug) {
@@ -8353,9 +8564,12 @@
       }
 
       function closeGuideModal() {
-        animateModalClose(document.getElementById('guide-modal'), () => {
-          document.body.style.overflow = '';
-        });
+        const modal = document.getElementById('guide-modal');
+        clearTimeout(modal._closeTimer);
+        clearTimeout(modal._quietTimer);
+        modal.classList.add('hidden');
+        modal.classList.remove('modal-backdrop-closing','modal-backdrop-open');
+        document.body.style.overflow = '';
       }
 
       function renderGuideModal() {
@@ -8600,11 +8814,12 @@
                 <div class="flex items-center justify-between mb-3">
                   <h3 class="text-xs font-extrabold uppercase tracking-wider text-hexGold">6-Slot Build Order (Tap any item for full stats)</h3>
                 </div>
+                ${onHitActive && res.items[4]?.reason ? `<p data-onhit-flex-reason class="text-[11px] text-slate-300 mb-3">${escapeHtml(res.items[4].reason)}</p>` : ''}
                 <div data-guide-items class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                   ${res.items.map((s, idx) => {
                     const itMeta = ITEMS_BY_NAME[getShopItemName(s.item)];
                     return `
-                      <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" style="--slot-i:${idx}" class="slot-pop-in rounded-xl p-3 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} flex flex-col items-center text-center gap-2 relative transition">
+                      <button type="button" data-action="inspect-item" data-item="${escapeHtml(s.item)}" class="rounded-xl p-3 bg-obsidian/90 border ${s.swapped ? 'border-hexCyan swap-pulse' : 'border-slate-700/80 hover:border-hexGold'} flex flex-col items-center text-center gap-2 relative transition">
                         <span class="absolute top-2 left-2 text-[10px] font-black ${s.swapped ? 'text-hexCyan' : 'text-slate-500'}">#${idx + 1}</span>
                         ${s.swapped ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-hexCyan text-obsidian text-[8px] font-black uppercase">SWAP</span>' : (itMeta ? `<span class="absolute top-2 right-2 text-[9px] font-bold text-hexGold">${itMeta.cost}g</span>` : '')}
                         <div class="w-12 h-12 mt-3 rounded-xl overflow-hidden border-2 ${s.swapped ? 'border-hexCyan' : 'border-hexGold/55'} bg-cardLight shrink-0">
@@ -8632,7 +8847,7 @@
               <!-- Visual Runes + Summoner Spells (WildRiftFire Circular Style) -->
               <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <!-- Visual Rune Page -->
-                <div class="lg:col-span-7 rounded-xl p-4 bg-obsidian/90 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/35'} space-y-3">
+                <div data-guide-runes class="lg:col-span-7 rounded-xl p-4 bg-obsidian/90 border ${res.runeSwapped ? 'border-hexCyan swap-pulse' : 'border-hexGold/35'} space-y-3">
                   <div class="flex items-center justify-between gap-2">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-hexGold">Patch ${escapeHtml(DB.patch)} Rune Page <span class="text-slate-400 font-semibold normal-case">(Tap to inspect)</span></div>
                     ${res.runeSwapped ? `<span class="px-2 py-0.5 rounded bg-hexCyan text-obsidian text-[9px] font-black uppercase">${escapeHtml(res.runeSwapLabel)}</span>` : ''}
@@ -8712,6 +8927,11 @@
           </div>
         `;
         const sc = document.getElementById('guide-modal-scroll');
+        // The critical six item tiles and rune page must be painted immediately even when initially below the fold.
+        panel.querySelectorAll('[data-guide-items] img, [data-guide-runes] img').forEach(img => {
+          img.loading = 'eager';
+          img.decoding = 'sync';
+        });
         if (sc) sc.scrollTop = state._preserveGuideScroll ? prevModalScroll : 0;
         state._preserveGuideScroll = false;
       }

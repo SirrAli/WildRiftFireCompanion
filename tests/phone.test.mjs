@@ -200,6 +200,27 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             openGuideModal('Ashe');
             press('[data-mode="onhit"]'); verifyCard('Ashe','onhit');
             if(visibleItems().join()!==fixed+",Wit's End") throw Error('On-Hit guide preview');
+            const verifyGuidePaint=()=>{
+              const sheet=get('#guide-modal-panel'), sc=get('#guide-modal-scroll');
+              const tiles=[...get('[data-guide-items]').querySelectorAll('button')];
+              const runes=[...get('[data-guide-runes]').querySelectorAll('[data-rune]')];
+              if(tiles.length!==6||runes.length!==5) throw Error('missing guide build/rune tiles');
+              if(getComputedStyle(sheet).transform!=='none'||getComputedStyle(sheet).willChange!=='auto') throw Error('composited guide sheet');
+              for(const tile of [...tiles,...runes]){
+                tile.scrollIntoView({block:'center'});
+                const cs=getComputedStyle(tile), rect=tile.getBoundingClientRect(), bounds=sc.getBoundingClientRect();
+                if(cs.opacity!=='1'||cs.visibility!=='visible'||cs.animationName!=='none'||!rect.width||!rect.height||rect.bottom<=bounds.top||rect.top>=bounds.bottom||!tile.textContent.trim()) throw Error('blank or clipped guide tile '+(tile.dataset.item||tile.dataset.rune));
+                const x=rect.left+rect.width/2,y=Math.max(bounds.top+1,Math.min(bounds.bottom-1,rect.top+rect.height/2));
+                if(!tile.contains(document.elementFromPoint(x,y))) throw Error('guide tile not hittable '+(tile.dataset.item||tile.dataset.rune));
+                const img=tile.querySelector('img');
+                if(img&&img.loading!=='eager') throw Error('critical guide icon lazy-loaded');
+              }
+            };
+            verifyGuidePaint();
+            press('[data-swap="healing"]'); verifyGuidePaint();
+            press('[data-swap="base"]'); verifyGuidePaint();
+            closeGuideModal(); openGuideModal('Ashe'); verifyGuidePaint();
+
             closeGuideModal(); loadUserPrefs(); renderChampionGrid();
             if(heroCard('Ashe').dataset.loadout!=='onhit'||heroCard('Jhin').dataset.loadout!=='base'||heroCard('Zeri').dataset.loadout!=='personalized') throw Error('On-Hit overwrote other heroes');
             openGuideModal('Vayne');
@@ -222,6 +243,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             press('[data-swap="base"]');
             press('[data-mode="1"]');
             if(get('[data-adc-family]')||getActiveLoadoutMode('Vayne','Dragon')!=='1') throw Error('custom slot ignored');
+            verifyGuidePaint();
             card().querySelector('[data-mode="base"]').click();
             if(cardItems().join()!==visibleItems().join()||card().textContent.includes('Personalized')) throw Error('Show Base kept the profile active');
             press('[data-guide-base="true"]');
