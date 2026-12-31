@@ -12,9 +12,11 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
   replaceIdleItems(ctx);
   chooseBoots(ctx); // after every item swap, because it asks what the items leave unanswered
   adaptToDraft(ctx);
+  personalizeCounterBuild(ctx);
   keepAttackSpeed(ctx);
   describeSustain(ctx);
   removeDuplicateUniques(ctx);
+  finalizeAdcPlaystyle(ctx);
   explainHeldBack(ctx);
   suggestSpares(ctx);
 
@@ -40,7 +42,7 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
     spellsObj, spellSwapped,
     duoSynergyInfo: ctx.duoSynergyInfo,
     effectiveArchetype: effArchetype, effectiveGroup: group,
-    spareItems,
+    spareItems, playstyle: ctx.playstyle || null,
     sustainText: ctx.sustainText, notes, summary
   };
 }

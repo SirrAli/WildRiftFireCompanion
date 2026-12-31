@@ -42,6 +42,7 @@ function computeLocalAnalysis() {
     allyPartnerSpell,
     manualThreats: state.manualThreats,
     fedEnemies: state.fedEnemies,
+    playstyle: normalizeAdcPlaystyle(state.adcPlaystyle),
     strategyLock: state.strategyLock && Date.now() - state.strategyLock.t >= 0 && Date.now() - state.strategyLock.t < 40 * 60 * 1000 ? state.strategyLock : null
   };
   const buildRes = applyThreatsToBuild(champObj, threats, roleKey, draftCtx);

@@ -499,7 +499,8 @@ function renderAnalyzerOutput(res, opts = {}) {
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-obsidian/85 border border-slate-800 px-3 py-2 mb-2.5">
           <span class="text-[10px] font-extrabold text-slate-400">Active Draft Loadout:</span>
           <div class="flex flex-wrap items-center gap-1">
-            <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${!res.activeBuildObj.isCustom ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">🔥 Base ${escapeHtml(DB.patch)}</button>
+            <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" data-draft-full-counter="true" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${!res.activeBuildObj.isCustom && !res.playstyle ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">${state.myRole === 'Dragon' && res.effectiveGroup === 'ADC' ? 'Full Counter' : '🔥 Base ' + escapeHtml(DB.patch)}</button>
+            ${state.myRole === 'Dragon' && res.effectiveGroup === 'ADC' ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${res.playstyle ? 'bg-hexCyan/20 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}">⚡ Personalized</button>` : ''}
             ${CUSTOM_SLOT_IDS.map(sid => {
               const sObj = (res.activeBuildObj.customSlots || {})[sid];
               const isCur = res.activeBuildObj.isCustom && res.activeBuildObj.activeSlot === sid;
@@ -511,6 +512,7 @@ function renderAnalyzerOutput(res, opts = {}) {
           </div>
         </div>
       ` : ''}
+      ${renderAdcPlaystylePanel(res)}
       <!-- 6-Slot Clickable Build -->
       <div id="draft-build-section">
         <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">
@@ -803,4 +805,48 @@ function updateInventory(name,remove=false) {
 if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
   document.addEventListener('change',e=>{if(e.target?.dataset?.inventoryAdd)updateInventory(e.target.value);});
   document.addEventListener('click',e=>{const n=e.target?.closest?.('[data-inventory-remove]')?.dataset?.inventoryRemove;if(n)updateInventory(n,true);});
+}
+
+// Same controls in the app and floating draft. Uses the existing preference store and event delegation.
+function renderAdcPlaystylePanel(res) {
+  if (state.myRole !== 'Dragon' || res.effectiveGroup !== 'ADC') return '';
+  const p = normalizeAdcPlaystyle(state.adcPlaystyle);
+  const applied = res.playstyle;
+  const lifesteal = res.items.filter(x => profileItemHasLifesteal(x.item)).map(x => x.item);
+  const late = res.items.slice(3).map(x=>x.item);
+  const pen = late.find(n => n === "Lord Dominik's Regard" || n === 'Mortal Reminder');
+  const tip = applied && pen && late.includes('Infinity Edge')
+    ? (pen === 'Mortal Reminder' ? 'Prioritize Mortal Reminder if healing is deciding fights and allies cannot keep it reduced.'
+      : 'Prioritize Lord Dominik’s Regard against the armored frontline you keep hitting. Otherwise consider Infinity Edge first.')
+    : '';
+  const opts = [['attackSpeed','Attack Speed'], ['kiting','Kiting & Mobility'],
+    ['sustainedDps','Sustained DPS'], ['survivability','Survivability']];
+  const message = applied
+    ? (lifesteal.length ? 'Lifesteal: ' + lifesteal.join(' + ') : 'No Lifesteal item in final build')
+      + ' · ' + (applied.legendRune || 'No Legend rune')
+    : (res.activeBuildObj?.isCustom ? 'Saved Custom Loadout is active; profile is paused.' : 'Full Counter is active. Enable your ADC playstyle when ready.');
+  return `<div class="rounded-xl p-2.5 mb-2.5 border ${applied ? 'border-hexCyan/50 bg-hexCyan/10' : 'border-slate-700 bg-obsidian/85'} space-y-2">
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <div class="text-xs font-extrabold text-hexCyan">Personalized Counter ${applied ? '<span class="text-emerald-300">· Active</span>' : ''}</div>
+      <span class="text-[10px] text-slate-300">AS ${p.attackSpeed} · Kiting ${p.kiting} · DPS ${p.sustainedDps} · Survival ${p.survivability}</span>
+    </div>
+    <p class="text-[11px] text-champagne">${escapeHtml(message)}</p>
+    ${tip ? '<p class="text-[11px] text-hexGold">' + escapeHtml(tip) + '</p>' : ''}
+    ${res.activeSpareSwap && applied ? '<p class="text-[11px] text-amber-300">Manual swap active. Reset the swap to restore the personalized recommendation.</p>' : ''}
+    ${!res.activeSpareSwap && applied?.changes?.length ? `<ul class="space-y-1">${applied.changes.map(n => '<li class="text-[11px] text-hexCyan">✓ ' + escapeHtml(n) + '</li>').join('')}</ul>` : ''}
+    ${!res.activeSpareSwap && applied?.tradeoffs?.length ? `<ul class="space-y-1">${applied.tradeoffs.map(n => '<li class="text-[11px] text-amber-300">⚠ ' + escapeHtml(n) + '</li>').join('')}</ul>` : ''}
+    <details>
+      <summary class="cursor-pointer text-[11px] font-bold text-hexGold">Edit Player Preferences</summary>
+      <div data-adc-playstyle-form class="space-y-2 mt-2">
+        ${opts.map(([key,label]) => `<label class="block text-[11px] text-slate-300">
+          <span class="flex justify-between"><span>${label}</span><output data-adc-weight-output="${key}">${p[key]}%</output></span>
+          <input class="w-full" style="accent-color:#22d3ee" aria-label="${label}" type="range" min="0" max="100" step="5" value="${p[key]}" data-adc-weight="${key}">
+        </label>`).join('')}
+        <label class="flex items-center gap-2 text-[11px] text-champagne"><input type="checkbox" data-adc-lifesteal ${p.requireLifesteal ? 'checked' : ''}> Require at least one completed Lifesteal item</label>
+        <label class="flex items-center gap-2 text-[11px] text-champagne"><input type="checkbox" data-adc-rune ${p.legendRune === 'alacrity' ? 'checked' : ''}> Prefer Legend: Alacrity when safe</label>
+        <p class="text-[10px] text-slate-400">Core, essential counter items and measured-loss guards always stay protected. Weights are preferences, not estimated win rates.</p>
+        <button type="button" data-action="save-adc-playstyle" class="btn-hex-shimmer w-full px-3 py-2 rounded-lg bg-hexCyan text-obsidian font-black text-xs">Apply Personalized Counter</button>
+      </div>
+    </details>
+  </div>`;
 }

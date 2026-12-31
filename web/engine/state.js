@@ -74,6 +74,7 @@ const state = {
   pickHistory: { my: {}, ally: {}, enemy: {}, enemyLane: {} },
   customBuilds: {},
   loadoutModes: {},
+  adcPlaystyle: null,
   autoSync: true,
   tierListRole: 'All',
   itemsViewMode: 'tier',

@@ -682,6 +682,12 @@ async function initApp() {
     window.addEventListener('blur', () => finishChainDrag(null, false));
   })();
 
+  document.addEventListener('input', e => {
+    const el = e.target.closest?.('[data-adc-weight]');
+    if (!el || !PLAYSTYLE_WEIGHTS.includes(el.dataset.adcWeight)) return;
+    const output = el.closest('[data-adc-playstyle-form]')?.querySelector('[data-adc-weight-output="' + el.dataset.adcWeight + '"]');
+    if (output) output.textContent = el.value + '%';
+  });
   document.addEventListener('click', (e) => {
     if (Date.now() < suppressEnemyClickUntil && e.target.closest('#enemy-slots')) {
       e.preventDefault();
@@ -1424,6 +1430,25 @@ async function initApp() {
       if (ci) ci.value = '';
       document.getElementById('wrf-compare-dropdown')?.classList.add('hidden');
       renderStatsTab();
+    } else if (action === 'enable-adc-playstyle' || action === 'save-adc-playstyle') {
+      const r = state.lastAnalysis;
+      if (state.myRole !== 'Dragon' || r?.effectiveGroup !== 'ADC' || !r.champ) return;
+      const p = normalizeAdcPlaystyle(state.adcPlaystyle);
+      if (action === 'save-adc-playstyle') {
+        const form = el.closest('[data-adc-playstyle-form]');
+        if (!form) return;
+        PLAYSTYLE_WEIGHTS.forEach(key => {
+          const input = form.querySelector('[data-adc-weight="' + key + '"]');
+          if (input) p[key] = Number(input.value);
+        });
+        p.requireLifesteal = Boolean(form.querySelector('[data-adc-lifesteal]')?.checked);
+        p.legendRune = form.querySelector('[data-adc-rune]')?.checked ? 'alacrity' : 'auto';
+      }
+      saveAdcPlaystyle({ ...p, enabled: true });
+      state.loadoutModes[getCustomBuildKey(r.champ.name, 'Dragon')] = 'base';
+      saveCustomBuilds();
+      refreshLiveAnalysisIfOpen();
+      showToast('Personalized Counter active — saved custom builds are unchanged.');
     } else if (action === 'set-loadout-mode') {
       const champNm = el.dataset.champ;
       const ln = el.dataset.lane;
@@ -1434,6 +1459,9 @@ async function initApp() {
         return;
       }
       state.loadoutModes[key] = reqMode;
+      if (reqMode === 'base' && ln === 'Dragon' && state.lastAnalysis?.effectiveGroup === 'ADC' && el.dataset.draftFullCounter === 'true') {
+        saveAdcPlaystyle({ ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: false });
+      }
       saveCustomBuilds();
       renderChampionGrid();
       renderDraftBoard();
