@@ -3,6 +3,10 @@ const ON_HIT_CORE = Object.freeze(['Kraken Slayer', 'Blade of the Ruined King', 
 const ON_HIT_FLEX = "Wit's End";
 const ON_HIT_ANTI_HEAL = 'Chempunk Chainsword';
 const ON_HIT_LEGEND = 'Legend: Alacrity';
+const ON_HIT_BOOTS = Object.freeze({bootT2:"Berserker's Greaves",bootT3:'Gunmetal Greaves'});
+function validBootPair(t2,t3) {
+  return [t2,t3].every(n=>ITEMS_BY_NAME[n]?.category==='Boots'&&!DB?.blacklist?.items?.includes(n));
+}
 
 // Preserve the champion's rune tree, keystone and other slots. A non-Precision
 // primary page must carry Alacrity as its one valid secondary rune.

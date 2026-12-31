@@ -24,11 +24,14 @@ function readEnemyDamage(ctx) {
   const pickAdcDefensiveItem = (ccActive) => {
     const ccCover = hasMilioAlly ? 'Milio R + Cleanse cover CC' : 'Cleanse + Tenacity cover CC';
     const ccSuffix = ccActive ? ` (${ccCover})` : '';
-    if (effArchetype === 'On-Hit') {
+    const f = ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+    const decisiveMagicBurst = ctx.preferMagicBurstCounter;
+    if (decisiveMagicBurst) return {item:'Maw of Malmortius',reason:`Magic Lifeline Shield + MR vs decisive magic burst${ccSuffix}.`};
+    if (effArchetype === 'On-Hit' || items.some(s=>s.item===ON_HIT_FLEX)) {
       if (isPureHeavyApBurst) {
         return {
           item: "Wit's End",
-          reason: `+45 MR + 50% AS + 20% Tenacity vs pure AP burst${ccSuffix}.`
+          reason: `+45 MR + 50% AS + 20% Tenacity vs sustained magic damage${ccSuffix}.`
         };
       }
       if (isPureAdBurst) {
@@ -100,4 +103,5 @@ function readEnemyDamage(ctx) {
     draftApCount, draftAdBurstCount, draftApBurstCount,
     isPureHeavyApBurst, isPureAdBurst, hasSuppressionEnemy, hasMilioAlly, pickAdcDefensiveItem
   });
+  ctx.flexThreatEvidence = flexThreatEvidence(ctx);
 }

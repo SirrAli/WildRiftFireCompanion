@@ -137,6 +137,11 @@ function addSwapTools(ctx) {
       };
       effectiveIndices = [...effectiveIndices].sort((x, y) => loss(x) - loss(y));
     }
+    if (itemName==='Maw of Malmortius' && ctx.flexThreatEvidence?.magic>=2 &&
+        ctx.flexThreatEvidence.magic>ctx.flexThreatEvidence.physical && exclConflictIdx===-1) {
+      const witIdx=items.findIndex(x=>x.item===ON_HIT_FLEX);
+      if(witIdx>=2 && effectiveIndices.includes(witIdx)) effectiveIndices=[witIdx,...effectiveIndices.filter(i=>i!==witIdx)];
+    }
     // Cores that counters broke up won about 3 points less than the ones they replaced (see
     // eval/README.md), so counters take slots 4 and 5, then 3, and leave the first two items alone.
     if (exclConflictIdx === -1 && champObj.measured?.[activeLane]?.cores?.length) {
@@ -149,6 +154,7 @@ function addSwapTools(ctx) {
       for (const idx of effectiveIndices) {
         if (idx < 0 || idx >= items.length) continue;
         const slot = items[idx];
+        if (slot.item === ON_HIT_FLEX && !canReplaceWitsEnd(ctx,itemName)) continue;
         if (slot.locked && !(allowLockedPenSwap && idx === exclConflictIdx)) continue;
         // Protect foundational core slots across ALL 5 lanes:
         // - ADCs, Crit Melee Carries & any Crit Core-2 Build (Base or Custom): protect Slot #1 & Slot #2 unconditionally
@@ -237,6 +243,7 @@ function addSwapTools(ctx) {
   };
 
   const setCounterBoots = (newT2, newT3, reason) => {
+    if (!validBootPair(newT2,newT3)) return `Kept ${ctx.bootT3} (counter boots unavailable)`;
     ctx.bootT2 = newT2;
     ctx.bootT3 = newT3;
     if (b.bootT2 !== newT2) {

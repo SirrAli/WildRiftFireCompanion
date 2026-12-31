@@ -45,7 +45,7 @@ function suggestSpares(ctx) {
     };
     const isCaused = (need) => behind[need].length > 0 || Boolean(draftCtx?.manualThreats?.has(need));
     const isTeamKnown = enList.length >= 5;
-    const isPointless = (name) => isTeamKnown && SPARE_NEEDS[name] && !SPARE_NEEDS[name].some(isCaused);
+    const isPointless = (name) => !(ctx.b.core.includes(ON_HIT_FLEX) && name===ON_HIT_FLEX) && isTeamKnown && SPARE_NEEDS[name] && !SPARE_NEEDS[name].some(isCaused);
 
     const isProtectedSpareTarget = (idx) => {
       if (idx === 0) return true;
@@ -98,6 +98,13 @@ function suggestSpares(ctx) {
       });
     };
 
+    // On-Hit's default is useful for DPS even without AP; Maw is a distinct anti-magic-burst option.
+    if(ctx.onHitPreset || witsFits(ctx)) {
+      const f=ctx.flexThreatEvidence || flexThreatEvidence(ctx);
+      if(ctx.b.core.includes(ON_HIT_FLEX)) addSpare(97,ON_HIT_FLEX,'ON-HIT DEFAULT','Return to attack speed, on-hit damage, MR and Tenacity.');
+      if(f.magicBurst.length) addSpare(ctx.onHitPreset?98:84,'Maw of Malmortius','VS AP BURST',
+        'Magic Lifeline if '+f.magicBurst.map(e=>e.name).join(', ')+' burst becomes decisive.');
+    }
     // 1) AP / Magic Defense (key in Mixed AP+AD games like Kai'Sa vs 3 AP + Master Yi!)
     if (behind.ap.length >= 1 || threatSet.has('ap') || spApBurstCnt >= 1) {
       const p = (spApCnt >= 3 || threatSet.has('ap')) ? 96 : (spApCnt >= 1 ? 80 : 71);
@@ -293,7 +300,26 @@ function suggestSpares(ctx) {
     spares.push(...cands.filter(c => !spares.includes(c)).slice(0, 3 - spares.length));
     if (needsAntiHeal && !spares.some(c => isWrfAntiHeal(c.item))) {
       const antiHeal = cands.find(c => isWrfAntiHeal(c.item));
-      if (antiHeal) spares[2] = antiHeal;
+      if (antiHeal) { if(spares.length<3) spares.push(antiHeal); else spares[2] = antiHeal; }
+    }
+    const maw=cands.find(c=>c.item==='Maw of Malmortius');
+    if(maw && ctx.onHitPreset && ctx.flexThreatEvidence?.magicBurst.length &&
+        !spares.some(c=>c.item===maw.item)) {
+      if(spares.length<3) spares.push(maw);
+      else {
+        const at=spares.findLastIndex(c=>!isWrfAntiHeal(c.item)&&c.item!==ON_HIT_FLEX);
+        if(at>=0) spares[at]=maw;
+      }
+    }
+    if (ctx.onHitPreset && !curSet.has(ON_HIT_FLEX) && !spares.some(c=>c.item===ON_HIT_FLEX)) {
+      const restore=cands.find(c=>c.item===ON_HIT_FLEX);
+      if(restore) {
+        if(spares.length<3) spares.push(restore);
+        else {
+          const at=spares.findLastIndex(c=>!isWrfAntiHeal(c.item)&&c.item!=='Maw of Malmortius');
+          if(at>=0) spares[at]=restore;
+        }
+      }
     }
     return spares;
   })();

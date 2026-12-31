@@ -951,3 +951,23 @@ div.why-text::first-letter { text-transform: uppercase; }
 .hud-build-row[data-choice="personalized"] strong {color:#67e8f9}
 .hud-build-row[data-choice="base"] strong {color:#f7d989}
 .hud-build-item {width:clamp(20px,7vw,32px); aspect-ratio:1; border-radius:7px; overflow:hidden; border:1px solid #524834}
+
+/* Android WebView: keep the long guide sheet on a stable, non-transformed scroll surface.
+   Critical tiles are visible on the very first paint, including after a live guide re-render. */
+#guide-modal, #guide-modal-panel, #guide-modal-scroll {
+  animation: none !important;
+  transform: none !important;
+  will-change: auto !important;
+}
+#guide-modal-scroll {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+#guide-modal [data-guide-items] > button,
+#guide-modal [data-guide-runes] [data-rune] {
+  animation: none !important;
+  opacity: 1;
+  transform: none;
+  will-change: auto;
+  content-visibility: visible;
+}

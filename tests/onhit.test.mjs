@@ -96,3 +96,83 @@ test('On-Hit locks Alacrity in the legal primary or secondary position without e
   assert.deepEqual(E.previewCounterBuild(c,'base',role,'base'),other);
  }
 });
+
+test('On-Hit retains offensive default vs ordinary, sustained AP and mixed threats; Maw answers magic burst',()=>{
+ const E=loadEngine(readDatabase()), H=E.CHAMPS(), champ=H.Vayne;
+ const cases=[
+  {team:['Garen','Lee Sin','Ziggs','Jinx','Braum'],want:flex,boot:"Berserker's Greaves"},
+  {team:['Kennen','Lillia','Aurelion Sol','Caitlyn','Braum'],want:flex},
+  {team:['Kennen','Fiddlesticks','Syndra','Caitlyn','Blitzcrank'],want:'Maw of Malmortius',boot:"Mercury's Treads"},
+  {team:['Garen',"Kha'Zix",'Syndra','Caitlyn','Janna'],want:flex,boot:"Berserker's Greaves",spare:'Maw of Malmortius'},
+  {team:['Garen','Lee Sin','Syndra','Caitlyn','Braum'],fed:['Syndra'],want:'Maw of Malmortius'},
+  {team:['Riven',"Kha'Zix",'Zed','Caitlyn','Braum'],want:'Guardian Angel',boot:'Plated Steelcaps'},
+  {team:['Riven','Fizz','Ziggs','Caitlyn','Braum'],want:flex,boot:"Berserker's Greaves"},
+  {team:['Dr. Mundo','Lee Sin','Syndra','Caitlyn','Braum'],want:heal}
+ ];
+ for(const {team,fed=[],want,boot,spare} of cases){
+  const enemies=team.map(n=>H[n]),draft={myRole:'Dragon',enemies,enemySlots:enemies,fedEnemies:new Set(fed),manualThreats:new Set(),loadoutMode:'onhit'};
+  Object.assign(E.state,draft);const t=E.getCombinedThreats();
+  const r=E.applyThreatsToBuild(champ,t,'primary',draft);verify(E,r,t,team.join());
+  assert.equal(r.items[4].item,want,team.join());if(boot)assert.equal(r.bootT2,boot,team.join());
+  if(spare)assert.ok(r.spareItems.some(x=>x.item===spare),team.join());
+  if(want!==flex)assert.ok(r.spareItems.some(x=>x.item===flex),team.join()+' restore');
+ }
+ // Unlike the caster's normal guide, the user-selected On-Hit uses the AS boots even before a draft.
+ const ez=H.Ezreal;assert.equal(E.previewCounterBuild(ez,'base','primary','onhit').bootT2,"Berserker's Greaves");
+ assert.equal(E.previewCounterBuild(ez,'base','primary','onhit').bootT3,'Gunmetal Greaves');
+ assert.equal(E.previewCounterBuild(ez,'base','primary','base').bootT2,E.getBaseBuild(ez,'primary','Dragon').bootT2);
+});
+test('Wits End is not idle and original offensive boots are retained across base, personalized and custom modes',()=>{
+ const E=loadEngine(readDatabase()), H=E.CHAMPS(), c=H.Vayne, key=c.name+'|Dragon';
+ // Future/live guides with Wit's End and the player's stored build should keep its DPS value even vs no AP.
+ const base=structuredClone(E.getBaseBuild(c,'primary','Dragon'));
+ const custom={...base,core:[...fixed,flex],name:'Wits fixture',bootT2:"Berserker's Greaves",bootT3:'Gunmetal Greaves'};
+ c.build={...c.build,...structuredClone(custom)};c.measured={};
+ E.state.customBuilds[key]={slots:{'1':structuredClone(custom)}};
+ E.state.adcPlaystyle={enabled:true,attackSpeed:95,preferBlade:true,requireLifesteal:true};
+ const enemies=['Garen','Lee Sin','Ziggs','Jinx','Braum'].map(n=>H[n]);
+ for(const choice of ['base','personalized','1','onhit']){
+  const draft={myRole:'Dragon',enemies,enemySlots:enemies,fedEnemies:new Set(),manualThreats:new Set(),loadoutMode:choice};
+  Object.assign(E.state,draft);const t=E.getCombinedThreats();
+  const r=E.applyThreatsToBuild(c,t,'primary',draft);
+  assert.ok(r.items.some(x=>x.item===flex),choice+': '+r.items.map(x=>x.item));
+  assert.equal(r.bootT2,"Berserker's Greaves",choice);
+  const apBurst=['Kennen','Fiddlesticks','Syndra','Caitlyn','Blitzcrank'].map(n=>H[n]);
+  Object.assign(draft,{enemies:apBurst,enemySlots:apBurst});Object.assign(E.state,draft);
+  const burst=E.applyThreatsToBuild(c,E.getCombinedThreats(),'primary',draft);
+  assert.ok(burst.items.some(x=>x.item==='Maw of Malmortius')||burst.spareItems.some(x=>x.item==='Maw of Malmortius'),choice+' AP burst');
+  assert.equal(burst.bootT2,"Mercury's Treads",choice+' AP burst boots');
+ }
+});
+
+test('shared boots policy preserves appropriate offensive boots and clear CC defense in every lane and loadout',()=>{
+ const E=loadEngine(readDatabase()), H=E.CHAMPS(), defense=new Set(["Mercury's Treads",'Plated Steelcaps']);
+ const balanced=['Jayce','Lee Sin','Ahri','Caitlyn','Yuumi'];
+ const lockdown=['Nasus','Zed','Yone','Ashe','Seraphine'];
+ const alternate=['Darius','Pantheon','Zed','Ashe','Leona'];
+ E.state.adcPlaystyle={enabled:true,attackSpeed:95,preferBlade:true};let cases=0;
+ for(const champ of Object.values(H))for(const lane of champ.lanes){
+  const role=champ.lanes[0]===lane?'primary':lane,key=champ.name+'|'+lane;
+  const base=E.getBaseBuild(champ,role,lane);
+  E.state.customBuilds[key]={slots:{'1':{...structuredClone(base),name:'Audit custom'},'2':{...structuredClone(base),name:'Audit 2'},'3':{...structuredClone(base),name:'Audit 3'}}};
+  const choices=['base','1','2','3',...(lane==='Dragon'?['personalized']:[]),...(E.canUseOnHitLane(champ,lane)?['onhit']:[])];
+  for(const choice of choices){
+   const t=new Set(),enemies=balanced.filter(n=>n!==champ.name).map(n=>H[n]);
+   const draft={myRole:lane,enemies,manualThreats:t,fedEnemies:new Set(),loadoutMode:choice};
+   Object.assign(E.state,draft);
+   const r=E.applyThreatsToBuild(champ,E.getCombinedThreats(),role,draft);
+   if(!defense.has(r.activeBuildObj.bootT2)) {
+    assert.equal(r.bootT2,r.activeBuildObj.bootT2,champ.name+'/'+lane+'/'+choice+' balanced boots');
+    assert.equal(r.bootT3,r.activeBuildObj.bootT3,champ.name+'/'+lane+'/'+choice+' balanced upgrade');
+   }
+   const heavy=lockdown.includes(champ.name)?alternate:lockdown;
+   if(!heavy.includes(champ.name)){
+    draft.enemies=heavy.map(n=>H[n]); Object.assign(E.state,draft);
+    const danger=E.applyThreatsToBuild(champ,E.getCombinedThreats(),role,draft);
+    assert.equal(danger.bootT2,"Mercury's Treads",champ.name+'/'+lane+'/'+choice+' heavy CC');
+   }
+   cases++;
+  }
+ }
+ console.log('Every-lane boots audit',cases,'loadout cases');
+});

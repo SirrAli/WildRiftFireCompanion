@@ -14,6 +14,7 @@ const KEEP_ITEM_MIN = 2;
 /** Whether hardly anyone in a fully known enemy team calls for this item. */
 function isIdleItem(ctx, name) {
   const { draftCtx, draftEnemyList, threatSet } = ctx;
+  if (name === ON_HIT_FLEX && ctx.b.core.includes(name)) return false;
   const needs = ITEM_NEEDS[name];
   if (!needs || draftEnemyList.length < ENEMY_SLOT_LANES.length) return false;
   const causedBy = {
