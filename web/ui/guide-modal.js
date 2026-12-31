@@ -267,7 +267,7 @@ function renderGuideModal() {
           </div>
         </div>
 
-        ${res.playstyle ? renderAdcPlaystylePanel(res, modalLane) : ''}
+        ${res.playstyle ? renderAdcPlaystylePanel(res, modalLane, 'guide') : ''}
         <!-- 6-Slot Clickable Build -->
         <div>
           <div class="flex items-center justify-between mb-3">

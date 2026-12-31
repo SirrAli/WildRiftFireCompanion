@@ -17,7 +17,7 @@ test('disabled or absent profile yields the unchanged counter result', () => {
   }
 });
 test('Ashe can take Alacrity when an existing completed Lifesteal item provides sustain', () => {
-  const result=run('Ashe',[],[],{playstyle:profile});
+  const result=run('Ashe',[],[],{playstyle:{...profile, preferBlade:false}});
   assert.ok(result.playstyle.lifestealItems.includes('Bloodthirster'));
   assert.equal(result.playstyle.legendRune,'Legend: Alacrity');
   assert.ok(result.playstyle.changes.some(s=>s.includes('Alacrity')));
@@ -295,4 +295,60 @@ test('invalid profile data cannot disable counter protection, change lanes or re
   const result=engine.previewCounterBuild(vayne,'tanks');
   original.items.forEach((x,i)=>{if(x.locked||x.swapped)assert.equal(result.items[i].item,x.item)});
   assert.equal(engine.previewCounterBuild(vayne,'base','Baron').playstyle,null);
+});
+
+test('early sustain follows champion fit in the guide and the one-time floating picker',()=>{
+  const engine=loadEngine(readDatabase()), blade='Blade of the Ruined King';
+  engine.state.adcPlaystyle={enabled:false};
+  const open = (hero,choice) => engine.previewCounterBuild(engine.CHAMPS()[hero],'base','primary',choice);
+  for(const [hero,second,third] of [
+    ['Ashe',"Runaan's Hurricane",blade], ['Jinx',"Runaan's Hurricane",blade],
+    ['Tristana','Yun Tal Wildarrows',blade],['Yunara',"Runaan's Hurricane",blade],
+    ['Xayah','Navori Quickblades','Bloodthirster'],['Sivir','Navori Quickblades','Bloodthirster'],
+    ['Caitlyn','Rapid Firecannon','Bloodthirster'],['Ezreal','Trinity Force',blade]
+  ]) {
+    const base=names(open(hero,'base')), personal=open(hero,'personalized');
+    assert.deepEqual(names(personal).slice(1,3),[second,third],hero);
+    assert.deepEqual(names(open(hero)),base,hero);
+    assert.ok(personal.playstyle.lifestealItems.includes(third),hero);
+    assert.ok(personal.playstyle.changes.some(n=>n.includes(second)),hero);
+  }
+  assert.equal(engine.state.adcPlaystyle.enabled,false);
+});
+
+test('fight preference, opt-out, fallback and locked penetration survive personalization',()=>{
+  const blade='Blade of the Ruined King';
+  const ashe=(prefs,threats=[])=>run('Ashe',threats,[],{playstyle:{...profile,...prefs}});
+  for(const [fightStyle,second] of [['auto',"Runaan's Hurricane"],['team',"Runaan's Hurricane"],
+      ['duel','Phantom Dancer'],['range','Rapid Firecannon'],['invalid',"Runaan's Hurricane"]]){
+    assert.deepEqual(names(ashe({fightStyle})).slice(1,3),[second,blade]);
+  }
+  assert.equal(names(ashe({preferBlade:false}))[2],'Bloodthirster');
+  assert.equal(names(ashe({attackSpeed:0}))[1],'Yun Tal Wildarrows');
+  assert.equal(names(ashe({},['poke']))[1],'Rapid Firecannon');
+  const tanks=ashe({},['tanks']);
+  assert.equal(tanks.items[2].item,"Lord Dominik's Regard");
+  assert.equal(tanks.items[4].item,blade);
+  assert.ok(tanks.playstyle.tradeoffs.some(n=>n.includes('#5')));
+  const db=readDatabase();
+  db.blacklist={...db.blacklist,items:[...(db.blacklist?.items||[]),blade]};
+  const engine=loadEngine(db);
+  engine.state.adcPlaystyle=profile;
+  const fallback=engine.previewCounterBuild(engine.CHAMPS().Ashe,'base');
+  assert.equal(names(fallback)[2],'Bloodthirster');
+  assert.equal(names(fallback).includes(blade),false);
+});
+
+test('in-game refresh revalidates a personalized start without accepting arbitrary saved items',()=>{
+  const enemies=['Garen','Lee Sin','Ahri','Jhin','Lux'];
+  const draft=strategyLock=>run('Ashe',[],enemies,{playstyle:profile,strategyLock});
+  const initial=draft(null);
+  const lock={champ:'Ashe',lane:'Dragon',team:[...enemies].sort().join(),core:initial.activeBuildObj.core.slice(),
+    profileOpening:initial.playstyle.opening};
+  assert.deepEqual(lock.profileOpening,names(initial).slice(0,3));
+  assert.deepEqual(names(draft(lock)),names(initial));
+  for(const profileOpening of [null, ['bad','data','here']]){
+    const result=draft({...lock,profileOpening});
+    assert.deepEqual(names(result).slice(0,3),lock.core.slice(0,3));
+  }
 });
