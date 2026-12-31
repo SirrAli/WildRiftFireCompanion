@@ -55,7 +55,7 @@ function rememberCoreOrder() {
   }
   if (r?.champ && state.myRole === 'Dragon'  && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
       && r.enemyNames?.slice().sort().join() === team) {
-    state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), profileOpening: r.playstyle?.opening || null, t: Date.now() };
+    state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), loadoutMode: r.activeBuildObj.loadoutMode, profileOpening: r.playstyle?.opening || null, t: Date.now() };
     if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
   }
 }
@@ -499,8 +499,8 @@ function renderAnalyzerOutput(res, opts = {}) {
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-obsidian/85 border border-slate-800 px-3 py-2 mb-2.5">
           <span class="text-[10px] font-extrabold text-slate-400">Active Draft Loadout:</span>
           <div class="flex flex-wrap items-center gap-1">
-            <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" data-draft-full-counter="true" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${!res.activeBuildObj.isCustom && !res.playstyle ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">${state.myRole === 'Dragon' && res.effectiveGroup === 'ADC' ? 'Full Counter' : '🔥 Base ' + escapeHtml(DB.patch)}</button>
-            ${state.myRole === 'Dragon' && res.effectiveGroup === 'ADC' ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${res.playstyle ? 'bg-hexCyan/20 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}">⚡ Personalized</button>` : ''}
+            <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" data-draft-full-counter="true" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${!res.activeBuildObj.isCustom && !res.playstyle ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">${canPersonalizeLane(c, state.myRole, true) ? 'Full Counter' : '🔥 Base ' + escapeHtml(DB.patch)}</button>
+            ${canPersonalizeLane(c, state.myRole, true) ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${res.playstyle ? 'bg-hexCyan/20 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}">⚡ Personalized</button>` : ''}
             ${CUSTOM_SLOT_IDS.map(sid => {
               const sObj = (res.activeBuildObj.customSlots || {})[sid];
               const isCur = res.activeBuildObj.isCustom && res.activeBuildObj.activeSlot === sid;

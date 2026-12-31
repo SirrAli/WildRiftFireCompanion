@@ -40,13 +40,26 @@ function normalizeAllCustomBuilds(mapObj) {
 }
 
 function normalizeLoadoutModeVal(v) {
-  if (v === '1' || v === '2' || v === '3') return v;
+  if (v === 'personalized' || v === '1' || v === '2' || v === '3') return v;
   if (v === 'custom') return '1';
   return 'base';
 }
 
 // Only pass usable data to previews. Leave the original records in storage so a
 // temporarily unavailable synced item can come back on a later database refresh.
+function validCustomCore(core) {
+  return Array.isArray(core) && core.length === 5 && new Set(core).size === 5
+    && core.every((n,i) => typeof n === 'string' && Object.hasOwn(ITEMS_BY_NAME,n) &&
+      ITEMS_BY_NAME[n]?.category !== 'Boots' && !DB?.blacklist?.items?.includes(n) &&
+      !findWrfExclusiveConflict(n, core, i, {includeAntiTags:true}));
+}
+function validCustomRunes(runes) {
+  const meta = n => typeof n === 'string' && Object.hasOwn(RUNE_ICON_MAP,n) ? RUNE_ICON_MAP[n] : null;
+  return Boolean(runes && meta(runes.keystone)?.slot === -1 && Array.isArray(runes.primary)
+    && runes.primary.length === 3 && runes.primary.every((n,i) => meta(n)?.slot === i && meta(n)?.tree === meta(runes.primary[0])?.tree)
+    && meta(runes.secondary)?.slot >= 0 && meta(runes.secondary)?.tree !== meta(runes.primary[0])?.tree
+    && [runes.keystone,...runes.primary,runes.secondary].every(n => !DB?.blacklist?.runes?.includes(n)));
+}
 function getCustomSlotsFor(champName, lane) {
   const key = getCustomBuildKey(champName, lane);
   const slots = normalizeCustomEntry(state.customBuilds[key]).slots;
@@ -55,13 +68,13 @@ function getCustomSlotsFor(champName, lane) {
   const known = n => text(n) && Object.prototype.hasOwnProperty.call(ITEMS_BY_NAME, n);
   const usable = {};
   for (const [id, raw] of Object.entries(slots)) {
-    if (!raw.core.every(known) || new Set(raw.core).size !== 5) continue;
+    if (!validCustomCore(raw.core)) continue;
     const slot = {...raw, name: text(raw.name) ? raw.name.trim() : 'Custom ' + id};
-    for (const field of ['bootT2','bootT3']) if (!known(raw[field])) delete slot[field];
-    if (!text(raw.skillOrder)) delete slot.skillOrder;
-    if (!names(raw.spells, 2)) delete slot.spells;
+    for (const field of ['bootT2','bootT3']) if (!known(raw[field]) || ITEMS_BY_NAME[raw[field]].category !== 'Boots') delete slot[field];
+    if (!text(raw.skillOrder) || !/^[QWE] > [QWE] > [QWE]$/.test(raw.skillOrder) || new Set(raw.skillOrder.split(' > ')).size !== 3) delete slot.skillOrder;
+    if (!names(raw.spells, 2) || new Set(raw.spells).size !== 2 || !raw.spells.every(n => DB?.spells?.some(sp => sp.name === n))) delete slot.spells;
     const runes = raw.runes;
-    if (runes && !(text(runes.keystone) && names(runes.primary, 3) && text(runes.secondary))) delete slot.runes;
+    if (!validCustomRunes(runes)) delete slot.runes;
     usable[id] = slot;
   }
   return usable;
@@ -74,12 +87,15 @@ function getCustomBuildSlot(champObj, lane, slotId) {
   return slots[String(slotId)] || null;
 }
 
-function getActiveLoadoutMode(champName, lane) {
+// A saved choice is independent of the shared preference weights. The old
+// global flag is only the inherited default for champions without a choice.
+function getActiveLoadoutMode(champName, lane, profile = state.adcPlaystyle, requested = '') {
   const key = getCustomBuildKey(champName, lane);
-  const slots = getCustomSlotsFor(champName, lane);
-  const rawMode = state.loadoutModes[key];
-  const mode = rawMode == null ? 'base' : normalizeLoadoutModeVal(rawMode);
-  if (mode !== 'base' && slots[mode]) return mode;
+  const raw = requested || state.loadoutModes[key];
+  const mode = raw == null ? (normalizeAdcPlaystyle(profile).enabled && lane === 'Dragon' ? 'personalized' : 'base')
+    : normalizeLoadoutModeVal(raw);
+  if (mode === 'personalized') return lane === 'Dragon' ? mode : 'base';
+  if (CUSTOM_SLOT_IDS.includes(mode) && getCustomSlotsFor(champName, lane)[mode]) return mode;
   return 'base';
 }
 

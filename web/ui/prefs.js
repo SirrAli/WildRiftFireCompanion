@@ -1,3 +1,24 @@
+const LOADOUT_MODES_KEY = 'wrf_loadout_modes_v2';
+
+function readLoadoutModes() {
+  const stored = localStorage.getItem(LOADOUT_MODES_KEY);
+  const legacy = stored === null;
+  const map = JSON.parse(stored ?? localStorage.getItem('wrf_loadout_modes_v1') ?? '{}');
+  const modes = {};
+  if (map && typeof map === 'object' && !Array.isArray(map)) {
+    for (const [key, value] of Object.entries(map)) {
+      const mk = migrateWrfLaneKeyName(key);
+      if (!mk.includes('|') || (Object.hasOwn(modes,mk) && mk !== key)) continue;
+      let mode = normalizeLoadoutModeVal(value);
+      // v1 stored "base" for both non-custom choices. Preserve its effective state.
+      if (legacy && value === 'base' && mk.endsWith('|Dragon') && normalizeAdcPlaystyle(state.adcPlaystyle).enabled) mode = 'personalized';
+      modes[mk] = mode;
+    }
+  }
+  if (legacy) localStorage.setItem(LOADOUT_MODES_KEY, JSON.stringify(modes));
+  return modes;
+}
+
 function normalizeWrfLaneKey(ln) {
   const s = String(ln || '').trim();
   if (!s) return '';
@@ -65,20 +86,7 @@ function loadUserPrefs() {
       }
     }
   } catch (_) { state.customBuilds = {}; }
-  try {
-    const lm = JSON.parse(localStorage.getItem('wrf_loadout_modes_v1') || '{}');
-    const normLm = {};
-    let lmMigrated = false;
-    if (lm && typeof lm === 'object' && !Array.isArray(lm)) {
-      Object.entries(lm).forEach(([k, v]) => {
-        const mk = migrateWrfLaneKeyName(k);
-        if (mk !== k) lmMigrated = true;
-        if (!normLm[mk] || mk === k) normLm[mk] = normalizeLoadoutModeVal(v);
-      });
-    }
-    state.loadoutModes = normLm;
-    if (lmMigrated) localStorage.setItem('wrf_loadout_modes_v1', JSON.stringify(normLm));
-  } catch (_) { state.loadoutModes = {}; }
+  try { state.loadoutModes = readLoadoutModes(); } catch (_) { state.loadoutModes = {}; }
   try {
     const as = localStorage.getItem('wrf_auto_sync_v1');
     state.autoSync = as === null ? true : as !== 'false';

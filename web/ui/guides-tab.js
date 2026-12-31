@@ -64,14 +64,12 @@ function renderChampionGrid() {
   grid.innerHTML = list.map(c => {
     const displayLane = isAllOrFav ? (c.lanes[0] || '') : state.laneFilter;
     const role = displayLane === c.lanes[0] ? 'primary' : displayLane;
-    const loadout = getEffectiveBuild(c, role, displayLane);
-    // Use the same neutral preview as the guide and Pin HUD for personalized cards.
-    const personal = profileEligible(c, loadout, displayLane, state.adcPlaystyle)
-      ? previewCounterBuild(c, 'base', role) : null;
-    const b = personal ? { ...loadout, core: personal.items.map(x => x.item),
-      bootT3: personal.bootT3, sustain: personal.sustainText } : loadout;
-    const canPersonalize = displayLane === 'Dragon' && (Boolean(personal) ||
-      (loadout.isCustom && profileEligible(c, getBaseBuild(c, role, displayLane), displayLane, {enabled:true})));
+    const result = previewCounterBuild(c, 'base', role);
+    const personal = result.playstyle;
+    const b = {...result.activeBuildObj, core:result.items.map(x => x.item),
+      bootT3:result.bootT3, sustain:result.sustainText, runes:{keystone:result.keystone}};
+    const canPersonalize = canPersonalizeLane(c, displayLane);
+    const mode = personal ? 'personalized' : b.isCustom ? b.activeSlot : 'base';
     const isCustomCard = Boolean(b && b.isCustom);
     const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
     const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
@@ -87,7 +85,7 @@ function renderChampionGrid() {
     `;
 
     return `
-      <div data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-tier="${escapeHtml(displayTier)}" class="champ-card cursor-pointer group hex-card hover:border-hexCyan/65 rounded-2xl p-3.5 transition flex flex-col justify-between gap-2.5">
+      <div data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-loadout="${escapeHtml(mode)}" data-tier="${escapeHtml(displayTier)}" class="champ-card cursor-pointer group hex-card hover:border-hexCyan/65 rounded-2xl p-3.5 transition flex flex-col justify-between gap-2.5">
         <div class="card-art" aria-hidden="true">${renderChampImg(c)}</div>
         <div class="flex items-center gap-3">
           <div class="tier-ring w-14 h-14 rounded-xl overflow-hidden border-2 bg-obsidian shrink-0">
@@ -109,9 +107,9 @@ function renderChampionGrid() {
 
         ${isCustomCard || personal ? `
         <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
-          <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.playstyle.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
-          <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' and turn off Personalized for Dragon ADCs' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
-        </div>` : ''}
+          <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
+          <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' for this champion and lane' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
+        </div>` : `<span class="text-[10px] font-bold text-slate-400">Base ${escapeHtml(DB.patch)}</span>`}
         <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
           <span class="w-4 h-4 rounded-full overflow-hidden border border-hexGold/70 bg-obsidian shrink-0 inline-block">${renderRuneImg(b.runes.keystone)}</span>
           <span class="truncate"><span class="text-hexCyan font-bold">${escapeHtml(b.runes.keystone)}</span> • ${escapeHtml(b.sustain)}</span>

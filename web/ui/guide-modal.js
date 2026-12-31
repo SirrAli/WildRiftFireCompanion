@@ -39,9 +39,9 @@ function renderGuideModal() {
   if (!c) return;
   const roleKey = state.activeModalRole || 'primary';
   const modalLane = roleKey === 'primary' ? (c.lanes[0] || '') : roleKey;
-  const b = getEffectiveBuild(c, roleKey, modalLane);
   const mode = state.activeModalSwap;
   const res = previewCounterBuild(c, mode, roleKey);
+  const b = res.activeBuildObj;
   // Check the underlying lane build even if a custom slot currently changes its class.
   const canPersonalize = modalLane === 'Dragon' &&
     profileEligible(c, getBaseBuild(c, roleKey, modalLane), modalLane, { enabled: true });
@@ -206,7 +206,7 @@ function renderGuideModal() {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="text-[11px] font-black uppercase tracking-wider text-hexGold">⚡ Active Loadout (Used in Draft Coach &amp; HUD)</div>
-              <div class="text-[10px] text-slate-400">${canPersonalize ? 'Base and Personalized share one setting across Dragon ADC guides and Draft. Custom slots stay specific to each champion.' : 'Choose the synced base build or one of three custom slots.'}</div>
+              <div class="text-[10px] text-slate-400">${canPersonalize ? 'Your choice is saved for this champion and lane. Player preferences are shared.' : 'Choose the synced base build or one of three custom slots.'}</div>
             </div>
             <button type="button" data-action="sync-champ-guide-live" data-champ="${escapeHtml(c.name)}" class="px-2.5 py-1 rounded-lg bg-card border border-hexCyan/50 hover:bg-hexCyan hover:text-obsidian text-[10px] font-black text-hexCyan transition shrink-0">↻ Sync WRF Base</button>
           </div>
@@ -225,11 +225,12 @@ function renderGuideModal() {
             </button>` : ''}
             ${CUSTOM_SLOT_IDS.map(sid => {
               const slotData = (b.customSlots || {})[sid] || null;
+              const unavailable = !slotData && Boolean(normalizeCustomEntry(state.customBuilds[getCustomBuildKey(c.name,modalLane)]).slots[sid]);
               const isPicked = b.isCustom && b.activeSlot === sid;
               const sName = slotData ? (slotData.name || `Custom ${sid}`) : `Custom ${sid}`;
               if (slotData) {
                 return `<div class="rounded-xl border transition flex items-stretch overflow-hidden ${isPicked ? 'bg-hexCyan/15 border-hexCyan ring-1 ring-hexCyan/60 shadow-cyanGlow' : 'bg-card/85 border-slate-700/80 hover:border-hexCyan'}">
-                  <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="${sid}" class="flex-1 min-w-0 p-2.5 text-left flex flex-col justify-between gap-1">
+                  <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="${sid}" aria-pressed="${isPicked}" class="flex-1 min-w-0 p-2.5 text-left flex flex-col justify-between gap-1">
                     <div class="flex items-center justify-between gap-1">
                       <span class="text-[11px] font-black truncate ${isPicked ? 'text-hexCyan' : 'text-champagne'}">★ ${escapeHtml(sName)}</span>
                       ${isPicked ? '<span class="px-1 py-0.5 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase shrink-0">ACTIVE</span>' : ''}
@@ -240,8 +241,8 @@ function renderGuideModal() {
                 </div>`;
               }
               return `<button type="button" data-action="open-build-editor" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-slot="${sid}" class="p-2.5 rounded-xl border border-dashed border-slate-700 bg-card/40 hover:border-hexCyan hover:bg-hexCyan/10 text-left transition flex flex-col justify-between gap-1">
-                <span class="text-[11px] font-extrabold text-slate-300">+ Custom ${sid}</span>
-                <span class="text-[9px] text-slate-500">Tap to create slot</span>
+                <span class="text-[11px] font-extrabold text-slate-300">${unavailable ? '⚠ Repair Custom ' : '+ Custom '}${sid}</span>
+                <span class="text-[9px] text-slate-500">${unavailable ? 'Unavailable items · saved record kept' : 'Tap to create slot'}</span>
               </button>`;
             }).join('')}
           </div>

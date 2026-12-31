@@ -204,7 +204,7 @@ async function initApp() {
   });
 
   window.addEventListener('storage', (e) => {
-    if (!e.key || ['wrf_custom_builds_v1', 'wrf_loadout_modes_v1', 'wrf_fav_champs_v1'].includes(e.key)) {
+    if (!e.key || ['wrf_custom_builds_v1', LOADOUT_MODES_KEY, PLAYSTYLE_KEY, 'wrf_fav_champs_v1'].includes(e.key)) {
       if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
     }
   });
@@ -1443,7 +1443,7 @@ async function initApp() {
         const role = state.activeModalRole || 'primary';
         const lane = role === 'primary' ? champ.lanes[0] : role;
         if (!profileEligible(champ, getBaseBuild(champ, role, lane), lane, { enabled: true })) return;
-      } else if (state.myRole !== 'Dragon' || state.lastAnalysis?.effectiveGroup !== 'ADC') return;
+      } else if (!canPersonalizeLane(champ, state.myRole, true)) return;
       const p = normalizeAdcPlaystyle(state.adcPlaystyle);
       if (action === 'save-adc-playstyle') {
         const form = el.closest('[data-adc-playstyle-form]');
@@ -1457,9 +1457,8 @@ async function initApp() {
         p.fightStyle = form.querySelector('[data-adc-fight]:checked')?.value || 'auto';
         p.legendRune = form.querySelector('[data-adc-rune]')?.checked ? 'alacrity' : 'auto';
       }
-      saveAdcPlaystyle({ ...p, enabled: true });
-      state.loadoutModes[getCustomBuildKey(champ.name, 'Dragon')] = 'base';
-      saveCustomBuilds();
+      if (action === 'save-adc-playstyle') saveAdcPlaystyle(p);
+      saveLoadoutMode(champ.name, 'Dragon', 'personalized');
       if (inGuide) {
         state._preserveGuideScroll = true;
         renderGuideModal();
@@ -1471,18 +1470,14 @@ async function initApp() {
     } else if (action === 'set-loadout-mode') {
       const champNm = el.dataset.champ;
       const ln = el.dataset.lane;
-      const key = getCustomBuildKey(champNm, ln);
+      if (!CHAMPS_BY_NAME[champNm] || !ALL_ROLES.includes(ln)) return;
       const reqMode = normalizeLoadoutModeVal(el.dataset.mode);
-      if (reqMode !== 'base' && !getCustomSlotsFor(champNm, ln)[reqMode]) {
+      if (reqMode === 'personalized' && !canPersonalizeLane(CHAMPS_BY_NAME[champNm], ln)) return;
+      if (CUSTOM_SLOT_IDS.includes(reqMode) && !getCustomSlotsFor(champNm, ln)[reqMode]) {
         openBuildEditor(champNm, ln, reqMode);
         return;
       }
-      state.loadoutModes[key] = reqMode;
-      if (reqMode === 'base' && ln === 'Dragon' && (el.dataset.guideBase === 'true' ||
-          (state.lastAnalysis?.effectiveGroup === 'ADC' && el.dataset.draftFullCounter === 'true'))) {
-        saveAdcPlaystyle({ ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: false });
-      }
-      saveCustomBuilds();
+      saveLoadoutMode(champNm, ln, reqMode);
       renderChampionGrid();
       renderDraftBoard();
       if (state.activeModalChamp) {
@@ -1669,6 +1664,11 @@ async function initApp() {
     } else if (action === 'editor-save') {
       if (state.editor) {
         const ed = state.editor;
+        if (!validCustomCore(ed.core) || !validCustomRunes({keystone:ed.keystone,primary:ed.primary,secondary:ed.secondary})) {
+          showToast('Review your items and rune page: unavailable or incompatible selection.', 3400);
+          return;
+        }
+        refreshCustomRecordsForEdit();
         const key = getCustomBuildKey(ed.champName, ed.lane);
         const sid = CUSTOM_SLOT_IDS.includes(String(ed.slotId)) ? String(ed.slotId) : '1';
         const cleanName = String(ed.slotName || `Custom ${sid}`).trim().slice(0, 22) || `Custom ${sid}`;
@@ -1687,7 +1687,7 @@ async function initApp() {
           skillOrder: ed.skillOrder
         };
         state.customBuilds[key] = entry;
-        state.loadoutModes[key] = sid;
+        saveLoadoutMode(ed.champName, ed.lane, sid);
         saveCustomBuilds();
         const savedName = ed.champName;
         const savedLane = ed.lane;
@@ -1704,13 +1704,14 @@ async function initApp() {
     } else if (action === 'editor-reset-default') {
       if (state.editor) {
         const ed = state.editor;
+        refreshCustomRecordsForEdit();
         const delKey = getCustomBuildKey(ed.champName, ed.lane);
         const sid = CUSTOM_SLOT_IDS.includes(String(ed.slotId)) ? String(ed.slotId) : '1';
         const entry = normalizeCustomEntry(state.customBuilds[delKey]);
         delete entry.slots[sid];
         if (Object.keys(entry.slots).length === 0) {
           delete state.customBuilds[delKey];
-          state.loadoutModes[delKey] = 'base';
+          if (state.loadoutModes[delKey] === sid) state.loadoutModes[delKey] = 'base';
         } else {
           state.customBuilds[delKey] = entry;
           if (state.loadoutModes[delKey] === sid) {

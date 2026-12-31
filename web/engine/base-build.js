@@ -104,14 +104,14 @@ function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '',
   const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
   const slots = getCustomSlotsFor(champObj.name, resolvedLane);
   const hasCustom = Object.keys(slots).length > 0;
-  const activeMode = loadoutMode || getActiveLoadoutMode(champObj.name, resolvedLane);
+  const activeMode = getActiveLoadoutMode(champObj.name, resolvedLane, state.adcPlaystyle, loadoutMode);
   const custom = activeMode !== 'base' ? slots[activeMode] : null;
   if (!custom) {
     return {
       ...base,
       isCustom: false,
       hasCustomLoadout: hasCustom,
-      loadoutMode: 'base',
+      loadoutMode: activeMode === 'personalized' ? 'personalized' : 'base',
       activeSlot: 'base',
       activeSlotLabel: `Base ${DB?.patch || '7.3h'} (WRF)`,
       customSlots: slots

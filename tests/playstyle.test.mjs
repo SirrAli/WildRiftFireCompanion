@@ -222,6 +222,8 @@ test('guide respects saved weights, rune preference and all three custom slots',
     assert.equal(preview().playstyle,null);
     assert.equal(preview().activeBuildObj.activeSlotLabel,'Saved '+id);
     engine.state.loadoutModes[key]='base';
+    assert.equal(preview().playstyle,null);
+    engine.state.loadoutModes[key]='personalized';
     assert.equal(preview().playstyle.family,'Attack Speed + Crit');
   }
   assert.deepEqual(slots,before);
@@ -351,4 +353,58 @@ test('in-game refresh revalidates a personalized start without accepting arbitra
     const result=draft({...lock,profileOpening});
     assert.deepEqual(names(result).slice(0,3),lock.core.slice(0,3));
   }
+});
+
+test('independent saved choices across champion and lane, with one-time HUD choices and safe fallback',()=>{
+  const E=loadEngine(readDatabase()), heroes=E.CHAMPS();
+  E.state.adcPlaystyle={...profile,enabled:true};
+  E.state.loadoutModes={'Jhin|Dragon':'base','Zeri|Dragon':'personalized','Vayne|Baron':'base','Vayne|Dragon':'personalized'};
+  const z=heroes.Zeri,j=heroes.Jhin,v=heroes.Vayne;
+  const preview=(h,m='',lane='primary')=>E.previewCounterBuild(h,'base',lane,m);
+  assert.equal(preview(j).playstyle,null);
+  assert.ok(preview(z).playstyle);
+  assert.ok(preview(v).playstyle);
+  assert.equal(preview(v,'','Baron').playstyle,null);
+  E.state.adcPlaystyle.enabled=false;
+  assert.ok(preview(z).playstyle);
+  assert.equal(preview(j).playstyle,null);
+  const b=E.getBaseBuild(z,'primary','Dragon');
+  E.state.customBuilds['Zeri|Dragon']={slots:{'1':{...b,name:'Mine'}}};
+  E.state.loadoutModes['Zeri|Dragon']='1';
+  assert.equal(preview(z).activeBuildObj.activeSlot,'1');
+  assert.equal(preview(z).playstyle,null);
+  assert.ok(preview(z,'personalized').playstyle);
+  assert.equal(preview(z,'base').playstyle,null);
+  assert.equal(preview(z).activeBuildObj.activeSlot,'1');
+  E.state.loadoutModes['Zeri|Dragon']='2';
+  assert.equal(preview(z).activeBuildObj.activeSlot,'base');
+  assert.equal(preview(z).playstyle,null);
+  E.state.loadoutModes['Zeri|Dragon']='personalized';
+  assert.ok(preview(z).playstyle);
+  assert.equal(preview(j).playstyle,null);
+});
+
+test('damaged custom records are kept but cannot activate invalid items, rune pages or spells',()=>{
+  const E=loadEngine(readDatabase()), c=E.CHAMPS().Ashe, b=E.getBaseBuild(c,'primary','Dragon'), key='Ashe|Dragon';
+  const broken=[
+    {...b,core:['Gunmetal Greaves',...b.core.slice(1)]},
+    {...b,core:['Mortal Reminder',"Lord Dominik's Regard",...b.core.filter(n=>!["Lord Dominik's Regard",'Mortal Reminder'].includes(n)).slice(0,3)]},
+    {...b,core:[b.core[0],b.core[0],...b.core.slice(2)]}
+  ];
+  E.state.customBuilds[key]={slots:Object.fromEntries(broken.map((x,i)=>[String(i+1),x]))};
+  const before=structuredClone(E.state.customBuilds);
+  for(const choice of ['1','2','3']) {
+    E.state.loadoutModes[key]=choice;
+    const r=E.previewCounterBuild(c,'base');
+    assert.equal(r.activeBuildObj.isCustom,false);
+    assert.equal(r.playstyle,null);
+  }
+  assert.deepEqual(E.state.customBuilds,before);
+  E.state.customBuilds[key]={slots:{'1':{...b,runes:{keystone:'<b>',primary:['Brutal','Brutal','Brutal'],secondary:'Brutal'},spells:['Flash','Flash'],bootT3:'Infinity Edge'}}};
+  E.state.loadoutModes[key]='1';
+  const r=E.previewCounterBuild(c,'base');
+  assert.ok(r.activeBuildObj.isCustom);
+  assert.deepEqual(r.activeBuildObj.runes,b.runes);
+  assert.deepEqual(r.activeBuildObj.spells,b.spells);
+  assert.equal(r.bootT3,b.bootT3);
 });

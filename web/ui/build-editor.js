@@ -28,7 +28,7 @@ function openBuildEditor(champName, lane, requestedSlot = null) {
   const activeMode = getActiveLoadoutMode(c.name, resolvedLane);
   const slotId = CUSTOM_SLOT_IDS.includes(String(requestedSlot))
     ? String(requestedSlot)
-    : (activeMode !== 'base' ? activeMode : '1');
+    : (CUSTOM_SLOT_IDS.includes(activeMode) ? activeMode : '1');
   const baseForEdit = getBaseBuild(c, roleKey, resolvedLane);
   const savedCustom = getCustomBuildSlot(c, resolvedLane, slotId);
   const eff = savedCustom ? {
@@ -124,8 +124,7 @@ function renderBuildEditor() {
   if (!ed) return;
   const c = CHAMPS_BY_NAME[ed.champName];
   if (!c) return;
-  const slotsMap = getCustomSlotsFor(c.name, ed.lane);
-  const isAlreadyCustom = Boolean(slotsMap[ed.slotId]);
+  const isAlreadyCustom = Boolean(normalizeCustomEntry(state.customBuilds[getCustomBuildKey(c.name,ed.lane)]).slots[ed.slotId]);
   const trees = getTreeNameList();
   const primaryRows = getTreeRowsShort(ed.primaryTree);
   const secondaryTrees = trees.filter(t => t !== ed.primaryTree);

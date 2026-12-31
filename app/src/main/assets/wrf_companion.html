@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.35.0 -->
+<!-- OTA_ENGINE_VER: 4.35.1 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.35.0 </title>
+  <title>Wild Rift Fire Companion v4.35.1 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -1916,6 +1916,27 @@
         return RUSH_COMPONENT_HINTS[itemName] || '';
       }
 
+      const LOADOUT_MODES_KEY = 'wrf_loadout_modes_v2';
+
+      function readLoadoutModes() {
+        const stored = localStorage.getItem(LOADOUT_MODES_KEY);
+        const legacy = stored === null;
+        const map = JSON.parse(stored ?? localStorage.getItem('wrf_loadout_modes_v1') ?? '{}');
+        const modes = {};
+        if (map && typeof map === 'object' && !Array.isArray(map)) {
+          for (const [key, value] of Object.entries(map)) {
+            const mk = migrateWrfLaneKeyName(key);
+            if (!mk.includes('|') || (Object.hasOwn(modes,mk) && mk !== key)) continue;
+            let mode = normalizeLoadoutModeVal(value);
+            // v1 stored "base" for both non-custom choices. Preserve its effective state.
+            if (legacy && value === 'base' && mk.endsWith('|Dragon') && normalizeAdcPlaystyle(state.adcPlaystyle).enabled) mode = 'personalized';
+            modes[mk] = mode;
+          }
+        }
+        if (legacy) localStorage.setItem(LOADOUT_MODES_KEY, JSON.stringify(modes));
+        return modes;
+      }
+
       function normalizeWrfLaneKey(ln) {
         const s = String(ln || '').trim();
         if (!s) return '';
@@ -1983,20 +2004,7 @@
             }
           }
         } catch (_) { state.customBuilds = {}; }
-        try {
-          const lm = JSON.parse(localStorage.getItem('wrf_loadout_modes_v1') || '{}');
-          const normLm = {};
-          let lmMigrated = false;
-          if (lm && typeof lm === 'object' && !Array.isArray(lm)) {
-            Object.entries(lm).forEach(([k, v]) => {
-              const mk = migrateWrfLaneKeyName(k);
-              if (mk !== k) lmMigrated = true;
-              if (!normLm[mk] || mk === k) normLm[mk] = normalizeLoadoutModeVal(v);
-            });
-          }
-          state.loadoutModes = normLm;
-          if (lmMigrated) localStorage.setItem('wrf_loadout_modes_v1', JSON.stringify(normLm));
-        } catch (_) { state.loadoutModes = {}; }
+        try { state.loadoutModes = readLoadoutModes(); } catch (_) { state.loadoutModes = {}; }
         try {
           const as = localStorage.getItem('wrf_auto_sync_v1');
           state.autoSync = as === null ? true : as !== 'false';
@@ -2532,13 +2540,26 @@
       }
 
       function normalizeLoadoutModeVal(v) {
-        if (v === '1' || v === '2' || v === '3') return v;
+        if (v === 'personalized' || v === '1' || v === '2' || v === '3') return v;
         if (v === 'custom') return '1';
         return 'base';
       }
 
       // Only pass usable data to previews. Leave the original records in storage so a
       // temporarily unavailable synced item can come back on a later database refresh.
+      function validCustomCore(core) {
+        return Array.isArray(core) && core.length === 5 && new Set(core).size === 5
+          && core.every((n,i) => typeof n === 'string' && Object.hasOwn(ITEMS_BY_NAME,n) &&
+            ITEMS_BY_NAME[n]?.category !== 'Boots' && !DB?.blacklist?.items?.includes(n) &&
+            !findWrfExclusiveConflict(n, core, i, {includeAntiTags:true}));
+      }
+      function validCustomRunes(runes) {
+        const meta = n => typeof n === 'string' && Object.hasOwn(RUNE_ICON_MAP,n) ? RUNE_ICON_MAP[n] : null;
+        return Boolean(runes && meta(runes.keystone)?.slot === -1 && Array.isArray(runes.primary)
+          && runes.primary.length === 3 && runes.primary.every((n,i) => meta(n)?.slot === i && meta(n)?.tree === meta(runes.primary[0])?.tree)
+          && meta(runes.secondary)?.slot >= 0 && meta(runes.secondary)?.tree !== meta(runes.primary[0])?.tree
+          && [runes.keystone,...runes.primary,runes.secondary].every(n => !DB?.blacklist?.runes?.includes(n)));
+      }
       function getCustomSlotsFor(champName, lane) {
         const key = getCustomBuildKey(champName, lane);
         const slots = normalizeCustomEntry(state.customBuilds[key]).slots;
@@ -2547,13 +2568,13 @@
         const known = n => text(n) && Object.prototype.hasOwnProperty.call(ITEMS_BY_NAME, n);
         const usable = {};
         for (const [id, raw] of Object.entries(slots)) {
-          if (!raw.core.every(known) || new Set(raw.core).size !== 5) continue;
+          if (!validCustomCore(raw.core)) continue;
           const slot = {...raw, name: text(raw.name) ? raw.name.trim() : 'Custom ' + id};
-          for (const field of ['bootT2','bootT3']) if (!known(raw[field])) delete slot[field];
-          if (!text(raw.skillOrder)) delete slot.skillOrder;
-          if (!names(raw.spells, 2)) delete slot.spells;
+          for (const field of ['bootT2','bootT3']) if (!known(raw[field]) || ITEMS_BY_NAME[raw[field]].category !== 'Boots') delete slot[field];
+          if (!text(raw.skillOrder) || !/^[QWE] > [QWE] > [QWE]$/.test(raw.skillOrder) || new Set(raw.skillOrder.split(' > ')).size !== 3) delete slot.skillOrder;
+          if (!names(raw.spells, 2) || new Set(raw.spells).size !== 2 || !raw.spells.every(n => DB?.spells?.some(sp => sp.name === n))) delete slot.spells;
           const runes = raw.runes;
-          if (runes && !(text(runes.keystone) && names(runes.primary, 3) && text(runes.secondary))) delete slot.runes;
+          if (!validCustomRunes(runes)) delete slot.runes;
           usable[id] = slot;
         }
         return usable;
@@ -2566,12 +2587,15 @@
         return slots[String(slotId)] || null;
       }
 
-      function getActiveLoadoutMode(champName, lane) {
+      // A saved choice is independent of the shared preference weights. The old
+      // global flag is only the inherited default for champions without a choice.
+      function getActiveLoadoutMode(champName, lane, profile = state.adcPlaystyle, requested = '') {
         const key = getCustomBuildKey(champName, lane);
-        const slots = getCustomSlotsFor(champName, lane);
-        const rawMode = state.loadoutModes[key];
-        const mode = rawMode == null ? 'base' : normalizeLoadoutModeVal(rawMode);
-        if (mode !== 'base' && slots[mode]) return mode;
+        const raw = requested || state.loadoutModes[key];
+        const mode = raw == null ? (normalizeAdcPlaystyle(profile).enabled && lane === 'Dragon' ? 'personalized' : 'base')
+          : normalizeLoadoutModeVal(raw);
+        if (mode === 'personalized') return lane === 'Dragon' ? mode : 'base';
+        if (CUSTOM_SLOT_IDS.includes(mode) && getCustomSlotsFor(champName, lane)[mode]) return mode;
         return 'base';
       }
 
@@ -2645,12 +2669,33 @@
         return sParts.length ? sParts.join(' + ') : `Custom ${DB ? DB.patch : '7.3h'} Setup`;
       }
 
+      // Only write the selected champion/lane; another WebView may have edited a different one.
+      function saveLoadoutMode(champName, lane, mode) {
+        const key = getCustomBuildKey(champName, lane);
+        try { state.loadoutModes = readLoadoutModes(); } catch (_) {}
+        state.loadoutModes[key] = normalizeLoadoutModeVal(mode);
+        try { localStorage.setItem(LOADOUT_MODES_KEY, JSON.stringify(state.loadoutModes)); } catch (_) {}
+        if (state.strategyLock?.champ === champName && state.strategyLock?.lane === lane) {
+          state.strategyLock = null;
+          if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
+        }
+      }
+
+      // Read fresh custom records before editing, so a stale window cannot erase another slot.
+      function refreshCustomRecordsForEdit() {
+        try {
+          const raw = localStorage.getItem('wrf_custom_builds_v1');
+          if (raw !== null) state.customBuilds = normalizeAllCustomBuilds(JSON.parse(raw));
+          state.loadoutModes = readLoadoutModes();
+        } catch (_) {}
+      }
+
       function saveCustomBuilds() {
         try {
           state.customBuilds = normalizeAllCustomBuilds(state.customBuilds);
           const str = JSON.stringify(state.customBuilds);
           localStorage.setItem('wrf_custom_builds_v1', str);
-          localStorage.setItem('wrf_loadout_modes_v1', JSON.stringify(state.loadoutModes || {}));
+          localStorage.setItem(LOADOUT_MODES_KEY, JSON.stringify(state.loadoutModes || {}));
           _lastSyncedCustomBuildsStr = str;
         } catch (_) {}
       }
@@ -2697,18 +2742,10 @@
               changed = true;
             }
           }
-          const rawLm = localStorage.getItem('wrf_loadout_modes_v1') || '{}';
-          const parsedLm = JSON.parse(rawLm);
-          if (parsedLm && typeof parsedLm === 'object' && !Array.isArray(parsedLm)) {
-            const normLm = {};
-            Object.entries(parsedLm).forEach(([k, v]) => {
-              const mk = migrateWrfLaneKeyName(k);
-              if (!normLm[mk] || mk === k) normLm[mk] = normalizeLoadoutModeVal(v);
-            });
-            if (JSON.stringify(state.loadoutModes || {}) !== JSON.stringify(normLm)) {
-              state.loadoutModes = normLm;
-              changed = true;
-            }
+          const normLm = readLoadoutModes();
+          if (JSON.stringify(state.loadoutModes || {}) !== JSON.stringify(normLm)) {
+            state.loadoutModes = normLm;
+            changed = true;
           }
         } catch (_) {}
         try {
@@ -3257,7 +3294,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.35.0';
+      const CURRENT_OTA_ENGINE_VER = '4.35.1';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -3717,12 +3754,11 @@
       function previewCounterBuild(champObj, mode, roleKey = 'primary', hudChoice = '') {
         const lane = roleKey === 'primary' ? (champObj.lanes[0] || '') : roleKey;
         const threats = mode === 'base' ? new Set() : new Set([mode === 'sustain' ? 'poke' : mode]);
-        // A one-time HUD selection must not change either the active guide or the shared profile.
-        const personalized = hudChoice === 'personalized';
-        const playstyle = personalized ? { ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: true }
-          : hudChoice ? null : state.adcPlaystyle;
+        // An explicit HUD choice is resolved by the same engine as a persisted choice.
+        // Previewing never writes either preference store.
+        const playstyle = state.adcPlaystyle;
         return applyThreatsToBuild(champObj, threats, roleKey, {
-          loadoutMode: personalized ? 'base' : hudChoice,
+          loadoutMode: hudChoice,
           myRole: lane, playstyle, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
         });
       }
@@ -4954,14 +4990,14 @@
         const resolvedLane = targetLane || (roleKey && roleKey !== 'primary' ? roleKey : (champObj.lanes?.[0] || 'primary'));
         const slots = getCustomSlotsFor(champObj.name, resolvedLane);
         const hasCustom = Object.keys(slots).length > 0;
-        const activeMode = loadoutMode || getActiveLoadoutMode(champObj.name, resolvedLane);
+        const activeMode = getActiveLoadoutMode(champObj.name, resolvedLane, state.adcPlaystyle, loadoutMode);
         const custom = activeMode !== 'base' ? slots[activeMode] : null;
         if (!custom) {
           return {
             ...base,
             isCustom: false,
             hasCustomLoadout: hasCustom,
-            loadoutMode: 'base',
+            loadoutMode: activeMode === 'personalized' ? 'personalized' : 'base',
             activeSlot: 'base',
             activeSlotLabel: `Base ${DB?.patch || '7.3h'} (WRF)`,
             customSlots: slots
@@ -5234,6 +5270,12 @@
         if (['alacrity', 'auto'].includes(input.legendRune)) p.legendRune = input.legendRune;
         // Counter protection is a safety invariant, not an opt-out.
         return p;
+      }
+
+      function canPersonalizeLane(champ, lane, counter = false) {
+        if (!champ || lane !== 'Dragon') return false;
+        const role = lane === champ.lanes[0] ? 'primary' : lane;
+        return profileEligible(champ, (counter ? getRecommendedBuild : getBaseBuild)(champ, role, lane), lane, {enabled:true});
       }
 
       function profileEligible(champ, b, lane, profile) {
@@ -5564,9 +5606,15 @@
         // Without anything to counter this is the Base build, which stays exactly as the site has it.
         const isCounter = threatSet.size > 0 || draftCtx?.enemies?.length > 0;
         const base = (isCounter ? getRecommendedBuild : getBaseBuild)(champObj, roleKey, activeLane);
-        let b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode, base);
+        const profile = normalizeAdcPlaystyle(draftCtx && Object.hasOwn(draftCtx,'playstyle') ? draftCtx.playstyle : state.adcPlaystyle);
+        let mode = getActiveLoadoutMode(champObj.name, activeLane, profile, draftCtx?.loadoutMode);
+        if (mode === 'personalized' && !profileEligible(champObj, base, activeLane, {...profile, enabled:true})) mode = 'base';
+        if (draftCtx || mode === 'personalized') draftCtx = {...draftCtx, loadoutMode:mode, playstyle:{...profile, enabled:mode === 'personalized'}};
         const lock = draftCtx?.strategyLock;
-        if (!b.isCustom && activeLane === 'Dragon' && lock && lock.champ === champObj.name && lock.lane === activeLane
+        if (lock?.loadoutMode && lock.loadoutMode !== mode) draftCtx.strategyLock = null;
+        ctx.draftCtx = draftCtx;
+        let b = getEffectiveBuild(champObj, roleKey, activeLane, mode, base);
+        if (!b.isCustom && activeLane === 'Dragon' && draftCtx?.strategyLock && lock.champ === champObj.name && lock.lane === activeLane
             && lock.team === (draftCtx.enemies || []).map(e => e.name).sort().join()
             && Array.isArray(lock.core) && lock.core.length === 5 && new Set(lock.core).size === 5 && sameNames(lock.core, b.core)) {
           b = { ...b, core: lock.core.slice(), measuredNotes: (b.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
@@ -8140,14 +8188,12 @@
         grid.innerHTML = list.map(c => {
           const displayLane = isAllOrFav ? (c.lanes[0] || '') : state.laneFilter;
           const role = displayLane === c.lanes[0] ? 'primary' : displayLane;
-          const loadout = getEffectiveBuild(c, role, displayLane);
-          // Use the same neutral preview as the guide and Pin HUD for personalized cards.
-          const personal = profileEligible(c, loadout, displayLane, state.adcPlaystyle)
-            ? previewCounterBuild(c, 'base', role) : null;
-          const b = personal ? { ...loadout, core: personal.items.map(x => x.item),
-            bootT3: personal.bootT3, sustain: personal.sustainText } : loadout;
-          const canPersonalize = displayLane === 'Dragon' && (Boolean(personal) ||
-            (loadout.isCustom && profileEligible(c, getBaseBuild(c, role, displayLane), displayLane, {enabled:true})));
+          const result = previewCounterBuild(c, 'base', role);
+          const personal = result.playstyle;
+          const b = {...result.activeBuildObj, core:result.items.map(x => x.item),
+            bootT3:result.bootT3, sustain:result.sustainText, runes:{keystone:result.keystone}};
+          const canPersonalize = canPersonalizeLane(c, displayLane);
+          const mode = personal ? 'personalized' : b.isCustom ? b.activeSlot : 'base';
           const isCustomCard = Boolean(b && b.isCustom);
           const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
           const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
@@ -8163,7 +8209,7 @@
           `;
 
           return `
-            <div data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-tier="${escapeHtml(displayTier)}" class="champ-card cursor-pointer group hex-card hover:border-hexCyan/65 rounded-2xl p-3.5 transition flex flex-col justify-between gap-2.5">
+            <div data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-loadout="${escapeHtml(mode)}" data-tier="${escapeHtml(displayTier)}" class="champ-card cursor-pointer group hex-card hover:border-hexCyan/65 rounded-2xl p-3.5 transition flex flex-col justify-between gap-2.5">
               <div class="card-art" aria-hidden="true">${renderChampImg(c)}</div>
               <div class="flex items-center gap-3">
                 <div class="tier-ring w-14 h-14 rounded-xl overflow-hidden border-2 bg-obsidian shrink-0">
@@ -8185,9 +8231,9 @@
 
               ${isCustomCard || personal ? `
               <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
-                <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.playstyle.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
-                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' and turn off Personalized for Dragon ADCs' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
-              </div>` : ''}
+                <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
+                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' for this champion and lane' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
+              </div>` : `<span class="text-[10px] font-bold text-slate-400">Base ${escapeHtml(DB.patch)}</span>`}
               <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
                 <span class="w-4 h-4 rounded-full overflow-hidden border border-hexGold/70 bg-obsidian shrink-0 inline-block">${renderRuneImg(b.runes.keystone)}</span>
                 <span class="truncate"><span class="text-hexCyan font-bold">${escapeHtml(b.runes.keystone)}</span> • ${escapeHtml(b.sustain)}</span>
@@ -8252,9 +8298,9 @@
         if (!c) return;
         const roleKey = state.activeModalRole || 'primary';
         const modalLane = roleKey === 'primary' ? (c.lanes[0] || '') : roleKey;
-        const b = getEffectiveBuild(c, roleKey, modalLane);
         const mode = state.activeModalSwap;
         const res = previewCounterBuild(c, mode, roleKey);
+        const b = res.activeBuildObj;
         // Check the underlying lane build even if a custom slot currently changes its class.
         const canPersonalize = modalLane === 'Dragon' &&
           profileEligible(c, getBaseBuild(c, roleKey, modalLane), modalLane, { enabled: true });
@@ -8419,7 +8465,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div class="text-[11px] font-black uppercase tracking-wider text-hexGold">⚡ Active Loadout (Used in Draft Coach &amp; HUD)</div>
-                    <div class="text-[10px] text-slate-400">${canPersonalize ? 'Base and Personalized share one setting across Dragon ADC guides and Draft. Custom slots stay specific to each champion.' : 'Choose the synced base build or one of three custom slots.'}</div>
+                    <div class="text-[10px] text-slate-400">${canPersonalize ? 'Your choice is saved for this champion and lane. Player preferences are shared.' : 'Choose the synced base build or one of three custom slots.'}</div>
                   </div>
                   <button type="button" data-action="sync-champ-guide-live" data-champ="${escapeHtml(c.name)}" class="px-2.5 py-1 rounded-lg bg-card border border-hexCyan/50 hover:bg-hexCyan hover:text-obsidian text-[10px] font-black text-hexCyan transition shrink-0">↻ Sync WRF Base</button>
                 </div>
@@ -8438,11 +8484,12 @@
                   </button>` : ''}
                   ${CUSTOM_SLOT_IDS.map(sid => {
                     const slotData = (b.customSlots || {})[sid] || null;
+                    const unavailable = !slotData && Boolean(normalizeCustomEntry(state.customBuilds[getCustomBuildKey(c.name,modalLane)]).slots[sid]);
                     const isPicked = b.isCustom && b.activeSlot === sid;
                     const sName = slotData ? (slotData.name || `Custom ${sid}`) : `Custom ${sid}`;
                     if (slotData) {
                       return `<div class="rounded-xl border transition flex items-stretch overflow-hidden ${isPicked ? 'bg-hexCyan/15 border-hexCyan ring-1 ring-hexCyan/60 shadow-cyanGlow' : 'bg-card/85 border-slate-700/80 hover:border-hexCyan'}">
-                        <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="${sid}" class="flex-1 min-w-0 p-2.5 text-left flex flex-col justify-between gap-1">
+                        <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="${sid}" aria-pressed="${isPicked}" class="flex-1 min-w-0 p-2.5 text-left flex flex-col justify-between gap-1">
                           <div class="flex items-center justify-between gap-1">
                             <span class="text-[11px] font-black truncate ${isPicked ? 'text-hexCyan' : 'text-champagne'}">★ ${escapeHtml(sName)}</span>
                             ${isPicked ? '<span class="px-1 py-0.5 rounded bg-hexCyan text-obsidian text-[7px] font-black uppercase shrink-0">ACTIVE</span>' : ''}
@@ -8453,8 +8500,8 @@
                       </div>`;
                     }
                     return `<button type="button" data-action="open-build-editor" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-slot="${sid}" class="p-2.5 rounded-xl border border-dashed border-slate-700 bg-card/40 hover:border-hexCyan hover:bg-hexCyan/10 text-left transition flex flex-col justify-between gap-1">
-                      <span class="text-[11px] font-extrabold text-slate-300">+ Custom ${sid}</span>
-                      <span class="text-[9px] text-slate-500">Tap to create slot</span>
+                      <span class="text-[11px] font-extrabold text-slate-300">${unavailable ? '⚠ Repair Custom ' : '+ Custom '}${sid}</span>
+                      <span class="text-[9px] text-slate-500">${unavailable ? 'Unavailable items · saved record kept' : 'Tap to create slot'}</span>
                     </button>`;
                   }).join('')}
                 </div>
@@ -8632,7 +8679,7 @@
         const activeMode = getActiveLoadoutMode(c.name, resolvedLane);
         const slotId = CUSTOM_SLOT_IDS.includes(String(requestedSlot))
           ? String(requestedSlot)
-          : (activeMode !== 'base' ? activeMode : '1');
+          : (CUSTOM_SLOT_IDS.includes(activeMode) ? activeMode : '1');
         const baseForEdit = getBaseBuild(c, roleKey, resolvedLane);
         const savedCustom = getCustomBuildSlot(c, resolvedLane, slotId);
         const eff = savedCustom ? {
@@ -8728,8 +8775,7 @@
         if (!ed) return;
         const c = CHAMPS_BY_NAME[ed.champName];
         if (!c) return;
-        const slotsMap = getCustomSlotsFor(c.name, ed.lane);
-        const isAlreadyCustom = Boolean(slotsMap[ed.slotId]);
+        const isAlreadyCustom = Boolean(normalizeCustomEntry(state.customBuilds[getCustomBuildKey(c.name,ed.lane)]).slots[ed.slotId]);
         const trees = getTreeNameList();
         const primaryRows = getTreeRowsShort(ed.primaryTree);
         const secondaryTrees = trees.filter(t => t !== ed.primaryTree);
@@ -9212,7 +9258,7 @@
             </div>
             <div class="min-w-0">
               <div class="text-sm font-extrabold text-champagne truncate">${escapeHtml(c.name)}</div>
-              <div class="text-[11px] text-hexGold font-semibold truncate">${escapeHtml(myTier)} • ${escapeHtml(myProf.archetype)} • ${escapeHtml(myEff?.source || c.build.source)}</div>
+              <div class="text-[11px] text-hexGold font-semibold truncate">${escapeHtml(myTier)} • ${escapeHtml(myProf.archetype)} • ${escapeHtml(myEff?.loadoutMode === 'personalized' && canPersonalizeLane(c,state.myRole,true) ? 'Personalized' : myEff?.source || c.build.source)}</div>
             </div>`;
         }
 
@@ -10896,7 +10942,7 @@
       }
       if (r?.champ && state.myRole === 'Dragon'  && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
           && r.enemyNames?.slice().sort().join() === team) {
-        state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), profileOpening: r.playstyle?.opening || null, t: Date.now() };
+        state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), loadoutMode: r.activeBuildObj.loadoutMode, profileOpening: r.playstyle?.opening || null, t: Date.now() };
         if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
       }
     }
@@ -11340,8 +11386,8 @@
             <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-obsidian/85 border border-slate-800 px-3 py-2 mb-2.5">
               <span class="text-[10px] font-extrabold text-slate-400">Active Draft Loadout:</span>
               <div class="flex flex-wrap items-center gap-1">
-                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" data-draft-full-counter="true" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${!res.activeBuildObj.isCustom && !res.playstyle ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">${state.myRole === 'Dragon' && res.effectiveGroup === 'ADC' ? 'Full Counter' : '🔥 Base ' + escapeHtml(DB.patch)}</button>
-                ${state.myRole === 'Dragon' && res.effectiveGroup === 'ADC' ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${res.playstyle ? 'bg-hexCyan/20 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}">⚡ Personalized</button>` : ''}
+                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" data-draft-full-counter="true" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${!res.activeBuildObj.isCustom && !res.playstyle ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">${canPersonalizeLane(c, state.myRole, true) ? 'Full Counter' : '🔥 Base ' + escapeHtml(DB.patch)}</button>
+                ${canPersonalizeLane(c, state.myRole, true) ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${res.playstyle ? 'bg-hexCyan/20 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}">⚡ Personalized</button>` : ''}
                 ${CUSTOM_SLOT_IDS.map(sid => {
                   const sObj = (res.activeBuildObj.customSlots || {})[sid];
                   const isCur = res.activeBuildObj.isCustom && res.activeBuildObj.activeSlot === sid;
@@ -13744,7 +13790,7 @@
         });
 
         window.addEventListener('storage', (e) => {
-          if (!e.key || ['wrf_custom_builds_v1', 'wrf_loadout_modes_v1', 'wrf_fav_champs_v1'].includes(e.key)) {
+          if (!e.key || ['wrf_custom_builds_v1', LOADOUT_MODES_KEY, PLAYSTYLE_KEY, 'wrf_fav_champs_v1'].includes(e.key)) {
             if (window.syncUserPrefsFromStorage) window.syncUserPrefsFromStorage();
           }
         });
@@ -14983,7 +15029,7 @@
               const role = state.activeModalRole || 'primary';
               const lane = role === 'primary' ? champ.lanes[0] : role;
               if (!profileEligible(champ, getBaseBuild(champ, role, lane), lane, { enabled: true })) return;
-            } else if (state.myRole !== 'Dragon' || state.lastAnalysis?.effectiveGroup !== 'ADC') return;
+            } else if (!canPersonalizeLane(champ, state.myRole, true)) return;
             const p = normalizeAdcPlaystyle(state.adcPlaystyle);
             if (action === 'save-adc-playstyle') {
               const form = el.closest('[data-adc-playstyle-form]');
@@ -14997,9 +15043,8 @@
               p.fightStyle = form.querySelector('[data-adc-fight]:checked')?.value || 'auto';
               p.legendRune = form.querySelector('[data-adc-rune]')?.checked ? 'alacrity' : 'auto';
             }
-            saveAdcPlaystyle({ ...p, enabled: true });
-            state.loadoutModes[getCustomBuildKey(champ.name, 'Dragon')] = 'base';
-            saveCustomBuilds();
+            if (action === 'save-adc-playstyle') saveAdcPlaystyle(p);
+            saveLoadoutMode(champ.name, 'Dragon', 'personalized');
             if (inGuide) {
               state._preserveGuideScroll = true;
               renderGuideModal();
@@ -15011,18 +15056,14 @@
           } else if (action === 'set-loadout-mode') {
             const champNm = el.dataset.champ;
             const ln = el.dataset.lane;
-            const key = getCustomBuildKey(champNm, ln);
+            if (!CHAMPS_BY_NAME[champNm] || !ALL_ROLES.includes(ln)) return;
             const reqMode = normalizeLoadoutModeVal(el.dataset.mode);
-            if (reqMode !== 'base' && !getCustomSlotsFor(champNm, ln)[reqMode]) {
+            if (reqMode === 'personalized' && !canPersonalizeLane(CHAMPS_BY_NAME[champNm], ln)) return;
+            if (CUSTOM_SLOT_IDS.includes(reqMode) && !getCustomSlotsFor(champNm, ln)[reqMode]) {
               openBuildEditor(champNm, ln, reqMode);
               return;
             }
-            state.loadoutModes[key] = reqMode;
-            if (reqMode === 'base' && ln === 'Dragon' && (el.dataset.guideBase === 'true' ||
-                (state.lastAnalysis?.effectiveGroup === 'ADC' && el.dataset.draftFullCounter === 'true'))) {
-              saveAdcPlaystyle({ ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: false });
-            }
-            saveCustomBuilds();
+            saveLoadoutMode(champNm, ln, reqMode);
             renderChampionGrid();
             renderDraftBoard();
             if (state.activeModalChamp) {
@@ -15209,6 +15250,11 @@
           } else if (action === 'editor-save') {
             if (state.editor) {
               const ed = state.editor;
+              if (!validCustomCore(ed.core) || !validCustomRunes({keystone:ed.keystone,primary:ed.primary,secondary:ed.secondary})) {
+                showToast('Review your items and rune page: unavailable or incompatible selection.', 3400);
+                return;
+              }
+              refreshCustomRecordsForEdit();
               const key = getCustomBuildKey(ed.champName, ed.lane);
               const sid = CUSTOM_SLOT_IDS.includes(String(ed.slotId)) ? String(ed.slotId) : '1';
               const cleanName = String(ed.slotName || `Custom ${sid}`).trim().slice(0, 22) || `Custom ${sid}`;
@@ -15227,7 +15273,7 @@
                 skillOrder: ed.skillOrder
               };
               state.customBuilds[key] = entry;
-              state.loadoutModes[key] = sid;
+              saveLoadoutMode(ed.champName, ed.lane, sid);
               saveCustomBuilds();
               const savedName = ed.champName;
               const savedLane = ed.lane;
@@ -15244,13 +15290,14 @@
           } else if (action === 'editor-reset-default') {
             if (state.editor) {
               const ed = state.editor;
+              refreshCustomRecordsForEdit();
               const delKey = getCustomBuildKey(ed.champName, ed.lane);
               const sid = CUSTOM_SLOT_IDS.includes(String(ed.slotId)) ? String(ed.slotId) : '1';
               const entry = normalizeCustomEntry(state.customBuilds[delKey]);
               delete entry.slots[sid];
               if (Object.keys(entry.slots).length === 0) {
                 delete state.customBuilds[delKey];
-                state.loadoutModes[delKey] = 'base';
+                if (state.loadoutModes[delKey] === sid) state.loadoutModes[delKey] = 'base';
               } else {
                 state.customBuilds[delKey] = entry;
                 if (state.loadoutModes[delKey] === sid) {
