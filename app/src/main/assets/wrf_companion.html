@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.34.0 -->
+<!-- OTA_ENGINE_VER: 4.34.1 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.34.0 </title>
+  <title>Wild Rift Fire Companion v4.34.1 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -2502,7 +2502,7 @@
           const clean = {};
           CUSTOM_SLOT_IDS.forEach(sid => {
             if (isValidBuildRecord(raw.slots[sid])) {
-              clean[sid] = { name: String(raw.slots[sid].name || `Custom ${sid}`).trim() || `Custom ${sid}`, ...raw.slots[sid] };
+              clean[sid] = { name: `Custom ${sid}`, ...raw.slots[sid] };
             }
           });
           return { slots: clean };
@@ -2537,9 +2537,26 @@
         return 'base';
       }
 
+      // Only pass usable data to previews. Leave the original records in storage so a
+      // temporarily unavailable synced item can come back on a later database refresh.
       function getCustomSlotsFor(champName, lane) {
         const key = getCustomBuildKey(champName, lane);
-        return normalizeCustomEntry(state.customBuilds[key]).slots;
+        const slots = normalizeCustomEntry(state.customBuilds[key]).slots;
+        const text = value => typeof value === 'string' && value.trim().length > 0;
+        const names = (list, count) => Array.isArray(list) && list.length === count && list.every(text);
+        const known = n => text(n) && Object.prototype.hasOwnProperty.call(ITEMS_BY_NAME, n);
+        const usable = {};
+        for (const [id, raw] of Object.entries(slots)) {
+          if (!raw.core.every(known) || new Set(raw.core).size !== 5) continue;
+          const slot = {...raw, name: text(raw.name) ? raw.name.trim() : 'Custom ' + id};
+          for (const field of ['bootT2','bootT3']) if (!known(raw[field])) delete slot[field];
+          if (!text(raw.skillOrder)) delete slot.skillOrder;
+          if (!names(raw.spells, 2)) delete slot.spells;
+          const runes = raw.runes;
+          if (runes && !(text(runes.keystone) && names(runes.primary, 3) && text(runes.secondary))) delete slot.runes;
+          usable[id] = slot;
+        }
+        return usable;
       }
 
       function getCustomBuildSlot(champObj, lane, slotId) {
@@ -3240,7 +3257,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.34.0';
+      const CURRENT_OTA_ENGINE_VER = '4.34.1';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -3721,6 +3738,7 @@
         scenarios.forEach(sc => {
           const r = previewCounterBuild(champObj, sc.mode, roleKey);
           (r.runeSwaps || []).forEach(sw => {
+            if (sw.fromProfile) return; // A preference is not an answer to a matchup.
             const key = `${sc.mode}:${sw.oldRune}->${sw.newRune}`;
             if (!seen.has(key)) {
               seen.add(key);
@@ -5396,7 +5414,7 @@
           else if (!slot || slot.locked) tradeoffs.push('Preferred Legend rune cannot replace a non-Legend or locked counter rune.');
           else {
             // Use the existing slot legality + measured loss guard; never rewrite a defensive secondary rune.
-            const result = ctx.applyCounterRune(desired, 'Playstyle preference: ' + desired + '; existing core/counter protection applies.');
+            const result = ctx.applyCounterRune(desired, 'Playstyle preference: ' + desired + '; existing core/counter protection applies.', { fromProfile: true });
             if (result.status === 'swapped') {
               changes.push(from + ' → ' + desired);
               for (let i = 0; i < notes.length; i++) notes[i] = notes[i].replace('; Rune: Legend: Bloodline active', '');
@@ -5847,7 +5865,7 @@
         // - If targetRune belongs to primaryTree -> swaps exact slot (0, 1, or 2) in Primary Tree if unlocked
         // - Otherwise -> swaps Secondary Rune if unlocked
         // - A page that measurably wins less than the current one is only made when the match clearly needs it
-        const applyCounterRune = (targetRune, reason, { isNeeded = false } = {}) => {
+        const applyCounterRune = (targetRune, reason, { isNeeded = false, fromProfile = false } = {}) => {
           const pIdx = primaryRunesObj.findIndex(r => r.name === targetRune);
           if (pIdx !== -1) {
             primaryRunesObj[pIdx].locked = true;
@@ -5871,7 +5889,7 @@
             slotObj.swapped = targetRune !== slotObj.orig;
             slotObj.locked = true;
             slotObj.reason = reason;
-            runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'primary', slotIdx: meta.slot });
+            runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'primary', slotIdx: meta.slot, ...(fromProfile ? { fromProfile } : {}) });
             return { status: 'swapped', oldRune: old, newRune: targetRune };
           } else {
             if (secondaryRuneObj.locked) return { status: 'locked', oldRune: null, newRune: targetRune };
@@ -5880,7 +5898,7 @@
             secondaryRuneObj.swapped = targetRune !== secondaryRuneObj.orig;
             secondaryRuneObj.locked = true;
             secondaryRuneObj.reason = reason;
-            runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'secondary' });
+            runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'secondary', ...(fromProfile ? { fromProfile } : {}) });
             return { status: 'swapped', oldRune: old, newRune: targetRune };
           }
         };
@@ -7998,7 +8016,15 @@
 
         grid.innerHTML = list.map(c => {
           const displayLane = isAllOrFav ? (c.lanes[0] || '') : state.laneFilter;
-          const b = getEffectiveBuild(c, displayLane === c.lanes[0] ? 'primary' : displayLane, displayLane);
+          const role = displayLane === c.lanes[0] ? 'primary' : displayLane;
+          const loadout = getEffectiveBuild(c, role, displayLane);
+          // Use the same neutral preview as the guide and Pin HUD for personalized cards.
+          const personal = profileEligible(c, loadout, displayLane, state.adcPlaystyle)
+            ? previewCounterBuild(c, 'base', role) : null;
+          const b = personal ? { ...loadout, core: personal.items.map(x => x.item),
+            bootT3: personal.bootT3, sustain: personal.sustainText } : loadout;
+          const canPersonalize = displayLane === 'Dragon' && (Boolean(personal) ||
+            (loadout.isCustom && profileEligible(c, getBaseBuild(c, role, displayLane), displayLane, {enabled:true})));
           const isCustomCard = Boolean(b && b.isCustom);
           const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
           const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
@@ -8034,10 +8060,10 @@
                 </div>
               </div>
 
-              ${isCustomCard ? `
+              ${isCustomCard || personal ? `
               <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
-                <span class="text-[11px] font-bold text-hexCyan truncate">★ Your saved build: ${escapeHtml(b.activeSlotLabel)}</span>
-                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" title="Show the WildRiftFire build. Your saved build is kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
+                <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.playstyle.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
+                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' and turn off Personalized for Dragon ADCs' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
               </div>` : ''}
               <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
                 <span class="w-4 h-4 rounded-full overflow-hidden border border-hexGold/70 bg-obsidian shrink-0 inline-block">${renderRuneImg(b.runes.keystone)}</span>
@@ -14843,9 +14869,9 @@
             if (inGuide) {
               state._preserveGuideScroll = true;
               renderGuideModal();
-              renderChampionGrid();
               renderDraftBoard();
             }
+            renderChampionGrid();
             refreshLiveAnalysisIfOpen();
             showToast('Personalized Counter active — saved custom builds are unchanged.');
           } else if (action === 'set-loadout-mode') {

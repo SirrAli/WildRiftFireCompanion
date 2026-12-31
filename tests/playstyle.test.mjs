@@ -251,3 +251,48 @@ test('one-time Base picker choices leave saved guide, custom slots and shared pr
     assert.deepEqual(engine.state,before);
   }
 });
+
+test('a personalized rune is shown on the rune page, not as a situational rune counter', () => {
+  const engine=loadEngine(readDatabase()), c=engine.CHAMPS().Vayne;
+  engine.state.adcPlaystyle=profile;
+  const cc=engine.previewCounterBuild(c,'cc');
+  assert.ok(cc.runeSwaps.some(x=>x.newRune==='Legend: Alacrity' && x.fromProfile));
+  const cards=engine.computeSituationalRuneCards(c);
+  assert.ok(cards.some(x=>x.mode==='cc' && x.newRune==='Perseverance'));
+  assert.ok(cards.some(x=>x.mode==='sustain' && x.newRune==='Second Wind'));
+  assert.ok(!cards.some(x=>x.newRune==='Legend: Alacrity'));
+});
+
+test('bad optional values fall back without losing valid custom choices or overwriting stored records', () => {
+  const engine=loadEngine(readDatabase()), c=engine.CHAMPS().Vayne, key='Vayne|Dragon';
+  const slots={
+    '1':{...structuredClone(c.build),name:9,core:[...c.build.core].reverse(),runes:{primary:[{},42,null]},spells:[null,2],skillOrder:6,bootT3:'Missing boots'},
+    '2':{...structuredClone(c.build),name:'Missing',core:['Not in the current database',...c.build.core.slice(1)]},
+    '3':{...structuredClone(c.build),name:'My build'}
+  };
+  engine.state.customBuilds[key]={slots};
+  const before=structuredClone(slots);
+  const one=engine.previewCounterBuild(c,'base','primary','1');
+  assert.deepEqual(names(one),slots['1'].core);
+  assert.deepEqual(one.primaryRunes,c.build.runes.primary);
+  assert.equal(one.bootT3,c.build.bootT3);
+  assert.deepEqual(one.activeBuildObj.spells,c.build.spells);
+  assert.equal(one.activeBuildObj.activeSlotLabel,'Custom 1');
+  assert.equal(one.activeBuildObj.customSlots['2'],undefined);
+  assert.equal(engine.previewCounterBuild(c,'base','primary','3').activeBuildObj.activeSlotLabel,'My build');
+  assert.deepEqual(engine.state.customBuilds[key].slots,before);
+});
+
+test('invalid profile data cannot disable counter protection, change lanes or replace a saved build',()=>{
+  const engine=loadEngine(readDatabase()), vayne=engine.CHAMPS().Vayne;
+  const original=engine.previewCounterBuild(vayne,'tanks');
+  for (const bad of [null,42,'yes',[],{enabled:'true'}, {attackSpeed:Infinity,enabled:0}]) {
+    engine.state.adcPlaystyle=bad;
+    assert.deepEqual(engine.previewCounterBuild(vayne,'tanks'),original);
+  }
+  engine.state.adcPlaystyle={enabled:true,preserveCounterItems:false,attackSpeed:999,kiting:-50,
+    sustainedDps:NaN,survivability:Infinity,legendRune:'unknown'};
+  const result=engine.previewCounterBuild(vayne,'tanks');
+  original.items.forEach((x,i)=>{if(x.locked||x.swapped)assert.equal(result.items[i].item,x.item)});
+  assert.equal(engine.previewCounterBuild(vayne,'base','Baron').playstyle,null);
+});

@@ -241,7 +241,7 @@ function addSwapTools(ctx) {
   // - If targetRune belongs to primaryTree -> swaps exact slot (0, 1, or 2) in Primary Tree if unlocked
   // - Otherwise -> swaps Secondary Rune if unlocked
   // - A page that measurably wins less than the current one is only made when the match clearly needs it
-  const applyCounterRune = (targetRune, reason, { isNeeded = false } = {}) => {
+  const applyCounterRune = (targetRune, reason, { isNeeded = false, fromProfile = false } = {}) => {
     const pIdx = primaryRunesObj.findIndex(r => r.name === targetRune);
     if (pIdx !== -1) {
       primaryRunesObj[pIdx].locked = true;
@@ -265,7 +265,7 @@ function addSwapTools(ctx) {
       slotObj.swapped = targetRune !== slotObj.orig;
       slotObj.locked = true;
       slotObj.reason = reason;
-      runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'primary', slotIdx: meta.slot });
+      runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'primary', slotIdx: meta.slot, ...(fromProfile ? { fromProfile } : {}) });
       return { status: 'swapped', oldRune: old, newRune: targetRune };
     } else {
       if (secondaryRuneObj.locked) return { status: 'locked', oldRune: null, newRune: targetRune };
@@ -274,7 +274,7 @@ function addSwapTools(ctx) {
       secondaryRuneObj.swapped = targetRune !== secondaryRuneObj.orig;
       secondaryRuneObj.locked = true;
       secondaryRuneObj.reason = reason;
-      runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'secondary' });
+      runeSwaps.push({ oldRune: old, newRune: targetRune, reason, slotType: 'secondary', ...(fromProfile ? { fromProfile } : {}) });
       return { status: 'swapped', oldRune: old, newRune: targetRune };
     }
   };

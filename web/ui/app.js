@@ -1461,9 +1461,9 @@ async function initApp() {
       if (inGuide) {
         state._preserveGuideScroll = true;
         renderGuideModal();
-        renderChampionGrid();
         renderDraftBoard();
       }
+      renderChampionGrid();
       refreshLiveAnalysisIfOpen();
       showToast('Personalized Counter active — saved custom builds are unchanged.');
     } else if (action === 'set-loadout-mode') {

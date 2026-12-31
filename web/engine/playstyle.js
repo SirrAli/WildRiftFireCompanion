@@ -272,7 +272,7 @@ function personalizeCounterBuild(ctx) {
     else if (!slot || slot.locked) tradeoffs.push('Preferred Legend rune cannot replace a non-Legend or locked counter rune.');
     else {
       // Use the existing slot legality + measured loss guard; never rewrite a defensive secondary rune.
-      const result = ctx.applyCounterRune(desired, 'Playstyle preference: ' + desired + '; existing core/counter protection applies.');
+      const result = ctx.applyCounterRune(desired, 'Playstyle preference: ' + desired + '; existing core/counter protection applies.', { fromProfile: true });
       if (result.status === 'swapped') {
         changes.push(from + ' → ' + desired);
         for (let i = 0; i < notes.length; i++) notes[i] = notes[i].replace('; Rune: Legend: Bloodline active', '');

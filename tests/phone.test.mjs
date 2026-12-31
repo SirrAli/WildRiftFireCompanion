@@ -142,6 +142,9 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             openGuideModal('Vayne');
             press('[data-action="enable-adc-playstyle"]');
             if(get('[data-adc-family]')?.textContent!=='On-Hit'||visibleItems()[1]!=='Blade of the Ruined King') throw Error('Vayne guide order');
+            const card=()=>document.querySelector('#champion-grid [data-action="open-guide"][data-champ="Vayne"]');
+            const cardItems=()=>Array.from(card().querySelectorAll('[data-item]'), x=>x.dataset.item).slice(0,5);
+            if(cardItems().join()!==visibleItems().join()||!card().textContent.includes('Personalized')) throw Error('guide card differs from the pinned order');
             const prefs=get('[data-adc-playstyle-form]');
             prefs.closest('details').open=true;
             if(prefs.querySelector('[data-adc-weight="kiting"]').value!=='80') throw Error('Draft weights not shared');
@@ -153,8 +156,11 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
               const expected=previewCounterBuild(champ,mode.id).items.map(x=>x.item);
               if(!get('[data-adc-family]')||JSON.stringify(visibleItems())!==JSON.stringify(expected)) throw Error('guide mismatch '+mode.id);
             }
+            press('[data-swap="base"]');
             press('[data-mode="1"]');
             if(get('[data-adc-family]')||getActiveLoadoutMode('Vayne','Dragon')!=='1') throw Error('custom slot ignored');
+            card().querySelector('[data-mode="base"]').click();
+            if(cardItems().join()!==visibleItems().join()||card().textContent.includes('Personalized')) throw Error('Show Base kept the profile active');
             press('[data-guide-base="true"]');
             if(state.adcPlaystyle.enabled||get('[data-adc-family]')) throw Error('Base failed');
             press('[data-action="enable-adc-playstyle"]');
@@ -171,8 +177,9 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           {
             const v=CHAMPS_BY_NAME.Vayne;
             const key=getCustomBuildKey('Vayne','Dragon');
-            const slot={...v.build,name:'My own',core:[...v.build.core].reverse()};
-            state.customBuilds[key]={slots:{'2':slot}};
+            const slot={...v.build,name:'A & B "ADC" <Duo>',core:[...v.build.core].reverse(),runes:{primary:[{},42,null]}};
+            const stale={...v.build,core:['Retired item',...v.build.core.slice(1)]};
+            state.customBuilds[key]={slots:{'2':slot,'3':stale}};
             state.loadoutModes[key]='2';
             saveCustomBuilds();
             const saved=()=>[PLAYSTYLE_KEY,'wrf_loadout_modes_v1','wrf_custom_builds_v1'].map(k=>localStorage.getItem(k)).join('|');
@@ -186,6 +193,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
               if(previous!==state.hudData||!menu.clientWidth||menu.scrollWidth>menu.clientWidth+1) throw Error('Base picker display');
               const options=()=>Array.from(menu.querySelectorAll('[data-choice]'),x=>x.dataset.choice).join();
               if(options()!=='base,personalized,2') throw Error('HUD choices '+options());
+              if(!menu.querySelector('[data-choice="2"] strong').textContent.includes(slot.name)||menu.querySelector('duo')) throw Error('custom label did not render as plain text');
               if(mode==='base'){
                 menu.querySelector('[data-lane="Baron"]').click();
                 if(options()!=='base') throw Error('lane leaked custom slots');
