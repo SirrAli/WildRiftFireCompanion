@@ -7,6 +7,12 @@ function counterHealing(ctx) {
   // 1. vs Healing (Anti-Heal / Grievous Wounds — never doubles existing Anti-Heal e.g. Urgot Thornmail)
   if (threatSet.has('healing')) {
     const parts = [];
+    if (ctx.onHitPreset) {
+      const r = placeCounterItem(ON_HIT_ANTI_HEAL, '50% Grievous Wounds; Terminus stays fixed in Slot #4.', [4]);
+      if (r.status === 'swapped') notes.push(`vs Healing: Swapped ${ON_HIT_FLEX} → ${ON_HIT_ANTI_HEAL} (Slot #5; Terminus protected).`);
+      else if (r.status !== 'kept') notes.push('On-Hit: Chempunk Chainsword unavailable; fixed core preserved.');
+      return;
+    }
     const existingGwIdx = items.findIndex(x => isWrfAntiHeal(x.item));
     if (existingGwIdx !== -1) {
       items[existingGwIdx].locked = true;

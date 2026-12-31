@@ -67,7 +67,7 @@ function addSwapTools(ctx) {
   }
 
   const cores = champObj.measured?.[activeLane]?.cores;
-  const measuredStarts = cores?.length ? mergeCoreOrders(cores) : null;
+  const measuredStarts = !ctx.onHitPreset && cores?.length ? mergeCoreOrders(cores) : null;
   /** Points the build's first three items lose with `third` as the last of them; null when not measured. */
   const startLoss = (third) => {
     const start = items.slice(0, 3).map(x => x.item);
@@ -81,6 +81,7 @@ function addSwapTools(ctx) {
    * -1 when there is none.
    */
   const findBetterThird = () => {
+    if (ctx.onHitPreset) return -1;
     const later = [3, 4].filter(idx => items[idx]).map(idx => ({ idx, item: items[idx].item, loss: startLoss(items[idx].item) }));
     const measured = later
       .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
@@ -94,6 +95,13 @@ function addSwapTools(ctx) {
     const existingIdx = items.findIndex(x => x.item === itemName);
     if (existingIdx !== -1) {
       return { status: 'kept', idx: existingIdx, oldItem: null };
+    }
+    if (ctx.onHitPreset) {
+      const idx = 4, slot = items[idx];
+      if (!validOnHitFlex(itemName)) return {status:'exclusive_conflict',idx:-1,oldItem:null};
+      if (slot.locked) return {status:'full',idx:-1,oldItem:null};
+      items[idx] = {item:itemName, origItem:ON_HIT_FLEX, swapped:itemName!==ON_HIT_FLEX, locked:true, reason};
+      return {status:'swapped',idx,oldItem:slot.item};
     }
     const isCounter = (x) => !b.core.includes(x.item) && !SUPPORT_STARTER_ITEMS.has(x.item);
     const buildIsFull = isCounter({ item: itemName }) && items.filter(isCounter).length >= MAX_COUNTER_ITEMS;
@@ -210,6 +218,7 @@ function addSwapTools(ctx) {
   // The slot that the guide itself gives up for an item.
   const guideSlots = new Map();
   const answerThreat = (threat, item, reason, order) => {
+    if (ctx.onHitPreset) return {item, reason, order:[4]};
     const [from, to] = (!b.isCustom && b.situational?.[threat]) || [];
     if (!to || !ITEMS_BY_NAME[to]) return { item, reason, order };
     const conflict = findWrfExclusiveConflictIdx(to, items.map(x => x.item));

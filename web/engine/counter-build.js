@@ -36,7 +36,7 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
     // The build before any counter, which the reasons compare with.
     activeBuildObj: b, strategy: ctx.strategy || null,
     items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
-    bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
+    bootWhy, runeWhy, buildConfidence: ctx.onHitPreset ? null : rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
     keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
     runeSwapped, runeSwaps, runeSwapLabel,
     spellsObj, spellSwapped,

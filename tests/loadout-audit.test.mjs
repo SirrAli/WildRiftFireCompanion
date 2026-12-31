@@ -16,7 +16,7 @@ test('all champion lanes and loadouts consistently resolve in guide, temporary H
     const slots=Object.fromEntries(['1','2','3'].map(id=>[id,{...structuredClone(base),name:'Test '+id,core:base.core.slice(Number(id)).concat(base.core.slice(0,Number(id)))}]));
     E.state.customBuilds[key]={slots};
     const original=structuredClone(slots);
-    for(const mode of modes)for(const choice of ['base','1','2','3',...(lane==='Dragon'?['personalized']:[])]) {
+    for(const mode of modes)for(const choice of ['base','1','2','3',...(lane==='Dragon'?['personalized','onhit']:[])]) {
       E.state.loadoutModes[key]=choice;
       const label=champ.name+'/'+lane+'/'+mode+'/'+choice;
       const a=E.previewCounterBuild(champ,mode,role),b=E.previewCounterBuild(champ,mode,role,choice);
@@ -36,6 +36,10 @@ test('all champion lanes and loadouts consistently resolve in guide, temporary H
       assert.ok(!core.some((n,i)=>E.findWrfExclusiveConflict(n,core,i)),label+' conflicting items');
       if(choice==='personalized'&&a.playstyle)personal++;
       else if(choice==='personalized')assert.equal(a.activeBuildObj.loadoutMode,'base',label);
+      else if(choice==='onhit'){
+        assert.equal(a.playstyle,null,label);
+        assert.equal(a.activeBuildObj.loadoutMode,E.canUseOnHitLane(champ,lane)?'onhit':'base',label);
+      }
       else if(choice==='base')assert.equal(a.playstyle,null,label);
       else {
         assert.equal(a.playstyle,null,label);
@@ -62,7 +66,7 @@ test('actual draft snapshots respect all saved selections and retain the ranking
     E.state.customBuilds[key]={slots:Object.fromEntries(['1','2','3'].map(id=>[id,{...structuredClone(base),name:'Test '+id}]))};
     E.state.loadoutModes[key]='base';
     const original=E.computeLocalAnalysis();
-    for(const choice of ['base','personalized','1','2','3']){
+    for(const choice of ['base','personalized','onhit','1','2','3']){
       E.state.loadoutModes[key]=choice;
       const r=E.computeLocalAnalysis();
       assert.equal(r.champ.name,hero.name);

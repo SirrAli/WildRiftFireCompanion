@@ -1,4 +1,18 @@
 const CUSTOM_SLOT_IDS = ['1', '2', '3'];
+const ON_HIT_CORE = Object.freeze(['Kraken Slayer', 'Blade of the Ruined King', "Guinsoo's Rageblade", 'Terminus']);
+const ON_HIT_FLEX = "Wit's End";
+const ON_HIT_ANTI_HEAL = 'Chempunk Chainsword';
+
+// One shared legality rule for automatic counters, spares and manual swaps.
+function validOnHitFlex(name) {
+  return !ON_HIT_CORE.includes(name) && !SUPPORT_STARTER_ITEMS.has(name)
+    && (!isWrfAntiHeal(name) || name === ON_HIT_ANTI_HEAL)
+    && validCustomCore([...ON_HIT_CORE, name]);
+}
+function canUseOnHitLane(champ, lane) {
+  return Boolean(champ?.lanes?.includes(lane) && canPersonalizeLane(champ, lane)
+    && validOnHitFlex(ON_HIT_FLEX));
+}
 
 function isValidBuildRecord(obj) {
   return Boolean(obj && typeof obj === 'object' && Array.isArray(obj.core) && obj.core.length === 5);
@@ -40,7 +54,7 @@ function normalizeAllCustomBuilds(mapObj) {
 }
 
 function normalizeLoadoutModeVal(v) {
-  if (v === 'personalized' || v === '1' || v === '2' || v === '3') return v;
+  if (v === 'onhit' || v === 'personalized' || v === '1' || v === '2' || v === '3') return v;
   if (v === 'custom') return '1';
   return 'base';
 }
@@ -94,6 +108,7 @@ function getActiveLoadoutMode(champName, lane, profile = state.adcPlaystyle, req
   const raw = requested || state.loadoutModes[key];
   const mode = raw == null ? (normalizeAdcPlaystyle(profile).enabled && lane === 'Dragon' ? 'personalized' : 'base')
     : normalizeLoadoutModeVal(raw);
+  if (mode === 'onhit') return canUseOnHitLane(CHAMPS_BY_NAME[champName], lane) ? mode : 'base';
   if (mode === 'personalized') return lane === 'Dragon' ? mode : 'base';
   if (CUSTOM_SLOT_IDS.includes(mode) && getCustomSlotsFor(champName, lane)[mode]) return mode;
   return 'base';

@@ -40,7 +40,7 @@ function findUsefulItems(ctx) {
 /** Replaces the later items of the usual build that this enemy team gives nothing to do. */
 function replaceIdleItems(ctx) {
   const { b, items, placeCounterItem, notes } = ctx;
-  if (b.isCustom) return;
+  if (b.isCustom || ctx.onHitPreset) return;
   for (let idx = items.length - 1; idx >= 2; idx--) {
     const { item: idle, locked } = items[idx];
     if (!b.core.includes(idle) || !isIdleItem(ctx, idle)) continue;

@@ -105,6 +105,13 @@ function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '',
   const slots = getCustomSlotsFor(champObj.name, resolvedLane);
   const hasCustom = Object.keys(slots).length > 0;
   const activeMode = getActiveLoadoutMode(champObj.name, resolvedLane, state.adcPlaystyle, loadoutMode);
+  if (activeMode === 'onhit') {
+    const preset = {...base, core:[...ON_HIT_CORE, ON_HIT_FLEX], source:'On-Hit · Player preset',
+      isCustom:false, hasCustomLoadout:hasCustom, loadoutMode:'onhit', activeSlot:'onhit',
+      activeSlotLabel:'On-Hit', customSlots:slots, situational:{}, measuredNotes:null};
+    preset.sustain = computeCustomSustainSummary(preset);
+    return preset;
+  }
   const custom = activeMode !== 'base' ? slots[activeMode] : null;
   if (!custom) {
     return {
@@ -163,6 +170,7 @@ function getClassGroup(arch) {
 function inferEffectiveBuildProfile(champObj, bObj, activeLane = '') {
   const baseArch = champObj?.archetype || 'Crit';
   const baseGroup = getClassGroup(baseArch);
+  if (bObj?.loadoutMode === 'onhit') return {archetype:'On-Hit', group:'ADC', switched:false};
   if (!bObj || !Array.isArray(bObj.core) || !bObj.core.length) {
     return { archetype: baseArch, group: baseGroup, switched: false };
   }

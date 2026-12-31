@@ -15,7 +15,10 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
   if (lock?.loadoutMode && lock.loadoutMode !== mode) draftCtx.strategyLock = null;
   ctx.draftCtx = draftCtx;
   let b = getEffectiveBuild(champObj, roleKey, activeLane, mode, base);
-  if (!b.isCustom && activeLane === 'Dragon' && draftCtx?.strategyLock && lock.champ === champObj.name && lock.lane === activeLane
+  ctx.onHitPreset = b.loadoutMode === 'onhit';
+  if (ctx.onHitPreset) {
+    ctx.strategy = 'On-Hit: items 1–4 are fixed in order; only item 5 can counter the enemy.';
+  } else if (!b.isCustom && activeLane === 'Dragon' && draftCtx?.strategyLock && lock.champ === champObj.name && lock.lane === activeLane
       && lock.team === (draftCtx.enemies || []).map(e => e.name).sort().join()
       && Array.isArray(lock.core) && lock.core.length === 5 && new Set(lock.core).size === 5 && sameNames(lock.core, b.core)) {
     b = { ...b, core: lock.core.slice(), measuredNotes: (b.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
@@ -29,12 +32,12 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
   const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
   const effArchetype = buildProfile.archetype;
   const group = buildProfile.group;
-  const items = b.core.map(name => ({
+  const items = b.core.map((name,idx) => ({
     item: name,
     origItem: name,
     swapped: false,
-    locked: false,
-    reason: ''
+    locked: ctx.onHitPreset && idx < 4,
+    reason: ctx.onHitPreset && idx < 4 ? 'Fixed On-Hit core · Slot #' + (idx+1) : ''
   }));
   ctx.bootT2 = b.bootT2;
   ctx.bootT3 = b.bootT3;

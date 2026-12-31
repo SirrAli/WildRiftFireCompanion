@@ -109,7 +109,7 @@ function adaptToDraft(ctx) {
               (antiHealItem ? 'Plan ' + antiHealItem + ' according to the recommended build order.' : 'Reassess anti-heal if enemy healing remains decisive.'));
           } else {
             notes.push('Bot Spell Sync (' + allyPartner.name + ' • ' + allySecondSpell + '): No ally Ignite. ' +
-              (componentHint ? componentHint + ' if early healing is decisive.' : antiHealItem ? 'Consider completing ' + antiHealItem + ' earlier if needed.' : 'Consider an anti-heal item suited to your build if healing remains decisive.'));
+              (componentHint ? componentHint + ' if early healing is decisive.' : antiHealItem && !ctx.onHitPreset ? 'Consider completing ' + antiHealItem + ' earlier if needed.' : 'Consider an anti-heal item suited to your build if healing remains decisive.'));
           }
         } else if (allyHasHeal && !myHasHeal && !threatSet.has('burst')) {
           const secondSp = spellsObj.find(s => s.name !== 'Flash')?.name || 'Barrier';

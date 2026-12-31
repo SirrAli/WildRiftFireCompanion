@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.35.1 -->
+<!-- OTA_ENGINE_VER: 4.36.0 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.35.1 </title>
+  <title>Wild Rift Fire Companion v4.36.0 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -2499,6 +2499,20 @@
       }
 
       const CUSTOM_SLOT_IDS = ['1', '2', '3'];
+      const ON_HIT_CORE = Object.freeze(['Kraken Slayer', 'Blade of the Ruined King', "Guinsoo's Rageblade", 'Terminus']);
+      const ON_HIT_FLEX = "Wit's End";
+      const ON_HIT_ANTI_HEAL = 'Chempunk Chainsword';
+
+      // One shared legality rule for automatic counters, spares and manual swaps.
+      function validOnHitFlex(name) {
+        return !ON_HIT_CORE.includes(name) && !SUPPORT_STARTER_ITEMS.has(name)
+          && (!isWrfAntiHeal(name) || name === ON_HIT_ANTI_HEAL)
+          && validCustomCore([...ON_HIT_CORE, name]);
+      }
+      function canUseOnHitLane(champ, lane) {
+        return Boolean(champ?.lanes?.includes(lane) && canPersonalizeLane(champ, lane)
+          && validOnHitFlex(ON_HIT_FLEX));
+      }
 
       function isValidBuildRecord(obj) {
         return Boolean(obj && typeof obj === 'object' && Array.isArray(obj.core) && obj.core.length === 5);
@@ -2540,7 +2554,7 @@
       }
 
       function normalizeLoadoutModeVal(v) {
-        if (v === 'personalized' || v === '1' || v === '2' || v === '3') return v;
+        if (v === 'onhit' || v === 'personalized' || v === '1' || v === '2' || v === '3') return v;
         if (v === 'custom') return '1';
         return 'base';
       }
@@ -2594,6 +2608,7 @@
         const raw = requested || state.loadoutModes[key];
         const mode = raw == null ? (normalizeAdcPlaystyle(profile).enabled && lane === 'Dragon' ? 'personalized' : 'base')
           : normalizeLoadoutModeVal(raw);
+        if (mode === 'onhit') return canUseOnHitLane(CHAMPS_BY_NAME[champName], lane) ? mode : 'base';
         if (mode === 'personalized') return lane === 'Dragon' ? mode : 'base';
         if (CUSTOM_SLOT_IDS.includes(mode) && getCustomSlotsFor(champName, lane)[mode]) return mode;
         return 'base';
@@ -3294,7 +3309,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.35.1';
+      const CURRENT_OTA_ENGINE_VER = '4.36.0';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4991,6 +5006,13 @@
         const slots = getCustomSlotsFor(champObj.name, resolvedLane);
         const hasCustom = Object.keys(slots).length > 0;
         const activeMode = getActiveLoadoutMode(champObj.name, resolvedLane, state.adcPlaystyle, loadoutMode);
+        if (activeMode === 'onhit') {
+          const preset = {...base, core:[...ON_HIT_CORE, ON_HIT_FLEX], source:'On-Hit · Player preset',
+            isCustom:false, hasCustomLoadout:hasCustom, loadoutMode:'onhit', activeSlot:'onhit',
+            activeSlotLabel:'On-Hit', customSlots:slots, situational:{}, measuredNotes:null};
+          preset.sustain = computeCustomSustainSummary(preset);
+          return preset;
+        }
         const custom = activeMode !== 'base' ? slots[activeMode] : null;
         if (!custom) {
           return {
@@ -5049,6 +5071,7 @@
       function inferEffectiveBuildProfile(champObj, bObj, activeLane = '') {
         const baseArch = champObj?.archetype || 'Crit';
         const baseGroup = getClassGroup(baseArch);
+        if (bObj?.loadoutMode === 'onhit') return {archetype:'On-Hit', group:'ADC', switched:false};
         if (!bObj || !Array.isArray(bObj.core) || !bObj.core.length) {
           return { archetype: baseArch, group: baseGroup, switched: false };
         }
@@ -5122,6 +5145,7 @@
 
       /** What the unchanged parts of this build rest on: the player, the guide, or a guide for another lane. */
       function buildOrigin(champObj, build, lane) {
+        if (build.loadoutMode === 'onhit') return byPlayer('from your On-Hit preset', 'On-Hit preset');
         if (build.isCustom) return byPlayer('from your saved build', 'Your build');
         if (!build.verified) return { source: 'estimate', text: 'our own template, there is no guide', short: 'Template' };
         if (!hasLaneGuide(champObj, lane)) {
@@ -5133,7 +5157,7 @@
       /** Adds `why` to every item: what it answers in this draft, if anything, and what it rests on. */
       function explainItems(items, champObj, build, lane) {
         const measured = champObj.measured?.[lane];
-        const core = findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
+        const core = build.loadoutMode === 'onhit' ? null : findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
         const origin = buildOrigin(champObj, build, lane);
         const guideCore = getBaseDefaultBuild(champObj, lane === champObj.lanes?.[0] ? 'primary' : lane, lane)?.core || [];
         // No better start was found; a start the player or a counter changed is another matter.
@@ -5144,7 +5168,7 @@
           else if (core && i < 3) {
             basis = { source: 'games', text: `the first three items together won ${core.win.toFixed(1)}% in Diamond+ games, this champion's average start ${core.average.toFixed(1)}%${kept ? '. No start that fits this build has clearly won more, so it stays' : ''}`, short: `Core wins ${core.win.toFixed(1)}%`, losing: core.losing, kept };
           } else if (slot.swapped || !build.core.includes(slot.item)) basis = OWN_RULE;
-          else if (!build.isCustom && !guideCore.includes(slot.item)) {
+          else if (build.loadoutMode !== 'onhit' && !build.isCustom && !guideCore.includes(slot.item)) {
             basis = { source: 'games', thin: true, text: 'comes from three items that won more in Diamond+ games', short: 'Strong core' };
           }
           return { ...slot, why: { answers: slot.byPlayer || !slot.swapped ? '' : slot.reason, basis } };
@@ -5614,7 +5638,10 @@
         if (lock?.loadoutMode && lock.loadoutMode !== mode) draftCtx.strategyLock = null;
         ctx.draftCtx = draftCtx;
         let b = getEffectiveBuild(champObj, roleKey, activeLane, mode, base);
-        if (!b.isCustom && activeLane === 'Dragon' && draftCtx?.strategyLock && lock.champ === champObj.name && lock.lane === activeLane
+        ctx.onHitPreset = b.loadoutMode === 'onhit';
+        if (ctx.onHitPreset) {
+          ctx.strategy = 'On-Hit: items 1–4 are fixed in order; only item 5 can counter the enemy.';
+        } else if (!b.isCustom && activeLane === 'Dragon' && draftCtx?.strategyLock && lock.champ === champObj.name && lock.lane === activeLane
             && lock.team === (draftCtx.enemies || []).map(e => e.name).sort().join()
             && Array.isArray(lock.core) && lock.core.length === 5 && new Set(lock.core).size === 5 && sameNames(lock.core, b.core)) {
           b = { ...b, core: lock.core.slice(), measuredNotes: (b.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
@@ -5628,12 +5655,12 @@
         const buildProfile = inferEffectiveBuildProfile(champObj, b, activeLane);
         const effArchetype = buildProfile.archetype;
         const group = buildProfile.group;
-        const items = b.core.map(name => ({
+        const items = b.core.map((name,idx) => ({
           item: name,
           origItem: name,
           swapped: false,
-          locked: false,
-          reason: ''
+          locked: ctx.onHitPreset && idx < 4,
+          reason: ctx.onHitPreset && idx < 4 ? 'Fixed On-Hit core · Slot #' + (idx+1) : ''
         }));
         ctx.bootT2 = b.bootT2;
         ctx.bootT3 = b.bootT3;
@@ -5862,7 +5889,7 @@
         }
 
         const cores = champObj.measured?.[activeLane]?.cores;
-        const measuredStarts = cores?.length ? mergeCoreOrders(cores) : null;
+        const measuredStarts = !ctx.onHitPreset && cores?.length ? mergeCoreOrders(cores) : null;
         /** Points the build's first three items lose with `third` as the last of them; null when not measured. */
         const startLoss = (third) => {
           const start = items.slice(0, 3).map(x => x.item);
@@ -5876,6 +5903,7 @@
          * -1 when there is none.
          */
         const findBetterThird = () => {
+          if (ctx.onHitPreset) return -1;
           const later = [3, 4].filter(idx => items[idx]).map(idx => ({ idx, item: items[idx].item, loss: startLoss(items[idx].item) }));
           const measured = later
             .filter(x => x.loss !== null && x.loss <= COUNTER_START_MAX_LOSS)
@@ -5889,6 +5917,13 @@
           const existingIdx = items.findIndex(x => x.item === itemName);
           if (existingIdx !== -1) {
             return { status: 'kept', idx: existingIdx, oldItem: null };
+          }
+          if (ctx.onHitPreset) {
+            const idx = 4, slot = items[idx];
+            if (!validOnHitFlex(itemName)) return {status:'exclusive_conflict',idx:-1,oldItem:null};
+            if (slot.locked) return {status:'full',idx:-1,oldItem:null};
+            items[idx] = {item:itemName, origItem:ON_HIT_FLEX, swapped:itemName!==ON_HIT_FLEX, locked:true, reason};
+            return {status:'swapped',idx,oldItem:slot.item};
           }
           const isCounter = (x) => !b.core.includes(x.item) && !SUPPORT_STARTER_ITEMS.has(x.item);
           const buildIsFull = isCounter({ item: itemName }) && items.filter(isCounter).length >= MAX_COUNTER_ITEMS;
@@ -6005,6 +6040,7 @@
         // The slot that the guide itself gives up for an item.
         const guideSlots = new Map();
         const answerThreat = (threat, item, reason, order) => {
+          if (ctx.onHitPreset) return {item, reason, order:[4]};
           const [from, to] = (!b.isCustom && b.situational?.[threat]) || [];
           if (!to || !ITEMS_BY_NAME[to]) return { item, reason, order };
           const conflict = findWrfExclusiveConflictIdx(to, items.map(x => x.item));
@@ -6110,6 +6146,12 @@
         // 1. vs Healing (Anti-Heal / Grievous Wounds — never doubles existing Anti-Heal e.g. Urgot Thornmail)
         if (threatSet.has('healing')) {
           const parts = [];
+          if (ctx.onHitPreset) {
+            const r = placeCounterItem(ON_HIT_ANTI_HEAL, '50% Grievous Wounds; Terminus stays fixed in Slot #4.', [4]);
+            if (r.status === 'swapped') notes.push(`vs Healing: Swapped ${ON_HIT_FLEX} → ${ON_HIT_ANTI_HEAL} (Slot #5; Terminus protected).`);
+            else if (r.status !== 'kept') notes.push('On-Hit: Chempunk Chainsword unavailable; fixed core preserved.');
+            return;
+          }
           const existingGwIdx = items.findIndex(x => isWrfAntiHeal(x.item));
           if (existingGwIdx !== -1) {
             items[existingGwIdx].locked = true;
@@ -6636,7 +6678,7 @@
       /** Replaces the later items of the usual build that this enemy team gives nothing to do. */
       function replaceIdleItems(ctx) {
         const { b, items, placeCounterItem, notes } = ctx;
-        if (b.isCustom) return;
+        if (b.isCustom || ctx.onHitPreset) return;
         for (let idx = items.length - 1; idx >= 2; idx--) {
           const { item: idle, locked } = items[idx];
           if (!b.core.includes(idle) || !isIdleItem(ctx, idle)) continue;
@@ -6738,7 +6780,7 @@
           answer.locked = true;
           return;
         }
-        const names = byClass[group] || [];
+        const names = ctx.onHitPreset && need === 'healing' ? [ON_HIT_ANTI_HEAL] : byClass[group] || [];
         const picks = names.map(name => ({ item: name, reason: GUIDE_SWAP_REASONS[name] || reason, order: [4, 3, 2] }));
         if (picks.length) picks.unshift(answerThreat(need, names[0], picks[0].reason, picks[0].order));
         for (const pick of picks) {
@@ -6804,7 +6846,9 @@
         ctx.answerOpenNeeds = () => [...active].sort((a, z) => rank(z) - rank(a))
           .filter(need => !ctx.items.some(x => ANSWERS_LEFT[need].isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')))
           .forEach(need => answerIfOpen(ctx, need));
-        [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
+        // Healing takes the single flex slot whenever it is an active threat.
+        if (ctx.onHitPreset && threatSet.has('healing')) counterHealing(ctx);
+        [...stages.filter(([fn]) => !ctx.onHitPreset || fn !== counterHealing), ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
         if (spellNote) ctx.notes.push(spellNote);
         ctx.notes.push(...chooseRunes(ctx));
         addMoreVsTanks(ctx);
@@ -7513,7 +7557,7 @@
                     (antiHealItem ? 'Plan ' + antiHealItem + ' according to the recommended build order.' : 'Reassess anti-heal if enemy healing remains decisive.'));
                 } else {
                   notes.push('Bot Spell Sync (' + allyPartner.name + ' • ' + allySecondSpell + '): No ally Ignite. ' +
-                    (componentHint ? componentHint + ' if early healing is decisive.' : antiHealItem ? 'Consider completing ' + antiHealItem + ' earlier if needed.' : 'Consider an anti-heal item suited to your build if healing remains decisive.'));
+                    (componentHint ? componentHint + ' if early healing is decisive.' : antiHealItem && !ctx.onHitPreset ? 'Consider completing ' + antiHealItem + ' earlier if needed.' : 'Consider an anti-heal item suited to your build if healing remains decisive.'));
                 }
               } else if (allyHasHeal && !myHasHeal && !threatSet.has('burst')) {
                 const secondSp = spellsObj.find(s => s.name !== 'Flash')?.name || 'Barrier';
@@ -7781,6 +7825,7 @@
 
           const hasActiveInBuild = curNames.some(nm => isWrfActiveItem(nm));
           const pickSpareTargetSlot = (candName) => {
+            if (ctx.onHitPreset) return validOnHitFlex(candName) ? 4 : -1;
             // Wild Rift allows only 1 Active item: never show a 2nd Active item in FLEX HUD once an Active is in the build!
             if (isWrfActiveItem(candName) && hasActiveInBuild) return -1;
             const exclIdx = findWrfExclusiveConflictIdx(candName, curNames);
@@ -7900,7 +7945,8 @@
           if (healers.length >= 1 || needsAntiHeal) {
             const p = threatSet.has('healing') ? 90 : 78;
             const who = healers.length ? ` vs ${healers.map(e => e.name).join(', ')}` : '';
-            if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
+            if (ctx.onHitPreset) addSpare(p, ON_HIT_ANTI_HEAL, 'ANTI-HEAL', '50% Grievous Wounds; preserves Terminus' + who);
+            else if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
             else if (group === 'AD_MELEE') {
               addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
               addSpare(p - 4, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);
@@ -8061,7 +8107,7 @@
           // The build before any counter, which the reasons compare with.
           activeBuildObj: b, strategy: ctx.strategy || null,
           items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
-          bootWhy, runeWhy, buildConfidence: rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
+          bootWhy, runeWhy, buildConfidence: ctx.onHitPreset ? null : rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
           keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
           runeSwapped, runeSwaps, runeSwapLabel,
           spellsObj, spellSwapped,
@@ -8193,7 +8239,7 @@
           const b = {...result.activeBuildObj, core:result.items.map(x => x.item),
             bootT3:result.bootT3, sustain:result.sustainText, runes:{keystone:result.keystone}};
           const canPersonalize = canPersonalizeLane(c, displayLane);
-          const mode = personal ? 'personalized' : b.isCustom ? b.activeSlot : 'base';
+          const mode = b.loadoutMode;
           const isCustomCard = Boolean(b && b.isCustom);
           const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
           const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
@@ -8229,9 +8275,9 @@
                 </div>
               </div>
 
-              ${isCustomCard || personal ? `
+              ${isCustomCard || personal || mode === 'onhit' ? `
               <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
-                <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
+                <span class="text-[11px] font-bold text-hexCyan truncate">${mode === 'onhit' ? '⚔ On-Hit · 4 fixed + 1 flex' : personal ? '⚡ Personalized · ' + escapeHtml(personal.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
                 <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' for this champion and lane' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
               </div>` : `<span class="text-[10px] font-bold text-slate-400">Base ${escapeHtml(DB.patch)}</span>`}
               <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
@@ -8304,7 +8350,8 @@
         // Check the underlying lane build even if a custom slot currently changes its class.
         const canPersonalize = modalLane === 'Dragon' &&
           profileEligible(c, getBaseBuild(c, roleKey, modalLane), modalLane, { enabled: true });
-        const baseActive = !b.isCustom && !res.playstyle;
+        const baseActive = b.loadoutMode === 'base';
+        const onHitActive = b.loadoutMode === 'onhit';
         const extraLanes = (c.lanes || []).slice(1);
         const altKeys = Array.from(new Set([...(c.altBuilds ? Object.keys(c.altBuilds) : []), ...extraLanes])).filter(k => k !== c.lanes[0]);
         const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
@@ -8482,6 +8529,7 @@
                     <span class="text-[11px] font-black">⚡ Personalized</span>
                     <span class="text-[9px] ${res.playstyle ? 'text-hexCyan' : 'text-slate-400'}">${res.playstyle ? '✓ ACTIVE' : 'Use player preferences'}</span>
                   </button>` : ''}
+                  ${canUseOnHitLane(c, modalLane) ? `<button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="onhit" aria-pressed="${onHitActive}" class="min-w-0 p-2.5 rounded-xl border text-left flex flex-col gap-1 ${onHitActive ? 'bg-hexCyan/15 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}"><span class="text-[11px] font-black">⚔ On-Hit</span><span class="text-[9px]">${onHitActive ? '✓ ACTIVE · 4 fixed + 1 flex' : '4 fixed core + 1 flex'}</span></button>` : ''}
                   ${CUSTOM_SLOT_IDS.map(sid => {
                     const slotData = (b.customSlots || {})[sid] || null;
                     const unavailable = !slotData && Boolean(normalizeCustomEntry(state.customBuilds[getCustomBuildKey(c.name,modalLane)]).slots[sid]);
@@ -8517,7 +8565,7 @@
                   ${SWAP_MODES.map(m => {
                     const active = mode === m.id;
                     const pillLabel = m.id === 'base'
-                      ? (res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
+                      ? (onHitActive ? 'On-Hit · 4 Fixed + 1 Flex' : res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
                       : m.label;
                     const cls = active
                       ? (m.id === 'sustain' ? 'bg-sustainGreen text-obsidian font-black' : 'bg-hexCyan text-obsidian font-black shadow-cyanGlow')
@@ -9968,6 +10016,7 @@
         if (profileEligible(champ, getBaseBuild(champ, roleKey, lane), lane, {enabled:true})) {
           options.push({ id: 'personalized', label: '⚡ Personalized' });
         }
+        if (canUseOnHitLane(champ,lane)) options.push({id:'onhit',label:'⚔ On-Hit'});
         const slots = getCustomSlotsFor(champ.name, lane);
         for (const id of CUSTOM_SLOT_IDS) {
           if (!slots[id]) continue;
@@ -11386,8 +11435,9 @@
             <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-obsidian/85 border border-slate-800 px-3 py-2 mb-2.5">
               <span class="text-[10px] font-extrabold text-slate-400">Active Draft Loadout:</span>
               <div class="flex flex-wrap items-center gap-1">
-                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" data-draft-full-counter="true" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${!res.activeBuildObj.isCustom && !res.playstyle ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">${canPersonalizeLane(c, state.myRole, true) ? 'Full Counter' : '🔥 Base ' + escapeHtml(DB.patch)}</button>
+                <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="base" data-draft-full-counter="true" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${res.activeBuildObj.loadoutMode === 'base' ? 'bg-hexGold/20 border-hexGold text-hexGold' : 'bg-card border-slate-700 text-slate-400 hover:border-hexGold'}">${canPersonalizeLane(c, state.myRole, true) ? 'Full Counter' : '🔥 Base ' + escapeHtml(DB.patch)}</button>
                 ${canPersonalizeLane(c, state.myRole, true) ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}" class="px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${res.playstyle ? 'bg-hexCyan/20 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}">⚡ Personalized</button>` : ''}
+                ${canUseOnHitLane(c, state.myRole) ? `<button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(state.myRole)}" data-mode="onhit" aria-pressed="${res.activeBuildObj.loadoutMode==='onhit'}" class="px-2.5 py-1 rounded-lg text-[10px] font-black border ${res.activeBuildObj.loadoutMode==='onhit' ? 'bg-hexCyan/20 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}">⚔ On-Hit</button>` : ''}
                 ${CUSTOM_SLOT_IDS.map(sid => {
                   const sObj = (res.activeBuildObj.customSlots || {})[sid];
                   const isCur = res.activeBuildObj.isCustom && res.activeBuildObj.activeSlot === sid;
@@ -11399,7 +11449,7 @@
               </div>
             </div>
           ` : ''}
-          ${renderAdcPlaystylePanel(res)}
+          ${res.activeBuildObj?.loadoutMode==='onhit' ? '<p class="text-[11px] text-hexCyan mb-2">On-Hit · Items 1–4 locked in order. Only item 5 counters the draft. Anti-Heal: Chempunk Chainsword.</p>' : renderAdcPlaystylePanel(res)}
           <!-- 6-Slot Clickable Build -->
           <div id="draft-build-section">
             <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">
@@ -13381,7 +13431,7 @@
         return {
           champion: res.champ.name,
           sustainShort: nextText || res.sustainText.split(/\s+\+\s+/)[0].trim(),
-          tag: res.activeTag,
+          tag: res.activeBuildObj?.loadoutMode==='onhit' && !String(res.activeTag||'').includes('On-Hit') ? ['On-Hit',res.activeTag].filter(Boolean).join(' · ') : res.activeTag,
           items: res.items.map(x => x.item),
           swappedItems: res.items.map(x => x.swapped),
           itemWhy: res.items.map(x => x.why),
@@ -13407,7 +13457,7 @@
         const roleKey = activeLane === lanes[0] ? 'primary' : activeLane;
         const baseRes = previewCounterBuild(champObj, 'base', roleKey, choice);
         const bObj = baseRes.activeBuildObj;
-        const tag = baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
+        const tag = bObj?.loadoutMode === 'onhit' ? 'On-Hit' : baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
         const p = buildOverlayPayloadFromAnalysis({
           ...baseRes,
           champ: champObj,
@@ -14400,7 +14450,7 @@
               const res = previewCounterBuild(c, state.activeModalSwap, modalRole);
               const baseTag = c.lanes.length > 1 ? `BASE ${modalLane.toUpperCase()}` : `BASE ${DB.patch}`;
               const modeTag = state.activeModalSwap === 'base' ? '' : SWAP_MODES.find(m => m.id === state.activeModalSwap)?.label;
-              const tagLabel = res.playstyle ? ['Personalized', modeTag].filter(Boolean).join(' · ')
+              const tagLabel = res.activeBuildObj.loadoutMode==='onhit' ? ['On-Hit',modeTag].filter(Boolean).join(' · ') : res.playstyle ? ['Personalized', modeTag].filter(Boolean).join(' · ')
                 : modeTag || (res.activeBuildObj.isCustom ? res.activeBuildObj.activeSlotLabel : baseTag);
               const p = buildOverlayPayloadFromAnalysis({
                 ...res,
@@ -14456,6 +14506,11 @@
             const sp = (cur && Array.isArray(cur.spareItems)) ? cur.spareItems[spIdx] : null;
             if (cur && sp && cur.items && cur.items[sp.targetIdx]) {
               const curItemNames = cur.items.map(s => s.item);
+              const onHit = cur.activeBuildObj?.loadoutMode === 'onhit';
+              if (onHit && (sp.targetIdx !== 4 || !validOnHitFlex(sp.item) || curItemNames.includes(sp.item))) {
+                showToast('On-Hit: items 1–4 are fixed. Choose a legal item for Slot #5.');
+                return;
+              }
               const effGrp = cur.effectiveGroup || getClassGroup(cur.effectiveArchetype || cur.champ?.archetype || 'Crit');
               const isSupLane = state.myRole === 'Support';
               const isProtectedSlot = (idx) => {
@@ -14469,7 +14524,7 @@
                 showToast(`⚠️ Cannot equip ${sp.item} — conflicts with protected Slot #${forcedHit.idx + 1} (${forcedHit.item}: ${lbl}).`, 3200);
                 return;
               }
-              const targetIdx = forcedHit ? forcedHit.idx : sp.targetIdx;
+              const targetIdx = onHit ? 4 : forcedHit ? forcedHit.idx : sp.targetIdx;
               const prevSlot = cur.items[targetIdx];
               const swappedItems = cur.items.map((s, i) => i === targetIdx
                 ? { item: sp.item, origItem: s.origItem, swapped: true, locked: true, byPlayer: true, reason: `${sp.tag}: ${sp.reason}` }
@@ -14482,6 +14537,7 @@
               const nextHasAntiShield = nextItemNames.some(isWrfAntiShield);
               const keepSpareValid = (x, isRestore = false) => {
                 if (!x || !x.item || nextItemNames.includes(x.item)) return false;
+                if (onHit) return validOnHitFlex(x.item);
                 if (nextHasActive && isWrfActiveItem(x.item)) return false;
                 if (!isRestore && nextHasAntiHeal && isWrfAntiHeal(x.item)) return false;
                 if (!isRestore && nextHasAntiShield && isWrfAntiShield(x.item)) return false;
@@ -14501,6 +14557,7 @@
                 .filter((_, i) => i !== spIdx)
                 .filter(x => keepSpareValid(x, false))
                 .map(x => {
+                  if (onHit) return {...x,targetIdx:4,replaceItem:nextItemNames[4]};
                   const xc = findWrfExclusiveConflictIdx(x.item, nextItemNames);
                   if (xc !== -1) return { ...x, targetIdx: xc, replaceItem: nextItemNames[xc] };
                   return x.targetIdx === targetIdx ? { ...x, replaceItem: sp.item } : x;
@@ -14512,7 +14569,7 @@
               const nextRes = {
                 ...cur,
                 items: nextItems,
-                buildConfidence: rateBuild(nextItems, cur.bootWhy, cur.runeWhy),
+                buildConfidence: onHit ? null : rateBuild(nextItems, cur.bootWhy, cur.runeWhy),
                 spareItems: nextSpares,
                 activeSpareSwap: { item: sp.item, prevItem: prevSlot.item, targetIdx }
               };
@@ -15058,6 +15115,7 @@
             const ln = el.dataset.lane;
             if (!CHAMPS_BY_NAME[champNm] || !ALL_ROLES.includes(ln)) return;
             const reqMode = normalizeLoadoutModeVal(el.dataset.mode);
+            if (reqMode === 'onhit' && !canUseOnHitLane(CHAMPS_BY_NAME[champNm], ln)) return;
             if (reqMode === 'personalized' && !canPersonalizeLane(CHAMPS_BY_NAME[champNm], ln)) return;
             if (CUSTOM_SLOT_IDS.includes(reqMode) && !getCustomSlotsFor(champNm, ln)[reqMode]) {
               openBuildEditor(champNm, ln, reqMode);
@@ -15074,7 +15132,7 @@
             const chosenSlot = reqMode === 'base' ? null : getCustomSlotsFor(champNm, ln)[reqMode];
             showToast(reqMode === 'base'
               ? `Active for Draft: 🔥 Base ${DB.patch} (WRF)`
-              : `Active for Draft: ★ ${chosenSlot?.name || `Custom ${reqMode}`}`);
+              : reqMode === 'onhit' ? 'Active for Draft: ⚔ On-Hit' : `Active for Draft: ★ ${chosenSlot?.name || `Custom ${reqMode}`}`);
           } else if (action === 'sync-champ-guide-live') {
             const c = CHAMPS_BY_NAME[el.dataset.champ];
             if (c) triggerChampionGuideLiveSync(c, false);
