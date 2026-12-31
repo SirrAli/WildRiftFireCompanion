@@ -811,22 +811,21 @@ async function initApp() {
       if (c) {
         const modalRole = state.activeModalRole || 'primary';
         const modalLane = modalRole === 'primary' ? (c.lanes[0] || '') : modalRole;
-        const threatSet = state.activeModalSwap === 'base' ? new Set() : new Set([state.activeModalSwap]);
-        const res = applyThreatsToBuild(c, threatSet, modalRole, { myRole: modalLane, enemies: [], manualThreats: new Set(), fedEnemies: new Set() });
+        const res = previewCounterBuild(c, state.activeModalSwap, modalRole);
         const baseTag = c.lanes.length > 1 ? `BASE ${modalLane.toUpperCase()}` : `BASE ${DB.patch}`;
-        const tagLabel = state.activeModalSwap === 'base'
-          ? baseTag
-          : (SWAP_MODES.find(m => m.id === state.activeModalSwap)?.label || baseTag);
+        const modeTag = state.activeModalSwap === 'base' ? '' : SWAP_MODES.find(m => m.id === state.activeModalSwap)?.label;
+        const tagLabel = res.playstyle ? ['Personalized', modeTag].filter(Boolean).join(' · ')
+          : modeTag || (res.activeBuildObj.isCustom ? res.activeBuildObj.activeSlotLabel : baseTag);
         const p = buildOverlayPayloadFromAnalysis({
           ...res,
           champ: c,
           activeTag: tagLabel,
-          activeBuildObj: getEffectiveBuild(c, modalRole, modalLane),
           activeLane: modalLane,
           availableLanes: c.lanes || [],
           preferFullLoadout: true
         });
         const nativeSent = syncToAndroidSystemHud(p);
+        draftUnderBase = draftPicks();
         updateHud(p, nativeSent);
         closeGuideModal();
         if (!nativeSent) showToast(`${c.name} (${tagLabel}) pinned to Floating HUD!`);
@@ -1431,8 +1430,14 @@ async function initApp() {
       document.getElementById('wrf-compare-dropdown')?.classList.add('hidden');
       renderStatsTab();
     } else if (action === 'enable-adc-playstyle' || action === 'save-adc-playstyle') {
-      const r = state.lastAnalysis;
-      if (state.myRole !== 'Dragon' || r?.effectiveGroup !== 'ADC' || !r.champ) return;
+      const inGuide = Boolean(el.closest('#guide-modal-panel'));
+      const champ = inGuide ? state.activeModalChamp : state.lastAnalysis?.champ;
+      if (!champ) return;
+      if (inGuide) {
+        const role = state.activeModalRole || 'primary';
+        const lane = role === 'primary' ? champ.lanes[0] : role;
+        if (!profileEligible(champ, getBaseBuild(champ, role, lane), lane, { enabled: true })) return;
+      } else if (state.myRole !== 'Dragon' || state.lastAnalysis?.effectiveGroup !== 'ADC') return;
       const p = normalizeAdcPlaystyle(state.adcPlaystyle);
       if (action === 'save-adc-playstyle') {
         const form = el.closest('[data-adc-playstyle-form]');
@@ -1445,8 +1450,14 @@ async function initApp() {
         p.legendRune = form.querySelector('[data-adc-rune]')?.checked ? 'alacrity' : 'auto';
       }
       saveAdcPlaystyle({ ...p, enabled: true });
-      state.loadoutModes[getCustomBuildKey(r.champ.name, 'Dragon')] = 'base';
+      state.loadoutModes[getCustomBuildKey(champ.name, 'Dragon')] = 'base';
       saveCustomBuilds();
+      if (inGuide) {
+        state._preserveGuideScroll = true;
+        renderGuideModal();
+        renderChampionGrid();
+        renderDraftBoard();
+      }
       refreshLiveAnalysisIfOpen();
       showToast('Personalized Counter active — saved custom builds are unchanged.');
     } else if (action === 'set-loadout-mode') {
@@ -1459,7 +1470,8 @@ async function initApp() {
         return;
       }
       state.loadoutModes[key] = reqMode;
-      if (reqMode === 'base' && ln === 'Dragon' && state.lastAnalysis?.effectiveGroup === 'ADC' && el.dataset.draftFullCounter === 'true') {
+      if (reqMode === 'base' && ln === 'Dragon' && (el.dataset.guideBase === 'true' ||
+          (state.lastAnalysis?.effectiveGroup === 'ADC' && el.dataset.draftFullCounter === 'true'))) {
         saveAdcPlaystyle({ ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: false });
       }
       saveCustomBuilds();

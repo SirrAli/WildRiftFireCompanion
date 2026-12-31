@@ -124,6 +124,49 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             search(openChoice(inventory),item.text)[0].click();
             if(!draft.inventory?.owned.includes(item.value)) throw Error('inventory picker');
           }
+          if (!location.search) {
+            state.autoSync=false;
+            state.lastAnalysis=null;
+            state.myRole='Mid';
+            const guide=document.getElementById('guide-modal-panel');
+            const get=selector=>guide.querySelector(selector);
+            const press=selector=>{
+              const button=get(selector);
+              if(!button) throw Error('guide control missing '+selector);
+              button.click();
+            };
+            const visibleItems=()=>[...guide.querySelectorAll('[data-guide-items] [data-item]')].slice(0,5).map(x=>x.dataset.item);
+            const champ=CHAMPS_BY_NAME.Vayne;
+            const key=getCustomBuildKey(champ.name,'Dragon');
+            state.customBuilds[key]={slots:{'1':{...champ.build,name:'Keep me'}}};
+            openGuideModal('Vayne');
+            press('[data-action="enable-adc-playstyle"]');
+            if(get('[data-adc-family]')?.textContent!=='On-Hit'||visibleItems()[1]!=='Blade of the Ruined King') throw Error('Vayne guide order');
+            const prefs=get('[data-adc-playstyle-form]');
+            prefs.closest('details').open=true;
+            if(prefs.querySelector('[data-adc-weight="kiting"]').value!=='80') throw Error('Draft weights not shared');
+            prefs.querySelector('[data-adc-weight="kiting"]').value=90;
+            press('[data-action="save-adc-playstyle"]');
+            if(JSON.parse(localStorage.getItem(PLAYSTYLE_KEY)).kiting!==90) throw Error('guide save failed');
+            for (const mode of SWAP_MODES) {
+              press('[data-swap="'+mode.id+'"]');
+              const expected=previewCounterBuild(champ,mode.id).items.map(x=>x.item);
+              if(!get('[data-adc-family]')||JSON.stringify(visibleItems())!==JSON.stringify(expected)) throw Error('guide mismatch '+mode.id);
+            }
+            press('[data-mode="1"]');
+            if(get('[data-adc-family]')||getActiveLoadoutMode('Vayne','Dragon')!=='1') throw Error('custom slot ignored');
+            press('[data-guide-base="true"]');
+            if(state.adcPlaystyle.enabled||get('[data-adc-family]')) throw Error('Base failed');
+            press('[data-action="enable-adc-playstyle"]');
+            if(getCustomSlotsFor('Vayne','Dragon')['1'].name!=='Keep me') throw Error('lost custom slot');
+            press('[data-swap="sustain"]');
+            const expected=previewCounterBuild(champ,'sustain');
+            press('[data-action="pin-modal-hud"]');
+            const hud=state.hudData;
+            if(hud?.champion!=='Vayne'||!hud.tag.includes('Personalized')||
+              JSON.stringify(hud.items)!==JSON.stringify(expected.items.map(x=>x.item))||
+              JSON.stringify(hud.runes.map(x=>x.name))!==JSON.stringify([expected.keystone,...expected.primaryRunes,expected.secondaryRune])) throw Error('pinned guide mismatch');
+          }
           document.title='PASSED';
         } catch(e) { document.title='FAIL '+e.message+' '+e.stack?.slice(0,180); }
       },250));`;

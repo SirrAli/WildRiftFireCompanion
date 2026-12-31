@@ -42,6 +42,10 @@ function renderGuideModal() {
   const b = getEffectiveBuild(c, roleKey, modalLane);
   const mode = state.activeModalSwap;
   const res = previewCounterBuild(c, mode, roleKey);
+  // Check the underlying lane build even if a custom slot currently changes its class.
+  const canPersonalize = modalLane === 'Dragon' &&
+    profileEligible(c, getBaseBuild(c, roleKey, modalLane), modalLane, { enabled: true });
+  const baseActive = !b.isCustom && !res.playstyle;
   const extraLanes = (c.lanes || []).slice(1);
   const altKeys = Array.from(new Set([...(c.altBuilds ? Object.keys(c.altBuilds) : []), ...extraLanes])).filter(k => k !== c.lanes[0]);
   const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
@@ -202,18 +206,23 @@ function renderGuideModal() {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="text-[11px] font-black uppercase tracking-wider text-hexGold">⚡ Active Loadout (Used in Draft Coach &amp; HUD)</div>
-              <div class="text-[10px] text-slate-400">Pick <strong>Base ${escapeHtml(DB.patch)}</strong> (auto-synced from WildRiftFire) or any of your <strong>3 Custom Slots</strong>.</div>
+              <div class="text-[10px] text-slate-400">${canPersonalize ? 'Base and Personalized share one setting across Dragon ADC guides and Draft. Custom slots stay specific to each champion.' : 'Choose the synced base build or one of three custom slots.'}</div>
             </div>
             <button type="button" data-action="sync-champ-guide-live" data-champ="${escapeHtml(c.name)}" class="px-2.5 py-1 rounded-lg bg-card border border-hexCyan/50 hover:bg-hexCyan hover:text-obsidian text-[10px] font-black text-hexCyan transition shrink-0">↻ Sync WRF Base</button>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="base" class="p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${!b.isCustom ? 'bg-hexGold/20 border-hexGold text-hexGold ring-1 ring-hexGold/60 shadow-goldGlow' : 'bg-card/85 border-slate-700/80 text-slate-300 hover:border-hexGold'}">
+          <div data-guide-loadouts class="grid grid-cols-2 ${canPersonalize ? 'lg:grid-cols-5' : 'sm:grid-cols-4'} gap-2">
+            <button type="button" data-action="set-loadout-mode" data-guide-base="${canPersonalize}" aria-pressed="${baseActive}" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="base" class="min-w-0 p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${baseActive ? 'bg-hexGold/20 border-hexGold text-hexGold ring-1 ring-hexGold/60 shadow-goldGlow' : 'bg-card/85 border-slate-700/80 text-slate-300 hover:border-hexGold'}">
               <div class="flex items-center justify-between gap-1">
                 <span class="text-[11px] font-black truncate">🔥 Base ${escapeHtml(DB.patch)}</span>
-                ${!b.isCustom ? '<span class="px-1.5 py-0.5 rounded bg-hexGold text-obsidian text-[8px] font-black uppercase shrink-0">ACTIVE</span>' : ''}
+                ${baseActive ? '<span class="px-1.5 py-0.5 rounded bg-hexGold text-obsidian text-[8px] font-black uppercase shrink-0">ACTIVE</span>' : ''}
               </div>
               <span class="text-[9px] text-slate-400 truncate">WildRiftFire Auto-Sync</span>
             </button>
+            ${canPersonalize ? `<button type="button" data-action="enable-adc-playstyle" aria-pressed="${Boolean(res.playstyle)}"
+              class="min-w-0 p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${res.playstyle ? 'bg-hexCyan/15 border-hexCyan text-hexCyan shadow-cyanGlow' : 'bg-card/85 border-slate-700/80 text-slate-300 hover:border-hexCyan'}">
+              <span class="text-[11px] font-black">⚡ Personalized</span>
+              <span class="text-[9px] ${res.playstyle ? 'text-hexCyan' : 'text-slate-400'}">${res.playstyle ? '✓ ACTIVE' : 'Use player preferences'}</span>
+            </button>` : ''}
             ${CUSTOM_SLOT_IDS.map(sid => {
               const slotData = (b.customSlots || {})[sid] || null;
               const isPicked = b.isCustom && b.activeSlot === sid;
@@ -248,7 +257,7 @@ function renderGuideModal() {
             ${SWAP_MODES.map(m => {
               const active = mode === m.id;
               const pillLabel = m.id === 'base'
-                ? (b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
+                ? (res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
                 : m.label;
               const cls = active
                 ? (m.id === 'sustain' ? 'bg-sustainGreen text-obsidian font-black' : 'bg-hexCyan text-obsidian font-black shadow-cyanGlow')
@@ -258,12 +267,13 @@ function renderGuideModal() {
           </div>
         </div>
 
+        ${res.playstyle ? renderAdcPlaystylePanel(res, modalLane) : ''}
         <!-- 6-Slot Clickable Build -->
         <div>
           <div class="flex items-center justify-between mb-3">
             <h3 class="text-xs font-extrabold uppercase tracking-wider text-hexGold">6-Slot Build Order (Tap any item for full stats)</h3>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div data-guide-items class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             ${res.items.map((s, idx) => {
               const itMeta = ITEMS_BY_NAME[getShopItemName(s.item)];
               return `

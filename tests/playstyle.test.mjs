@@ -176,3 +176,53 @@ test('On-Hit prioritizes Blade in an open slot, while a caster preserves its coo
   assert.deepEqual(names(caster).slice(3),['Spear of Shojin','Guardian Angel']);
   assert.ok(caster.playstyle.tradeoffs.some(t=>t.includes('Spear of Shojin (core)')&&t.includes('Guardian Angel (defense)')));
 });
+
+test('Dragon guide uses the saved profile in the neutral preview and seven matchup modes', () => {
+  const engine = loadEngine(readDatabase()), roster = engine.CHAMPS();
+  const modes = ['base','healing','shields','crit','burst','cc','tanks','sustain'];
+  // Guides work before a Draft is created and while a different lane is open.
+  engine.state.myRole = 'Mid';
+  for (const [family, heroes] of families) for (const hero of heroes) {
+    const h = roster[hero], role = h.lanes[0] === 'Dragon' ? 'primary' : 'Dragon';
+    for (const mode of modes) {
+      const label = hero + '/' + mode;
+      engine.state.adcPlaystyle = null;
+      const original = engine.previewCounterBuild(h, mode, role);
+      assert.equal(original.playstyle, null, label);
+      engine.state.adcPlaystyle = profile;
+      const guide = engine.previewCounterBuild(h, mode, role);
+      const needs = new Set(mode === 'base' ? [] : [mode === 'sustain' ? 'poke' : mode]);
+      const draft = engine.applyThreatsToBuild(h, needs, role, {myRole:'Dragon', enemies:[], manualThreats:needs, fedEnemies:new Set(), playstyle:profile});
+      assert.equal(guide.playstyle?.family, family, label);
+      assert.deepEqual(names(guide),names(draft), label);
+      assert.deepEqual(guide.primaryRunesObj, draft.primaryRunesObj, label);
+      assert.deepEqual(guide.secondaryRuneObj, draft.secondaryRuneObj, label);
+      assert.equal(guide.bootT3, original.bootT3, label);
+      original.items.forEach((x,i) => {
+        if (x.swapped || x.locked) assert.equal(guide.items[i].item, x.item, label);
+      });
+    }
+  }
+  assert.equal(engine.previewCounterBuild(roster.Ahri, 'burst', 'Mid').playstyle, null);
+  assert.equal(engine.previewCounterBuild(roster.Ziggs, 'base', 'Dragon').playstyle, null);
+});
+
+test('guide respects saved weights, rune preference and all three custom slots', () => {
+  const engine = loadEngine(readDatabase()), ashe = engine.CHAMPS().Ashe, key = 'Ashe|Dragon';
+  engine.state.adcPlaystyle = {...profile, legendRune:'auto'};
+  const preview = () => engine.previewCounterBuild(ashe,'base');
+  assert.equal(preview().playstyle.legendRune,'Legend: Bloodline');
+  engine.state.adcPlaystyle = profile;
+  assert.equal(preview().playstyle.legendRune,'Legend: Alacrity');
+  const slots = Object.fromEntries(['1','2','3'].map(id=>[id, {...structuredClone(ashe.build), name:'Saved '+id}]));
+  engine.state.customBuilds[key] = {slots};
+  const before = structuredClone(slots);
+  for(const id of Object.keys(slots)) {
+    engine.state.loadoutModes[key]=id;
+    assert.equal(preview().playstyle,null);
+    assert.equal(preview().activeBuildObj.activeSlotLabel,'Saved '+id);
+    engine.state.loadoutModes[key]='base';
+    assert.equal(preview().playstyle.family,'Attack Speed + Crit');
+  }
+  assert.deepEqual(slots,before);
+});

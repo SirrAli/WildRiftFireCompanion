@@ -168,9 +168,10 @@ function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
     allyPartner: null,
     manualThreats: new Set(),
     fedEnemies: new Set(),
+    playstyle: loadoutMode === 'base' ? null : state.adcPlaystyle,
     loadoutMode
   });
-  const tag = bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
+  const tag = baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
   const p = buildOverlayPayloadFromAnalysis({
     ...baseRes,
     champ: champObj,
@@ -183,7 +184,7 @@ function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
   const nativeSent = syncToAndroidSystemHud(p);
   draftUnderBase = draftPicks();
   updateHud(p, nativeSent);
-  if (!nativeSent) showToast(`${champObj.name} (${activeLane}) Base Build pinned!`);
+  if (!nativeSent) showToast(`${champObj.name} (${activeLane}) ${tag} pinned!`);
 }
 
 window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {

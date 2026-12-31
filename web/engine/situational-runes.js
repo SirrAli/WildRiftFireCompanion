@@ -3,7 +3,7 @@ function previewCounterBuild(champObj, mode, roleKey = 'primary') {
   const lane = roleKey === 'primary' ? (champObj.lanes[0] || '') : roleKey;
   const threats = mode === 'base' ? new Set() : new Set([mode === 'sustain' ? 'poke' : mode]);
   return applyThreatsToBuild(champObj, threats, roleKey, {
-    myRole: lane, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
+    myRole: lane, playstyle: state.adcPlaystyle, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
   });
 }
 function computeSituationalRuneCards(champObj, roleKey = 'primary') {
