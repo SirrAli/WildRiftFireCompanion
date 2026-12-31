@@ -1112,6 +1112,12 @@ async function initApp() {
           runAnalysis({ scroll: true, scrollTarget: 'top' });
         }
       });
+    } else if (action === 'back-picker') {
+      backFromPicker();
+    } else if (action === 'hud-build-lane') {
+      showHudBuildChoices(state.pickerTarget?.champion, el.dataset.lane);
+    } else if (action === 'hud-build-choice') {
+      chooseHudBuild(el.dataset.choice);
     } else if (action === 'close-picker') {
       e.stopPropagation();
       closePicker();

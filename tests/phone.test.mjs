@@ -167,6 +167,37 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
               JSON.stringify(hud.items)!==JSON.stringify(expected.items.map(x=>x.item))||
               JSON.stringify(hud.runes.map(x=>x.name))!==JSON.stringify([expected.keystone,...expected.primaryRunes,expected.secondaryRune])) throw Error('pinned guide mismatch');
           }
+          // Run through the public Base flow on both the narrow phone and the floating window.
+          {
+            const v=CHAMPS_BY_NAME.Vayne;
+            const key=getCustomBuildKey('Vayne','Dragon');
+            const slot={...v.build,name:'My own',core:[...v.build.core].reverse()};
+            state.customBuilds[key]={slots:{'2':slot}};
+            state.loadoutModes[key]='2';
+            saveCustomBuilds();
+            const saved=()=>[PLAYSTYLE_KEY,'wrf_loadout_modes_v1','wrf_custom_builds_v1'].map(k=>localStorage.getItem(k)).join('|');
+            const before=saved();
+            const menu=document.getElementById('hud-build-choices');
+            const pick=()=>document.querySelector('#picker-grid [data-champ-name="Vayne"]').click();
+            for(const mode of ['base','personalized','2']){
+              const previous=state.hudData;
+              window.openBaseBuildPickerFromOverlay();
+              pick();
+              if(previous!==state.hudData||!menu.clientWidth||menu.scrollWidth>menu.clientWidth+1) throw Error('Base picker display');
+              const options=()=>Array.from(menu.querySelectorAll('[data-choice]'),x=>x.dataset.choice).join();
+              if(options()!=='base,personalized,2') throw Error('HUD choices '+options());
+              if(mode==='base'){
+                menu.querySelector('[data-lane="Baron"]').click();
+                if(options()!=='base') throw Error('lane leaked custom slots');
+                if(window.handleAndroidBack()!=='handled'||menu.clientWidth||state.hudData!==previous) throw Error('Back from HUD chooser');
+                pick();
+              }
+              const expected=previewCounterBuild(v,'base','primary',mode);
+              menu.querySelector('[data-choice="'+mode+'"]').click();
+              if(!state.hudData||state.hudData===previous||state.hudData.activeLane!=='Dragon'||
+                state.hudData.items.join()!==expected.items.map(s=>s.item).join()||saved()!==before) throw Error('Base picker '+mode);
+            }
+          }
           document.title='PASSED';
         } catch(e) { document.title='FAIL '+e.message+' '+e.stack?.slice(0,180); }
       },250));`;

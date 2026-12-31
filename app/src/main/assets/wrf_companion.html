@@ -959,6 +959,28 @@
     .item-basis { font-size: 10.5px; font-weight: 700; line-height: 1.15; color: #E2E8F0; }
     .item-basis.why-against { color: #FDA4AF; }
     .item-basis .src-dot { width: 7px; height: 7px; margin-right: 4px; }
+
+    /* The Base shortcut shares the champion picker so Back keeps the current search. */
+    #hud-build-choices {display:none}
+    #picker-modal.choosing-build .picker-search-bar,
+    #picker-modal.choosing-build #picker-grid {display:none!important}
+    #picker-modal.choosing-build #hud-build-choices {
+      display:flex; flex-direction:column; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+      width:100%; max-width:560px; margin:auto; padding:8px; gap:6px; color:#e2e8f0;
+    }
+    #hud-build-choices > * {flex-shrink:0}
+    .hud-lanes, .hud-build-row {display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700}
+    .hud-lanes {flex-wrap:wrap}
+    .hud-lanes span {margin-left:auto; color:#94a3b8; font-size:10px}
+    .hud-lanes button, .hud-build-row {border:1px solid #334155; background:#0a101c; border-radius:10px; padding:8px 10px}
+    .hud-lanes button[aria-pressed="true"], .hud-build-row:focus-visible, .hud-build-row:active {border-color:#22d3ee; color:#67e8f9; background:#10313a}
+    .hud-build-row {min-height:52px; text-align:left; width:100%}
+    .hud-build-label {flex:1; min-width:0}
+    .hud-build-label > * {display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    .hud-build-label small, #hud-build-choices > small {color:#a7b6cc; font-size:10px; margin-top:2px; font-weight:500}
+    .hud-build-row[data-choice="personalized"] strong {color:#67e8f9}
+    .hud-build-row[data-choice="base"] strong {color:#f7d989}
+    .hud-build-item {width:clamp(20px,7vw,32px); aspect-ratio:1; border-radius:7px; overflow:hidden; border:1px solid #524834}
   </style>
   <!-- After styles.css, where Tailwind itself used to add it. -->
   <style>
@@ -1600,7 +1622,7 @@
   <div id="picker-modal" data-action="close-picker-backdrop" style="z-index: 1000;" class="fixed inset-0 hidden bg-obsidian/[0.92] flex items-start justify-center p-1.5 sm:p-3">
     <div class="bg-card border border-hexCyan/45 rounded-2xl w-full max-w-4xl max-h-full flex flex-col overflow-hidden shadow-2xl">
       <div class="picker-hdr-bar shrink-0 bg-card px-2.5 py-1.5 sm:px-3.5 sm:py-2 border-b border-slate-700/80 flex items-center justify-between gap-2">
-        <button type="button" data-action="close-picker" class="min-h-[32px] px-3 rounded-xl bg-obsidian border border-slate-700 hover:border-hexCyan text-[11px] font-extrabold text-champagne flex items-center gap-1 shrink-0">
+        <button type="button" data-action="back-picker" class="min-h-[32px] px-3 rounded-xl bg-obsidian border border-slate-700 hover:border-hexCyan text-[11px] font-extrabold text-champagne flex items-center gap-1 shrink-0">
           ← Back
         </button>
         <h3 id="picker-title" class="text-[11px] sm:text-xs font-black text-champagne uppercase tracking-wider truncate">Select Champion</h3>
@@ -1627,6 +1649,7 @@
           </button>
         </div>
       </div>
+      <div id="hud-build-choices" aria-label="Choose a build"></div>
       <div id="picker-grid" class="flex-1 min-h-0 p-2 sm:p-2.5 grid gap-1.5 auto-rows-max content-start items-start overflow-y-auto overscroll-contain"></div>
     </div>
   </div>
@@ -3674,11 +3697,16 @@
       }
 
       // Preview and situational cards share the same hypothetical draft context.
-      function previewCounterBuild(champObj, mode, roleKey = 'primary') {
+      function previewCounterBuild(champObj, mode, roleKey = 'primary', hudChoice = '') {
         const lane = roleKey === 'primary' ? (champObj.lanes[0] || '') : roleKey;
         const threats = mode === 'base' ? new Set() : new Set([mode === 'sustain' ? 'poke' : mode]);
+        // A one-time HUD selection must not change either the active guide or the shared profile.
+        const personalized = hudChoice === 'personalized';
+        const playstyle = personalized ? { ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: true }
+          : hudChoice ? null : state.adcPlaystyle;
         return applyThreatsToBuild(champObj, threats, roleKey, {
-          myRole: lane, playstyle: state.adcPlaystyle, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
+          loadoutMode: personalized ? 'base' : hudChoice,
+          myRole: lane, playstyle, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
         });
       }
       function computeSituationalRuneCards(champObj, roleKey = 'primary') {
@@ -9622,7 +9650,7 @@
         const enemySlotLane = ENEMY_SLOT_LANES[state.pickerTarget?.slotIndex || 0] || '#1';
         document.getElementById('picker-title').textContent =
           type === 'baseBuild'
-            ? `📖 Pin Base Build • ${DB.patch} (Items + Runes)`
+            ? `📖 Base • Pick champion`
             : (type === 'myChamp'
                 ? `Pick Your Champion (${DB.champions.length})`
                 : (type === 'allyPartner'
@@ -9655,6 +9683,7 @@
 
       function openPicker(type, slotIndex) {
         if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) _pickerOpenedAt = Date.now();
+        document.getElementById('picker-modal').classList.remove('choosing-build');
         state.pickerTarget = { type, slotIndex: Number(slotIndex || 0) };
         state.pickerSwapMode = false;
         state.pickerSwapSourceIdx = null;
@@ -9728,6 +9757,79 @@
         openPicker('baseBuild', 0);
       };
 
+      // A second step in the existing Base picker. Keep the champion search and scroll position on Back.
+      function backFromPicker() {
+        const target = state.pickerTarget;
+        if (target?.type !== 'baseBuild' || !target.champion) return closePicker();
+        delete target.champion;
+        delete target.lane;
+        document.getElementById('picker-modal').classList.remove('choosing-build');
+        updatePickerHeaderTitle();
+        _pickerOpenedAt = Date.now();
+      }
+
+      function hudBuildOptions(champ, lane, roleKey) {
+        const options = [{ id: 'base', label: 'Base' }];
+        if (profileEligible(champ, getBaseBuild(champ, roleKey, lane), lane, {enabled:true})) {
+          options.push({ id: 'personalized', label: '⚡ Personalized' });
+        }
+        const slots = getCustomSlotsFor(champ.name, lane);
+        for (const id of CUSTOM_SLOT_IDS) {
+          if (!slots[id]) continue;
+          const name = String(slots[id].name || '').trim();
+          const label = 'Custom ' + id;
+          options.push({ id, label: name && name !== label ? label + ' · ' + name : label });
+        }
+        return options;
+      }
+
+      function showHudBuildChoices(name, preferredLane) {
+        const champ = CHAMPS_BY_NAME[name], target = state.pickerTarget;
+        if (!champ || target?.type !== 'baseBuild') return;
+        dismissKeyboard();
+        const lane = champ.lanes.includes(preferredLane) ? preferredLane : champ.lanes[0];
+        Object.assign(target, {champion:name, lane});
+        const roleKey = lane === champ.lanes[0] ? 'primary' : lane;
+        document.getElementById('picker-title').textContent = name + ' · Choose build';
+        const panel = document.getElementById('hud-build-choices');
+        const options = hudBuildOptions(champ, lane, roleKey);
+        panel.innerHTML = `<div class="hud-lanes">${champ.lanes.map(ln =>
+          `<button type="button" data-action="hud-build-lane" data-lane="${escapeHtml(ln)}" aria-pressed="${lane === ln}">${escapeHtml(ln)}</button>`
+        ).join('')}<span>HUD only</span></div>
+        ${options.map(({id,label}) => {
+          const result = previewCounterBuild(champ, 'base', roleKey, id);
+          const runes = [result.keystone, ...result.primaryRunes, result.secondaryRune];
+          const legend = runes.find(n => n?.startsWith('Legend:'));
+          const note = [result.keystone, legend?.slice(8)].filter(Boolean).join(' · ');
+          const icons = result.items.slice(0,3).map(s =>
+            `<span class="hud-build-item" title="${escapeHtml(s.item)}">${renderItemImg(getShopItemName(s.item))}</span>`).join('');
+          return `<button type="button" class="hud-build-row" data-action="hud-build-choice" data-choice="${id}">
+            <span class="hud-build-label"><strong>${escapeHtml(label)}</strong><small>${escapeHtml(note)}</small></span>
+            ${icons}<span aria-hidden="true">›</span></button>`;
+        }).join('')}
+        ${options.length === 1 ? '<small>No saved Custom builds for this lane.</small>' : ''}`;
+        document.getElementById('picker-modal').classList.add('choosing-build');
+        panel.scrollTop = 0;
+        _pickerOpenedAt = Date.now();
+      }
+
+      function chooseHudBuild(id) {
+        const target = state.pickerTarget;
+        if (target?.type !== 'baseBuild' || !target.champion) return;
+        const champ = CHAMPS_BY_NAME[target.champion], lane = target.lane;
+        if (!champ || !champ.lanes.includes(lane)) return;
+        const roleKey = lane === champ.lanes[0] ? 'primary' : lane;
+        if (!hudBuildOptions(champ, lane, roleKey).some(o => o.id === id)) {
+          showHudBuildChoices(champ.name, lane);
+          return;
+        }
+        recordChampPick('my', champ.name);
+        delete target.champion;
+        delete target.lane;
+        closePicker(true);
+        pinBaseBuildToOverlay(champ, lane, id);
+      }
+
       function getPickerSmartScore(c, targetType, roleF, nowMs) {
         const laneKey = (roleF !== 'All' && roleF !== 'Favorites')
           ? roleF
@@ -9770,9 +9872,7 @@
         if (targetType === 'baseBuild') {
           const found = CHAMPS_BY_NAME[name] || null;
           const prefLane = (state.pickerRoleFilter !== 'All' && state.pickerRoleFilter !== 'Favorites') ? state.pickerRoleFilter : '';
-          if (found) recordChampPick('my', found.name);
-          closePicker(true);
-          if (found) pinBaseBuildToOverlay(found, prefLane, 'base');
+          if (found) showHudBuildChoices(found.name, prefLane);
           return;
         }
         if (targetType === 'myChamp') {
@@ -13095,24 +13195,14 @@
         };
       }
 
-      /** Pins a champion's build with no enemies. loadoutMode 'base' ignores the player's own saved builds. */
-      function pinBaseBuildToOverlay(champObj, preferredLane = '', loadoutMode = '') {
+      // The HUD's Base shortcut uses the selected guide loadout without live draft threats.
+      function pinBaseBuildToOverlay(champObj, preferredLane = '', choice = '') {
         if (!champObj) return;
-        const lanes = Array.isArray(champObj.lanes) && champObj.lanes.length ? champObj.lanes : ['Mid'];
-        const activeLane = (preferredLane && lanes.includes(preferredLane)) ? preferredLane : lanes[0];
-        const roleKey = (champObj.altBuilds && champObj.altBuilds[activeLane])
-          ? activeLane
-          : (activeLane !== lanes[0] ? activeLane : 'primary');
-        const bObj = getEffectiveBuild(champObj, roleKey, activeLane, loadoutMode);
-        const baseRes = applyThreatsToBuild(champObj, new Set(), roleKey, {
-          myRole: activeLane,
-          enemies: [],
-          allyPartner: null,
-          manualThreats: new Set(),
-          fedEnemies: new Set(),
-          playstyle: loadoutMode === 'base' ? null : state.adcPlaystyle,
-          loadoutMode
-        });
+        const lanes = champObj.lanes?.length ? champObj.lanes : ['Mid'];
+        const activeLane = lanes.includes(preferredLane) ? preferredLane : lanes[0];
+        const roleKey = activeLane === lanes[0] ? 'primary' : activeLane;
+        const baseRes = previewCounterBuild(champObj, 'base', roleKey, choice);
+        const bObj = baseRes.activeBuildObj;
         const tag = baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
         const p = buildOverlayPayloadFromAnalysis({
           ...baseRes,
@@ -13132,7 +13222,7 @@
       window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
         syncUserPrefs();
         const found = CHAMPS_BY_NAME[champName];
-        if (found) pinBaseBuildToOverlay(found, laneName || '', 'base');
+        if (found) pinBaseBuildToOverlay(found, laneName || '');
       };
 
       // While a base build is pinned, the bar keeps it until the player changes the draft or asks for its build.
@@ -13172,7 +13262,7 @@
         if (!document.getElementById('item-modal').classList.contains('hidden')) { closeItemModal(); return 'handled'; }
         if (!document.getElementById('build-editor-modal').classList.contains('hidden')) { closeBuildEditor(); return 'handled'; }
         if (!document.getElementById('link-drawer').classList.contains('hidden')) { closeLinkDrawer(); return 'handled'; }
-        if (!document.getElementById('picker-modal').classList.contains('hidden')) { closePicker(); return 'handled'; }
+        if (!document.getElementById('picker-modal').classList.contains('hidden')) { backFromPicker(); return 'handled'; }
         if (!document.getElementById('guide-modal').classList.contains('hidden')) { closeGuideModal(); return 'handled'; }
         if (!IS_OVERLAY_MODE && state.activeTab !== 'guides') { switchTab('guides'); return 'handled'; }
         return 'exit';
@@ -14404,6 +14494,12 @@
                 runAnalysis({ scroll: true, scrollTarget: 'top' });
               }
             });
+          } else if (action === 'back-picker') {
+            backFromPicker();
+          } else if (action === 'hud-build-lane') {
+            showHudBuildChoices(state.pickerTarget?.champion, el.dataset.lane);
+          } else if (action === 'hud-build-choice') {
+            chooseHudBuild(el.dataset.choice);
           } else if (action === 'close-picker') {
             e.stopPropagation();
             closePicker();

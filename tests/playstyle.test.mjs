@@ -226,3 +226,28 @@ test('guide respects saved weights, rune preference and all three custom slots',
   }
   assert.deepEqual(slots,before);
 });
+
+test('one-time Base picker choices leave saved guide, custom slots and shared preferences untouched', () => {
+  const engine=loadEngine(readDatabase()), champ=engine.CHAMPS().Vayne;
+  const base=engine.getBaseBuild(champ,'primary','Dragon');
+  const slots=Object.fromEntries(['1','2','3'].map(id => {
+    const i=Number(id);
+    return [id,{...base,name:'Choice '+id,core:base.core.slice(i).concat(base.core.slice(0,i))}];
+  }));
+  Object.assign(engine.state,{customBuilds:{'Vayne|Dragon':{slots}}, loadoutModes:{'Vayne|Dragon':'2'}});
+  const preview=choice=>engine.previewCounterBuild(champ,'base','primary',choice);
+  for(const enabled of [true,false]) {
+    engine.state.adcPlaystyle={...profile,enabled};
+    const before=structuredClone(engine.state);
+    assert.deepEqual(names(preview('base')),base.core);
+    assert.equal(preview('base').playstyle,null);
+    assert.equal(preview('personalized').items[1].item,'Blade of the Ruined King');
+    assert.equal(preview('personalized').playstyle.family,'On-Hit');
+    for(const id of Object.keys(slots)){
+      assert.deepEqual(names(preview(id)),slots[id].core);
+      assert.equal(preview(id).playstyle,null);
+    }
+    assert.equal(preview().activeBuildObj.activeSlot,'2');
+    assert.deepEqual(engine.state,before);
+  }
+});
