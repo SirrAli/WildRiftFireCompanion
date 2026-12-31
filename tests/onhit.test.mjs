@@ -29,22 +29,25 @@ function verify(E,r,t,label){
  assert.ok(rn[r.secondaryRune]?.slot>=0&&rn[r.secondaryRune]?.tree!==rn[r.primaryRunes[0]]?.tree,label);
  assert.equal(E.ITEMS()[r.bootT3]?.category,'Boots',label);
 }
-test('fixed On-Hit core for every eligible ADC and every threat subset',()=>{
+test('fixed On-Hit core for every eligible champion/lane and every threat subset',()=>{
  const E=loadEngine(readDatabase()), heroes=E.CHAMPS();
  E.state.adcPlaystyle={enabled:true,attackSpeed:100,preferBlade:true};
- const eligible=Object.values(heroes).filter(h=>E.canUseOnHitLane(h,'Dragon'));
- favorites.forEach(n=>assert.ok(eligible.some(h=>h.name===n),n));
+ const eligible=Object.values(heroes).flatMap(h=>h.lanes.filter(lane=>E.canUseOnHitLane(h,lane)).map(lane=>({h,lane})));
+ favorites.forEach(n=>assert.ok(eligible.some(({h,lane})=>h.name===n&&lane==='Dragon'),n));
+ assert.deepEqual(eligible.filter(({lane})=>lane!=='Dragon').map(({h,lane})=>[h.name,lane]),[['Kindred','Jungle']]);
  let count=0;
- for(const h of eligible){
-  const role=h.lanes[0]==='Dragon'?'primary':'Dragon';
-  E.state.loadoutModes[h.name+'|Dragon']='onhit';
+ for(const {h,lane} of eligible){
+  const role=h.lanes[0]===lane?'primary':lane;
+  E.state.loadoutModes[h.name+'|'+lane]='onhit';
   for(let mask=0;mask<256;mask++){
    const t=new Set(threats.filter((_,i)=>mask&(1<<i)));
-   const r=E.applyThreatsToBuild(h,t,role,{myRole:'Dragon',enemies:[],manualThreats:t,fedEnemies:new Set(),loadoutMode:'onhit',playstyle:E.state.adcPlaystyle});
-   verify(E,r,t,h.name+' '+[...t]);count++;
+   const r=E.applyThreatsToBuild(h,t,role,{myRole:lane,enemies:[],manualThreats:t,fedEnemies:new Set(),loadoutMode:'onhit',playstyle:E.state.adcPlaystyle});
+   verify(E,r,t,h.name+' '+lane+' '+[...t]);
+   if(lane==='Jungle') assert.deepEqual(r.spellsObj.map(x=>[x.name,x.locked]),[['Flash',true],['Smite',true]]);
+   count++;
   }
  }
- console.log('On-Hit combinations',count,'ADC champions',eligible.length);
+ console.log('On-Hit combinations',count,'champion/lane pairs',eligible.length);
 });
 test('fixed On-Hit order survives real drafts, fed threats, and prior strategy lock',()=>{
  const E=loadEngine(readDatabase()), h=E.CHAMPS(), next=random(4360);
@@ -175,4 +178,51 @@ test('shared boots policy preserves appropriate offensive boots and clear CC def
   }
  }
  console.log('Every-lane boots audit',cases,'loadout cases');
+});
+
+test('Kindred Jungle: opt-in, saved selection, realistic counters and locked Smite',()=>{
+ const E=loadEngine(readDatabase()), H=E.CHAMPS(), c=H.Kindred, key='Kindred|Jungle';
+ assert.equal(E.canUseOnHitLane(c,'Jungle'),true);
+ assert.equal(E.canUseOnHitLane(c,'Dragon'),false);
+ assert.equal(E.canUseOnHitLane(H['Master Yi'],'Jungle'),false);
+ E.state.adcPlaystyle={enabled:true,attackSpeed:95,preferBlade:true};
+ const base=E.previewCounterBuild(c,'base','primary','base');
+ assert.equal(E.previewCounterBuild(c,'base','primary').activeBuildObj.loadoutMode,'base');
+ const custom={...structuredClone(c.build),name:'My Kindred'};
+ E.state.customBuilds[key]={slots:{'1':custom}};
+ E.state.loadoutModes[key]='onhit';
+ const on=E.previewCounterBuild(c,'base','primary');
+ verify(E,on,new Set(),'Kindred guide');
+ assert.equal(on.bootT2,"Berserker's Greaves");
+ assert.deepEqual(E.previewCounterBuild(c,'base','primary','base').items,base.items);
+ assert.equal(E.previewCounterBuild(c,'base','primary','1').activeBuildObj.activeSlot,'1');
+ assert.equal(E.state.loadoutModes[key],'onhit');
+ const cases=[
+  {team:['Garen','Lee Sin','Ziggs','Jinx','Braum'],want:flex,boot:"Berserker's Greaves"},
+  {team:['Kennen','Lillia','Aurelion Sol','Caitlyn','Braum'],want:flex},
+  {team:['Kennen','Fiddlesticks','Syndra','Caitlyn','Blitzcrank'],want:'Maw of Malmortius',boot:"Mercury's Treads"},
+  {team:['Riven',"Kha'Zix",'Zed','Caitlyn','Braum'],want:'Guardian Angel',boot:'Plated Steelcaps'},
+  {team:['Dr. Mundo','Lee Sin','Syndra','Caitlyn','Braum'],want:heal}
+ ];
+ const rng=random(4363);let count=0;
+ function run(enemies,manualThreats,fedEnemies){
+  Object.assign(E.state,{myRole:'Jungle',myChamp:c,enemies,manualThreats,fedEnemies,allyPartner:null});
+  const t=E.getCombinedThreats(),r=E.computeLocalAnalysis();
+  verify(E,r,t,'Kindred draft '+count);
+  assert.equal(r.champ.name,'Kindred');
+  assert.deepEqual(r.spellsObj.map(x=>[x.name,x.locked]),[['Flash',true],['Smite',true]]);
+  count++;
+  return r;
+ }
+ for(const {team,want,boot} of cases){
+  const r=run(team.map(n=>H[n]),new Set(),new Set());
+  assert.equal(r.items[4].item,want,team.join());if(boot)assert.equal(r.bootT2,boot,team.join());
+ }
+ for(let i=0;i<150;i++){
+  const d=randomDraft(E,rng),enemies=d.enemies.map(e=>e?.name==='Kindred'?null:e);
+  run(enemies,new Set(i%4?[]:['healing']),new Set(enemies.filter(Boolean).slice(0,1).map(e=>e.name)));
+ }
+ assert.deepEqual(E.state.customBuilds[key].slots['1'],custom);
+ assert.equal(E.state.loadoutModes[key],'onhit');
+ console.log('Kindred Jungle draft cases',count);
 });
