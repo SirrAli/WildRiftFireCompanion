@@ -830,6 +830,7 @@ function renderAdcPlaystylePanel(res) {
       <div class="text-xs font-extrabold text-hexCyan">Personalized Counter ${applied ? '<span class="text-emerald-300">· Active</span>' : ''}</div>
       <span class="text-[10px] text-slate-300">AS ${p.attackSpeed} · Kiting ${p.kiting} · DPS ${p.sustainedDps} · Survival ${p.survivability}</span>
     </div>
+    ${applied ? `<p class="text-[11px] text-slate-300"><strong data-adc-family class="text-hexCyan">${escapeHtml(applied.family)}</strong> · ${escapeHtml(applied.focus)}</p>` : ''}
     <p class="text-[11px] text-champagne">${escapeHtml(message)}</p>
     ${tip ? '<p class="text-[11px] text-hexGold">' + escapeHtml(tip) + '</p>' : ''}
     ${res.activeSpareSwap && applied ? '<p class="text-[11px] text-amber-300">Manual swap active. Reset the swap to restore the personalized recommendation.</p>' : ''}

@@ -38,6 +38,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           if(!personal) throw Error('missing Personalized Draft mode');
           personal.click();
           if(!state.lastAnalysis.playstyle || !state.adcPlaystyle.enabled) throw Error('personal mode failed');
+          if(document.querySelector('[data-adc-family]')?.textContent!=='Attack Speed + Crit') throw Error('missing Ashe profile');
           const profileForm=document.querySelector('[data-adc-playstyle-form]');
           if(!profileForm) throw Error('missing profile controls');
           profileForm.closest('details').open=true;
@@ -51,7 +52,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           state.adcPlaystyle=null;loadAdcPlaystyle();
           if(state.adcPlaystyle.kiting!==80 || !state.adcPlaystyle.enabled) throw Error('profile not restored');
           document.querySelector('[data-draft-full-counter="true"]').click();
-          if(state.lastAnalysis.playstyle || state.adcPlaystyle.enabled) throw Error('Full Counter did not disable personalization');
+          if(document.querySelector('[data-adc-family]') || state.lastAnalysis.playstyle || state.adcPlaystyle.enabled) throw Error('Full Counter did not disable personalization');
           const box=document.querySelector('.damage-lab');
           if(!box) throw Error('missing lab');
           box.open=true;

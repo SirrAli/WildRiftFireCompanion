@@ -101,3 +101,78 @@ test('profile in actual draft analysis uses persisted state without altering her
     assert.deepEqual(result.top4,baseline.top4);
   } finally {E.state.adcPlaystyle=null;}
 });
+
+const families = [
+  ['On-Hit', ["Kai'Sa", 'Kalista', 'Varus', 'Vayne', "Kog'Maw"]],
+  ['Attack Speed + Crit', ['Ashe', 'Jinx', 'Tristana', 'Yunara', 'Zeri']],
+  ['Crit + Ability Synergy', ['Xayah', 'Sivir', 'Lucian']],
+  ['AD + Crit', ['Caitlyn', 'Miss Fortune']],
+  ['Caster ADC', ['Ezreal', 'Smolder']]
+];
+test('five families cover the 17 Dragon picks in six draft situations without changing locked answers', () => {
+  const teams = [
+    [], ['Sion','Maokai','Ornn','Draven','Shen'], ['Garen','Lee Sin','Ahri','Jhin','Lux'],
+    ['Malphite','Vi','Akali','Samira','Leona'], ['Dr. Mundo','Warwick','Vladimir','Nilah','Soraka'],
+    ['Gwen','Lillia','Ziggs','Jhin','Lulu']
+  ];
+  const engine = loadEngine(readDatabase()), roster = engine.CHAMPS();
+  for (const team of teams) {
+    const enemies = team.map(n => roster[n]);
+    assert.ok(enemies.every(Boolean));
+    Object.assign(engine.state, {myRole:'Dragon',enemies});
+    const threats = engine.getCombinedThreats();
+    for (const [family, heroes] of families) for (const hero of heroes) {
+      const h = roster[hero];
+      const draft = playstyle => engine.applyThreatsToBuild(h, threats, h.altBuilds?.Dragon ? 'Dragon' : 'primary', {
+        myRole:'Dragon', enemies, enemySlots:enemies, directLaneOpp:enemies[3], botPartnerOpp:enemies[4],
+        manualThreats:new Set(), fedEnemies:new Set(), playstyle
+      });
+      const full = draft(null), custom = draft(profile);
+      const label = hero + ' versus ' + team.join('/');
+      assert.equal(custom.playstyle.family, family, label);
+      assert.ok(custom.playstyle.focus.length, label);
+      assert.equal(new Set(names(custom)).size,5,label);
+      full.items.forEach((slot,i) => {
+        if (slot.locked || slot.swapped) assert.equal(custom.items[i].item, slot.item, label);
+      });
+      for (const item of names(full).filter(n => ["Guinsoo's Rageblade", "Amaranth's Twinguard",
+        'Navori Quickblades','Essence Reaver','Infinity Edge','Trinity Force','Muramana','Spear of Shojin'].includes(n))) {
+        assert.ok(names(custom).includes(item), label + ' lost ' + item);
+      }
+      if (family === 'Caster ADC') assert.deepEqual(custom.primaryRunes,full.primaryRunes,label);
+      if (!custom.playstyle.lifestealItems.length) {
+        const why=custom.playstyle.tradeoffs.find(t => t.includes('No safe Lifesteal'));
+        assert.ok(names(custom).slice(3).every(item => why?.includes(item)),label);
+      }
+    }
+  }
+});
+
+test('a synced Varus Crit build follows its new core instead of forcing On-Hit', () => {
+  const db=readDatabase(), h=db.champions.find(x=>x.name==='Varus');
+  const b=h.altBuilds?.Dragon || h.build;
+  b.core=['Stormrazor','Yun Tal Wildarrows','Infinity Edge',"Lord Dominik's Regard",'Bloodthirster'];
+  const engine=loadEngine(db);
+  const result=engine.applyThreatsToBuild(engine.CHAMPS().Varus,new Set(),'primary',{myRole:'Dragon',enemies:[],playstyle:profile});
+  assert.equal(result.effectiveArchetype,'Crit');
+  assert.notEqual(result.playstyle.family,'On-Hit');
+  assert.deepEqual(names(result),b.core);
+});
+
+test('On-Hit prioritizes Blade in an open slot, while a caster preserves its cooldown core',()=>{
+  const db=readDatabase();
+  const demo = (hero,core) => {
+    const champ=db.champions.find(h=>h.name===hero);
+    const b=champ.altBuilds?.Dragon || champ.build;
+    b.core=core;
+    champ.measured={};
+    const engine=loadEngine(db);
+    return engine.applyThreatsToBuild(engine.CHAMPS()[hero],new Set(),'primary',{myRole:'Dragon',enemies:[],playstyle:profile});
+  };
+  const hit=demo('Vayne',['Kraken Slayer',"Guinsoo's Rageblade",'Terminus','Statikk Shiv',"Amaranth's Twinguard"]);
+  assert.equal(names(hit)[3],'Blade of the Ruined King');
+  assert.equal(names(hit)[4],"Amaranth's Twinguard");
+  const caster=demo('Smolder',['Muramana','Trinity Force',"Serylda's Grudge",'Spear of Shojin','Guardian Angel']);
+  assert.deepEqual(names(caster).slice(3),['Spear of Shojin','Guardian Angel']);
+  assert.ok(caster.playstyle.tradeoffs.some(t=>t.includes('Spear of Shojin (core)')&&t.includes('Guardian Angel (defense)')));
+});
