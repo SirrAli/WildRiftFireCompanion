@@ -268,6 +268,50 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             if(hud?.champion!=='Vayne'||!hud.tag.includes('Personalized')||
               JSON.stringify(hud.items)!==JSON.stringify(expected.items.map(x=>x.item))||
               JSON.stringify(hud.runes.map(x=>x.name))!==JSON.stringify([expected.keystone,...expected.primaryRunes,expected.secondaryRune])) throw Error('pinned guide mismatch');
+            // Kindred is a Jungle-only preset; the card and Guide must agree immediately and after storage reload.
+            closeGuideModal(); openGuideModal('Kindred');
+            const kindredChoice=get('[data-mode="onhit"]');
+            if(!kindredChoice||kindredChoice.dataset.lane!=='Jungle'||get('[data-action="enable-adc-playstyle"]')) throw Error('Kindred Guide options');
+            press('[data-mode="onhit"]'); verifyCard('Kindred','onhit');
+            if(visibleItems().join()!==fixed+",Wit's End") throw Error('Kindred Guide core');
+            await verifyGuidePaint();
+            press('[data-action="pin-modal-hud"]');
+            if(state.hudData?.champion!=='Kindred'||state.hudData.activeLane!=='Jungle'||state.hudData.items.join()!==visibleItems().join()||!state.hudData.spells.some(x=>x.name==='Smite')) throw Error('Kindred Guide HUD');
+            closeGuideModal(); loadUserPrefs(); renderChampionGrid();
+            if(heroCard('Kindred').dataset.loadout!=='onhit') throw Error('Kindred selection not saved');
+            heroCard('Kindred').querySelector('[data-mode="base"]').click();
+            if(heroCard('Kindred').dataset.loadout!=='base'||getActiveLoadoutMode('Kindred','Jungle')!=='base') throw Error('Kindred Guide reset');
+          }
+          // Exercise the actual Jungle Draft selector in the normal app and overlay.
+          {
+            const k=CHAMPS_BY_NAME.Kindred;
+            state.myRole='Jungle'; state.myChamp=k;
+            state.enemies=['Garen','Lee Sin','Ziggs','Jinx','Braum'].map(n=>CHAMPS_BY_NAME[n]);
+            state.manualThreats=new Set(); state.fedEnemies=new Set(); state.teamAllies={}; state.allyPartner=null;
+            state.inGameFocus=false; state.strategyLock=null;
+            saveLoadoutMode('Kindred','Jungle','base');
+            switchTab('analyzer'); state.lastAnalysis=computeLocalAnalysis(); renderAnalyzerOutput(state.lastAnalysis,{scroll:false});
+            const choice=document.querySelector('[data-mode="onhit"][data-champ="Kindred"][data-lane="Jungle"]');
+            if(!choice) throw Error('Kindred Draft option missing');
+            choice.click();
+            const checkKindred=()=>{const r=state.lastAnalysis;
+              if(r.activeBuildObj.loadoutMode!=='onhit'||r.items.slice(0,4).map(x=>x.item).join()!==fixed||!r.spellsObj.some(x=>x.name==='Smite'&&x.locked)||!r.primaryRunesObj.some(x=>x.name==='Legend: Alacrity'&&x.locked)) throw Error('Kindred Draft core/runes/Smite');
+            };
+            checkKindred();
+            state.manualThreats=new Set(['healing']); state.lastAnalysis=computeLocalAnalysis(); renderAnalyzerOutput(state.lastAnalysis,{scroll:false});
+            checkKindred(); if(state.lastAnalysis.items[4].item!=='Chempunk Chainsword') throw Error('Kindred Draft antiheal');
+            loadUserPrefs(); if(getActiveLoadoutMode('Kindred','Jungle')!=='onhit') throw Error('Kindred Draft storage');
+            document.querySelector('[data-mode="base"][data-champ="Kindred"][data-lane="Jungle"]').click();
+            if(state.lastAnalysis.activeBuildObj.loadoutMode!=='base') throw Error('Kindred Draft reset');
+            state.manualThreats=new Set();
+            const saved=localStorage.getItem(LOADOUT_MODES_KEY);
+            window.openBaseBuildPickerFromOverlay();
+            document.querySelector('#picker-grid [data-champ-name="Kindred"]').click();
+            const menu=document.getElementById('hud-build-choices');
+            if(Array.from(menu.querySelectorAll('[data-choice]'),x=>x.dataset.choice).join()!=='base,onhit') throw Error('Kindred HUD choices');
+            menu.querySelector('[data-choice="onhit"]').click();
+            const hud=state.hudData;
+            if(hud?.champion!=='Kindred'||hud.activeLane!=='Jungle'||hud.items.join()!==fixed+",Wit's End"||!hud.spells.some(x=>x.name==='Smite')||localStorage.getItem(LOADOUT_MODES_KEY)!==saved) throw Error('Kindred temporary HUD changed saved loadout');
           }
           // Run through the public Base flow on both the narrow phone and the floating window.
           {

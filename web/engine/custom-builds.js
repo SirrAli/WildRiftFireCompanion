@@ -27,7 +27,9 @@ function validOnHitFlex(name) {
     && validCustomCore([...ON_HIT_CORE, name]);
 }
 function canUseOnHitLane(champ, lane) {
-  return Boolean(champ?.lanes?.includes(lane) && canPersonalizeLane(champ, lane)
+  // Kindred's Jungle On-Hit is a deliberate opt-in preset, independent of ADC personalization.
+  return Boolean(champ?.lanes?.includes(lane)
+    && (canPersonalizeLane(champ, lane) || (champ.name === 'Kindred' && lane === 'Jungle'))
     && validOnHitFlex(ON_HIT_FLEX) && RUNE_ICON_MAP[ON_HIT_LEGEND]?.tree === 'Precision'
     && RUNE_ICON_MAP[ON_HIT_LEGEND]?.slot === 2 && !DB?.blacklist?.runes?.includes(ON_HIT_LEGEND));
 }

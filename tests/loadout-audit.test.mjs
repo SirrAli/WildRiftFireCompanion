@@ -16,7 +16,7 @@ test('all champion lanes and loadouts consistently resolve in guide, temporary H
     const slots=Object.fromEntries(['1','2','3'].map(id=>[id,{...structuredClone(base),name:'Test '+id,core:base.core.slice(Number(id)).concat(base.core.slice(0,Number(id)))}]));
     E.state.customBuilds[key]={slots};
     const original=structuredClone(slots);
-    for(const mode of modes)for(const choice of ['base','1','2','3',...(lane==='Dragon'?['personalized','onhit']:[])]) {
+    for(const mode of modes)for(const choice of ['base','1','2','3',...(lane==='Dragon'?['personalized','onhit']:E.canUseOnHitLane(champ,lane)?['onhit']:[])]) {
       E.state.loadoutModes[key]=choice;
       const label=champ.name+'/'+lane+'/'+mode+'/'+choice;
       const a=E.previewCounterBuild(champ,mode,role),b=E.previewCounterBuild(champ,mode,role,choice);
@@ -58,15 +58,16 @@ test('actual draft snapshots respect all saved selections and retain the ranking
   const p={enabled:true}; E.state.adcPlaystyle=p;
   const teams=[['Sion','Maokai','Ornn','Draven','Shen'],['Malphite','Vi','Akali','Samira','Leona'],['Dr. Mundo','Warwick','Vladimir','Nilah','Soraka']];
   let count=0;
-  for(const hero of Object.values(heroes).filter(h=>h.lanes.includes('Dragon')))for(const team of teams){
+  for(const hero of Object.values(heroes).filter(h=>h.lanes.includes('Dragon')||h.name==='Kindred'))for(const team of teams){
     if(team.includes(hero.name))continue;
-    E.state.myRole='Dragon'; E.state.myChamp=hero; E.state.enemies=team.map(n=>heroes[n]);
-    const key=hero.name+'|Dragon',role=hero.lanes[0]==='Dragon'?'primary':'Dragon';
-    const base=E.getBaseBuild(hero,role,'Dragon');
+    const lane=hero.name==='Kindred'?'Jungle':'Dragon';
+    E.state.myRole=lane; E.state.myChamp=hero; E.state.enemies=team.map(n=>heroes[n]);
+    const key=hero.name+'|'+lane,role=hero.lanes[0]===lane?'primary':lane;
+    const base=E.getBaseBuild(hero,role,lane);
     E.state.customBuilds[key]={slots:Object.fromEntries(['1','2','3'].map(id=>[id,{...structuredClone(base),name:'Test '+id}]))};
     E.state.loadoutModes[key]='base';
     const original=E.computeLocalAnalysis();
-    for(const choice of ['base','personalized','onhit','1','2','3']){
+    for(const choice of ['base',...(lane==='Dragon'?['personalized']:[]),'onhit','1','2','3']){
       E.state.loadoutModes[key]=choice;
       const r=E.computeLocalAnalysis();
       assert.equal(r.champ.name,hero.name);

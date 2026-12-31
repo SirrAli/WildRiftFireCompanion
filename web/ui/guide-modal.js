@@ -53,6 +53,7 @@ function renderGuideModal() {
     profileEligible(c, getBaseBuild(c, roleKey, modalLane), modalLane, { enabled: true });
   const baseActive = b.loadoutMode === 'base';
   const onHitActive = b.loadoutMode === 'onhit';
+  const canOnHit = canUseOnHitLane(c, modalLane);
   const extraLanes = (c.lanes || []).slice(1);
   const altKeys = Array.from(new Set([...(c.altBuilds ? Object.keys(c.altBuilds) : []), ...extraLanes])).filter(k => k !== c.lanes[0]);
   const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
@@ -213,11 +214,11 @@ function renderGuideModal() {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="text-[11px] font-black uppercase tracking-wider text-hexGold">⚡ Active Loadout (Used in Draft Coach &amp; HUD)</div>
-              <div class="text-[10px] text-slate-400">${canPersonalize ? 'Your choice is saved for this champion and lane. Player preferences are shared.' : 'Choose the synced base build or one of three custom slots.'}</div>
+              <div class="text-[10px] text-slate-400">${canPersonalize ? 'Your choice is saved for this champion and lane. Player preferences are shared.' : canOnHit ? 'Choose Base, On-Hit or a saved custom build for this lane.' : 'Choose the synced base build or one of three custom slots.'}</div>
             </div>
             <button type="button" data-action="sync-champ-guide-live" data-champ="${escapeHtml(c.name)}" class="px-2.5 py-1 rounded-lg bg-card border border-hexCyan/50 hover:bg-hexCyan hover:text-obsidian text-[10px] font-black text-hexCyan transition shrink-0">↻ Sync WRF Base</button>
           </div>
-          <div data-guide-loadouts class="grid grid-cols-2 ${canPersonalize ? 'lg:grid-cols-5' : 'sm:grid-cols-4'} gap-2">
+          <div data-guide-loadouts class="grid grid-cols-2 ${canPersonalize || canOnHit ? 'lg:grid-cols-5' : 'sm:grid-cols-4'} gap-2">
             <button type="button" data-action="set-loadout-mode" data-guide-base="${canPersonalize}" aria-pressed="${baseActive}" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="base" class="min-w-0 p-2.5 rounded-xl border text-left transition flex flex-col justify-between gap-1 ${baseActive ? 'bg-hexGold/20 border-hexGold text-hexGold ring-1 ring-hexGold/60 shadow-goldGlow' : 'bg-card/85 border-slate-700/80 text-slate-300 hover:border-hexGold'}">
               <div class="flex items-center justify-between gap-1">
                 <span class="text-[11px] font-black truncate">🔥 Base ${escapeHtml(DB.patch)}</span>
@@ -230,7 +231,7 @@ function renderGuideModal() {
               <span class="text-[11px] font-black">⚡ Personalized</span>
               <span class="text-[9px] ${res.playstyle ? 'text-hexCyan' : 'text-slate-400'}">${res.playstyle ? '✓ ACTIVE' : 'Use player preferences'}</span>
             </button>` : ''}
-            ${canUseOnHitLane(c, modalLane) ? `<button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="onhit" aria-pressed="${onHitActive}" class="min-w-0 p-2.5 rounded-xl border text-left flex flex-col gap-1 ${onHitActive ? 'bg-hexCyan/15 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}"><span class="text-[11px] font-black">⚔ On-Hit</span><span class="text-[9px]">${onHitActive ? '✓ ACTIVE · 4 fixed + 1 flex' : '4 fixed core + 1 flex'}</span></button>` : ''}
+            ${canOnHit ? `<button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="onhit" aria-pressed="${onHitActive}" class="min-w-0 p-2.5 rounded-xl border text-left flex flex-col gap-1 ${onHitActive ? 'bg-hexCyan/15 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}"><span class="text-[11px] font-black">⚔ On-Hit</span><span class="text-[9px]">${onHitActive ? '✓ ACTIVE · 4 fixed + 1 flex' : '4 fixed core + 1 flex'}</span></button>` : ''}
             ${CUSTOM_SLOT_IDS.map(sid => {
               const slotData = (b.customSlots || {})[sid] || null;
               const unavailable = !slotData && Boolean(normalizeCustomEntry(state.customBuilds[getCustomBuildKey(c.name,modalLane)]).slots[sid]);
