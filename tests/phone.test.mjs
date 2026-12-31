@@ -27,6 +27,12 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
       window.addEventListener('load',()=>setTimeout(async()=>{
         if(document.title.startsWith('ERROR')) return;
         try {
+          const splash=document.getElementById('app-splash');
+          if(getComputedStyle(splash).display!=='none'){
+            splash.click();
+            await new Promise(resolve=>setTimeout(resolve,600));
+            if(getComputedStyle(splash).display!=='none') throw Error('Splash did not dismiss');
+          }
           if(!location.search) for (const tab of ['guides','tierlist','items','meta','runes','stats','analyzer']) switchTab(tab);
           localStorage.setItem(PLAYSTYLE_KEY,JSON.stringify({enabled:true,kiting:90}));
           localStorage.setItem('wrf_loadout_modes_v1',JSON.stringify({'Jhin|Duo':'base','Vayne|Dragon':'2','Zeri|Baron':'base'}));
