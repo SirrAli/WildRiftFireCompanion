@@ -94,6 +94,12 @@ function normalizeAdcPlaystyle(raw) {
   return p;
 }
 
+function canPersonalizeLane(champ, lane, counter = false) {
+  if (!champ || lane !== 'Dragon') return false;
+  const role = lane === champ.lanes[0] ? 'primary' : lane;
+  return profileEligible(champ, (counter ? getRecommendedBuild : getBaseBuild)(champ, role, lane), lane, {enabled:true});
+}
+
 function profileEligible(champ, b, lane, profile) {
   return Boolean(profile?.enabled && lane === 'Dragon' && !b.isCustom &&
     inferEffectiveBuildProfile(champ, b, lane).group === 'ADC');

@@ -2,12 +2,11 @@
 function previewCounterBuild(champObj, mode, roleKey = 'primary', hudChoice = '') {
   const lane = roleKey === 'primary' ? (champObj.lanes[0] || '') : roleKey;
   const threats = mode === 'base' ? new Set() : new Set([mode === 'sustain' ? 'poke' : mode]);
-  // A one-time HUD selection must not change either the active guide or the shared profile.
-  const personalized = hudChoice === 'personalized';
-  const playstyle = personalized ? { ...normalizeAdcPlaystyle(state.adcPlaystyle), enabled: true }
-    : hudChoice ? null : state.adcPlaystyle;
+  // An explicit HUD choice is resolved by the same engine as a persisted choice.
+  // Previewing never writes either preference store.
+  const playstyle = state.adcPlaystyle;
   return applyThreatsToBuild(champObj, threats, roleKey, {
-    loadoutMode: personalized ? 'base' : hudChoice,
+    loadoutMode: hudChoice,
     myRole: lane, playstyle, enemies: [], allyPartner: null, manualThreats: threats, fedEnemies: new Set()
   });
 }

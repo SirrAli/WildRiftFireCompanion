@@ -31,7 +31,7 @@ function renderDraftBoard() {
       </div>
       <div class="min-w-0">
         <div class="text-sm font-extrabold text-champagne truncate">${escapeHtml(c.name)}</div>
-        <div class="text-[11px] text-hexGold font-semibold truncate">${escapeHtml(myTier)} • ${escapeHtml(myProf.archetype)} • ${escapeHtml(myEff?.source || c.build.source)}</div>
+        <div class="text-[11px] text-hexGold font-semibold truncate">${escapeHtml(myTier)} • ${escapeHtml(myProf.archetype)} • ${escapeHtml(myEff?.loadoutMode === 'personalized' && canPersonalizeLane(c,state.myRole,true) ? 'Personalized' : myEff?.source || c.build.source)}</div>
       </div>`;
   }
 

@@ -7,9 +7,15 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
   // Without anything to counter this is the Base build, which stays exactly as the site has it.
   const isCounter = threatSet.size > 0 || draftCtx?.enemies?.length > 0;
   const base = (isCounter ? getRecommendedBuild : getBaseBuild)(champObj, roleKey, activeLane);
-  let b = getEffectiveBuild(champObj, roleKey, activeLane, draftCtx?.loadoutMode, base);
+  const profile = normalizeAdcPlaystyle(draftCtx && Object.hasOwn(draftCtx,'playstyle') ? draftCtx.playstyle : state.adcPlaystyle);
+  let mode = getActiveLoadoutMode(champObj.name, activeLane, profile, draftCtx?.loadoutMode);
+  if (mode === 'personalized' && !profileEligible(champObj, base, activeLane, {...profile, enabled:true})) mode = 'base';
+  if (draftCtx || mode === 'personalized') draftCtx = {...draftCtx, loadoutMode:mode, playstyle:{...profile, enabled:mode === 'personalized'}};
   const lock = draftCtx?.strategyLock;
-  if (!b.isCustom && activeLane === 'Dragon' && lock && lock.champ === champObj.name && lock.lane === activeLane
+  if (lock?.loadoutMode && lock.loadoutMode !== mode) draftCtx.strategyLock = null;
+  ctx.draftCtx = draftCtx;
+  let b = getEffectiveBuild(champObj, roleKey, activeLane, mode, base);
+  if (!b.isCustom && activeLane === 'Dragon' && draftCtx?.strategyLock && lock.champ === champObj.name && lock.lane === activeLane
       && lock.team === (draftCtx.enemies || []).map(e => e.name).sort().join()
       && Array.isArray(lock.core) && lock.core.length === 5 && new Set(lock.core).size === 5 && sameNames(lock.core, b.core)) {
     b = { ...b, core: lock.core.slice(), measuredNotes: (b.measuredNotes || []).filter(n => !n.startsWith('Items:')) };

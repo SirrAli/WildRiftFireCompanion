@@ -28,6 +28,15 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
         if(document.title.startsWith('ERROR')) return;
         try {
           if(!location.search) for (const tab of ['guides','tierlist','items','meta','runes','stats','analyzer']) switchTab(tab);
+          localStorage.setItem(PLAYSTYLE_KEY,JSON.stringify({enabled:true,kiting:90}));
+          localStorage.setItem('wrf_loadout_modes_v1',JSON.stringify({'Jhin|Duo':'base','Vayne|Dragon':'2','Zeri|Baron':'base'}));
+          localStorage.removeItem(LOADOUT_MODES_KEY);
+          loadUserPrefs();
+          if(state.loadoutModes['Jhin|Dragon']!=='personalized'||state.loadoutModes['Vayne|Dragon']!=='2'||state.loadoutModes['Zeri|Baron']!=='base') throw Error('legacy migration');
+          saveLoadoutMode('Jhin','Dragon','base'); loadUserPrefs();
+          if(state.loadoutModes['Jhin|Dragon']!=='base') throw Error('legacy migration repeated');
+          localStorage.setItem(LOADOUT_MODES_KEY,'{}');
+          localStorage.removeItem(PLAYSTYLE_KEY); loadUserPrefs();
           switchTab('analyzer');
           state.myRole='Dragon';
           state.myChamp=CHAMPS_BY_NAME.Ashe;
@@ -37,7 +46,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           const personal=document.querySelector('[data-action="enable-adc-playstyle"]');
           if(!personal) throw Error('missing Personalized Draft mode');
           personal.click();
-          if(!state.lastAnalysis.playstyle || !state.adcPlaystyle.enabled) throw Error('personal mode failed');
+          if(!state.lastAnalysis.playstyle || getActiveLoadoutMode('Ashe','Dragon')!=='personalized') throw Error('personal mode failed');
           if(document.querySelector('[data-adc-family]')?.textContent!=='Attack Speed + Crit') throw Error('missing Ashe profile');
           const profileForm=document.querySelector('[data-adc-playstyle-form]');
           if(!profileForm) throw Error('missing profile controls');
@@ -50,11 +59,11 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           if(profileForm.scrollWidth>profileForm.clientWidth+1) throw Error('profile controls clipped');
           profileForm.querySelector('[data-action="save-adc-playstyle"]').click();
           const saved=JSON.parse(localStorage.getItem(PLAYSTYLE_KEY));
-          if(!saved.preferBlade || saved.fightStyle!=='duel' || saved.kiting!==80 || !saved.enabled || !saved.requireLifesteal) throw Error('profile not saved');
+          if(!saved.preferBlade || saved.fightStyle!=='duel' || saved.kiting!==80 || saved.enabled!==false || !saved.requireLifesteal) throw Error('profile not saved');
           state.adcPlaystyle=null;loadAdcPlaystyle();
-          if(state.adcPlaystyle.kiting!==80 || !state.adcPlaystyle.enabled) throw Error('profile not restored');
+          if(state.adcPlaystyle.kiting!==80 || getActiveLoadoutMode('Ashe','Dragon')!=='personalized') throw Error('profile not restored');
           document.querySelector('[data-draft-full-counter="true"]').click();
-          if(document.querySelector('[data-adc-family]') || state.lastAnalysis.playstyle || state.adcPlaystyle.enabled) throw Error('Full Counter did not disable personalization');
+          if(document.querySelector('[data-adc-family]') || state.lastAnalysis.playstyle || getActiveLoadoutMode('Ashe','Dragon')!=='base') throw Error('Full Counter did not disable personalization');
           const box=document.querySelector('.damage-lab');
           if(!box) throw Error('missing lab');
           box.open=true;
@@ -129,7 +138,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           if (!location.search) {
             state.autoSync=false;
             state.lastAnalysis=null;
-            state.myRole='Mid';
+            state.myRole='Mid'; state.laneFilter='All'; renderChampionGrid();
             const guide=document.getElementById('guide-modal-panel');
             const get=selector=>guide.querySelector(selector);
             const press=selector=>{
@@ -140,7 +149,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             const visibleItems=()=>[...guide.querySelectorAll('[data-guide-items] [data-item]')].slice(0,5).map(x=>x.dataset.item);
             const champ=CHAMPS_BY_NAME.Vayne;
             const key=getCustomBuildKey(champ.name,'Dragon');
-            state.customBuilds[key]={slots:{'1':{...champ.build,name:'Keep me'}}};
+            state.customBuilds[key]={slots:{'1':{...champ.build,name:'Keep me'}}}; saveCustomBuilds();
             openGuideModal('Ashe');
             press('[data-action="enable-adc-playstyle"]');
             if(visibleItems()[1]!=='Phantom Dancer'||visibleItems()[2]!=='Blade of the Ruined King') throw Error('duel opening');
@@ -148,6 +157,30 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             press('[data-action="save-adc-playstyle"]');
             if(visibleItems()[1]!=="Runaan's Hurricane"||visibleItems()[2]!=='Blade of the Ruined King') throw Error('auto opening');
             press('[data-mode="base"]');
+            const heroCard=name=>document.querySelector('#champion-grid [data-action="open-guide"][data-champ="'+name+'"]');
+            const verifyCard=(name,mode)=>{
+              const card=heroCard(name);
+              if(card.dataset.loadout!==mode) throw Error(name+' card mode '+card.dataset.loadout+' expected '+mode);
+              if(Array.from(card.querySelectorAll('[data-item]'),x=>x.dataset.item).slice(0,5).join()!==visibleItems().join()) throw Error(name+' card items differ from guide');
+            };
+            openGuideModal('Jhin');
+            press('[data-mode="base"]'); verifyCard('Jhin','base');
+            openGuideModal('Zeri');
+            press('[data-action="enable-adc-playstyle"]'); verifyCard('Zeri','personalized');
+            closeGuideModal();
+            if(heroCard('Jhin').dataset.loadout!=='base') throw Error('Zeri selection changed Jhin');
+            state.loadoutModes={}; loadUserPrefs(); renderChampionGrid();
+            if(heroCard('Zeri').dataset.loadout!=='personalized'||heroCard('Jhin').dataset.loadout!=='base') throw Error('per-hero choice did not persist');
+            // Simulate a second WebView updating exactly one choice and a profile change.
+            const modes=JSON.parse(localStorage.getItem(LOADOUT_MODES_KEY));
+            modes['Jhin|Dragon']='personalized';
+            localStorage.setItem(LOADOUT_MODES_KEY,JSON.stringify(modes));
+            window.dispatchEvent(new StorageEvent('storage',{key:LOADOUT_MODES_KEY}));
+            if(heroCard('Jhin').dataset.loadout!=='personalized'||heroCard('Zeri').dataset.loadout!=='personalized') throw Error('cross-window selection not refreshed');
+            openGuideModal('Jhin'); press('[data-mode="base"]');
+            openGuideModal('Zeri'); verifyCard('Zeri','personalized');
+            heroCard('Zeri').querySelector('[data-action="pin-card-hud"]').click();
+            if(state.hudData?.champion!=='Zeri'||state.hudData.items.join()!==visibleItems().join()||!state.hudData.tag.includes('Personalized')) throw Error('Zeri card pin mismatch');
             openGuideModal('Vayne');
             press('[data-action="enable-adc-playstyle"]');
             if(get('[data-adc-family]')?.textContent!=='On-Hit'||visibleItems()[1]!=='Blade of the Ruined King') throw Error('Vayne guide order');
@@ -171,7 +204,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             card().querySelector('[data-mode="base"]').click();
             if(cardItems().join()!==visibleItems().join()||card().textContent.includes('Personalized')) throw Error('Show Base kept the profile active');
             press('[data-guide-base="true"]');
-            if(state.adcPlaystyle.enabled||get('[data-adc-family]')) throw Error('Base failed');
+            if(getActiveLoadoutMode('Vayne','Dragon')!=='base'||get('[data-adc-family]')) throw Error('Base failed');
             press('[data-action="enable-adc-playstyle"]');
             if(getCustomSlotsFor('Vayne','Dragon')['1'].name!=='Keep me') throw Error('lost custom slot');
             press('[data-swap="sustain"]');
@@ -191,7 +224,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             state.customBuilds[key]={slots:{'2':slot,'3':stale}};
             state.loadoutModes[key]='2';
             saveCustomBuilds();
-            const saved=()=>[PLAYSTYLE_KEY,'wrf_loadout_modes_v1','wrf_custom_builds_v1'].map(k=>localStorage.getItem(k)).join('|');
+            const saved=()=>[PLAYSTYLE_KEY,LOADOUT_MODES_KEY,'wrf_custom_builds_v1'].map(k=>localStorage.getItem(k)).join('|');
             const before=saved();
             const menu=document.getElementById('hud-build-choices');
             const pick=()=>document.querySelector('#picker-grid [data-champ-name="Vayne"]').click();

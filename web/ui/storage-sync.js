@@ -1,9 +1,30 @@
+// Only write the selected champion/lane; another WebView may have edited a different one.
+function saveLoadoutMode(champName, lane, mode) {
+  const key = getCustomBuildKey(champName, lane);
+  try { state.loadoutModes = readLoadoutModes(); } catch (_) {}
+  state.loadoutModes[key] = normalizeLoadoutModeVal(mode);
+  try { localStorage.setItem(LOADOUT_MODES_KEY, JSON.stringify(state.loadoutModes)); } catch (_) {}
+  if (state.strategyLock?.champ === champName && state.strategyLock?.lane === lane) {
+    state.strategyLock = null;
+    if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
+  }
+}
+
+// Read fresh custom records before editing, so a stale window cannot erase another slot.
+function refreshCustomRecordsForEdit() {
+  try {
+    const raw = localStorage.getItem('wrf_custom_builds_v1');
+    if (raw !== null) state.customBuilds = normalizeAllCustomBuilds(JSON.parse(raw));
+    state.loadoutModes = readLoadoutModes();
+  } catch (_) {}
+}
+
 function saveCustomBuilds() {
   try {
     state.customBuilds = normalizeAllCustomBuilds(state.customBuilds);
     const str = JSON.stringify(state.customBuilds);
     localStorage.setItem('wrf_custom_builds_v1', str);
-    localStorage.setItem('wrf_loadout_modes_v1', JSON.stringify(state.loadoutModes || {}));
+    localStorage.setItem(LOADOUT_MODES_KEY, JSON.stringify(state.loadoutModes || {}));
     _lastSyncedCustomBuildsStr = str;
   } catch (_) {}
 }
@@ -50,18 +71,10 @@ function syncUserPrefs(forceRefresh = false) {
         changed = true;
       }
     }
-    const rawLm = localStorage.getItem('wrf_loadout_modes_v1') || '{}';
-    const parsedLm = JSON.parse(rawLm);
-    if (parsedLm && typeof parsedLm === 'object' && !Array.isArray(parsedLm)) {
-      const normLm = {};
-      Object.entries(parsedLm).forEach(([k, v]) => {
-        const mk = migrateWrfLaneKeyName(k);
-        if (!normLm[mk] || mk === k) normLm[mk] = normalizeLoadoutModeVal(v);
-      });
-      if (JSON.stringify(state.loadoutModes || {}) !== JSON.stringify(normLm)) {
-        state.loadoutModes = normLm;
-        changed = true;
-      }
+    const normLm = readLoadoutModes();
+    if (JSON.stringify(state.loadoutModes || {}) !== JSON.stringify(normLm)) {
+      state.loadoutModes = normLm;
+      changed = true;
     }
   } catch (_) {}
   try {
