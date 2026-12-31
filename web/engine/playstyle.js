@@ -2,7 +2,7 @@
 // The original counter pipeline remains authoritative for matchup needs and custom loadouts.
 const DEFAULT_ADC_PLAYSTYLE = Object.freeze({
   enabled: false, attackSpeed: 95, kiting: 90, sustainedDps: 85, survivability: 70,
-  requireLifesteal: true, legendRune: 'alacrity', preserveCounterItems: true
+  requireLifesteal: true, preferBlade: true, fightStyle: 'auto', legendRune: 'alacrity', preserveCounterItems: true
 });
 const PLAYSTYLE_KEY = 'wrf_adc_playstyle_v1';
 const PLAYSTYLE_WEIGHTS = ['attackSpeed', 'kiting', 'sustainedDps', 'survivability'];
@@ -87,6 +87,8 @@ function normalizeAdcPlaystyle(raw) {
   }
   if (typeof input.enabled === 'boolean') p.enabled = input.enabled;
   if (typeof input.requireLifesteal === 'boolean') p.requireLifesteal = input.requireLifesteal;
+  if (typeof input.preferBlade === 'boolean') p.preferBlade = input.preferBlade;
+  if (['auto','duel','team','range'].includes(input.fightStyle)) p.fightStyle = input.fightStyle;
   if (['alacrity', 'auto'].includes(input.legendRune)) p.legendRune = input.legendRune;
   // Counter protection is a safety invariant, not an opt-out.
   return p;
@@ -190,6 +192,116 @@ function profileSlotProtection(ctx, style, slot) {
   return '';
 }
 
+// Curated alternatives for recognized openings only. Check the entire proposed build before
+// committing any movement. A higher preference never wins over an occupied counter slot.
+const ADC_BLADE = 'Blade of the Ruined King';
+const ADC_HURRICANE = "Runaan's Hurricane";
+const ADC_SECOND = new Map([
+  ['Ashe', ADC_HURRICANE], ['Yunara', ADC_HURRICANE], ['Zeri', ADC_HURRICANE],
+  ['Xayah', 'Navori Quickblades'], ['Sivir', 'Navori Quickblades']
+]);
+function bladeFitsProfile(ctx, p, style) {
+  if (!p.preferBlade) return false;
+  if (style === ADC_STYLES.hit) return true;
+  if (p.attackSpeed < 70 || ctx.effArchetype !== 'Crit') return false;
+  return ['Ashe', 'Tristana', 'Yunara', 'Jinx'].includes(ctx.champObj.name)
+    || (ctx.threatSet.has('tanks') && (style === ADC_STYLES.ability || ctx.champObj.name === 'Zeri'));
+}
+
+function profileOpenings(ctx, p, style, before) {
+  const hero = ctx.champObj.name;
+  const [first, second] = before;
+  const preferred = before.slice();
+  const fast = p.attackSpeed >= 70 && p.kiting >= 60;
+  const yun = 'Yun Tal Wildarrows';
+  const bt = 'Bloodthirster';
+  const ls = before.find(profileItemHasLifesteal);
+  const blade = bladeFitsProfile(ctx, p, style);
+  const sustain = blade ? ADC_BLADE : ls || bt;
+  const wantsEarly = p.requireLifesteal || blade;
+  const plans = [];
+  if (hero === 'Ezreal' && style === ADC_STYLES.caster && first === 'Muramana' && second === 'Trinity Force') {
+    if (wantsEarly && before[3] === ADC_BLADE && before[2] === "Serylda's Grudge")
+      plans.push([first, second, ADC_BLADE, before[2], before[4]]);
+    return plans;
+  }
+  if (ctx.effArchetype !== 'Crit' || !ADC_CRIT_FAMILY.has(hero)) return plans;
+  if (fast && second === yun) {
+    const flexible = ['Ashe', 'Tristana', 'Yunara'].includes(hero);
+    const fight = p.fightStyle === 'auto' && ctx.threatSet.has('poke') ? 'range' : p.fightStyle;
+    const option = { duel: 'Phantom Dancer', range: 'Rapid Firecannon', team: ADC_HURRICANE };
+    preferred[1] = (flexible && option[fight]) || ADC_SECOND.get(hero) || second;
+  } else if (fast && hero === 'Caitlyn' && first === 'The Collector' && second === 'Hexoptics C44') {
+    preferred[0] = second;
+    preferred[1] = 'Rapid Firecannon';
+  }
+  if (fast && hero === 'Jinx' && first === 'The Collector' && [yun,'Stormrazor'].includes(second)
+      && before.includes(ADC_HURRICANE) && !ls && wantsEarly) {
+    const rest = before.slice(2).filter(n => n !== ADC_HURRICANE);
+    for (const item of new Set([sustain, bt])) plans.push([second, ADC_HURRICANE, item, ...rest]);
+  }
+  for (const item of new Set([sustain, ls])) {
+    // Move only ordinary penetration or IE behind sustain. Keep the relative order of
+    // everything else, including a locked fourth slot when the fifth can trade directly.
+    if (wantsEarly && [bt, ADC_BLADE].includes(ls) && before.indexOf(ls) > 2
+        && ["Lord Dominik's Regard", 'Infinity Edge'].includes(before[2])) {
+      for (const base of [preferred, before]) {
+        const index = base.indexOf(ls);
+        const tail = base.slice(2).filter(n => n !== ls);
+        plans.push([...base.slice(0,2), item, ...tail]);
+        const swapped = base.slice();
+        swapped[index] = base[2];
+        swapped[2] = item;
+        plans.push(swapped);
+      }
+    }
+  }
+  // When both late slots are needed, trade only a flexible speed item for sustain.
+  if (!ls && wantsEarly && second === yun && ['Ashe','Tristana','Yunara'].includes(hero)) {
+    plans.push([first, sustain, ...before.slice(2)]);
+  }
+  if (!ls && wantsEarly && hero === 'Yunara' && second === ADC_HURRICANE && before[3] === yun) {
+    plans.push([first, second, sustain, before[2], before[4]]);
+  }
+  if (!ls && p.requireLifesteal && hero === 'Caitlyn' && first === yun && second === 'Hexoptics C44'
+      && before[3] === 'The Collector') plans.push([first, second, bt, before[2], before[4]]);
+  if (blade && ls === bt) plans.push(preferred.map(n => n === bt ? ADC_BLADE : n));
+  plans.push(preferred);
+  return plans;
+}
+
+function applyProfileOpening(ctx, p, style) {
+  const {items, b, threatSet, champObj} = ctx;
+  const lock = ctx.draftCtx?.strategyLock;
+  if (items.length !== 5 || ((lock || ctx.strategy) && !ctx.lockedProfileOpening)) return null;
+  const before = items.map(x => x.item);
+  const plans = profileOpenings(ctx, p, style, before);
+  if (!plans.length) return null;
+  const fixed = items.map(x => x.locked || x.swapped || profileDefensive(x.item) || ctx.usefulness?.(x.item) > 0
+    || [...threatSet].some(need => ANSWERS_LEFT[need]?.isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')));
+  const floor = Math.min(ctx.minCritFloor, before.filter(ctx.isCritItem).length);
+  for (const after of plans) {
+    if (after.length !== 5 || new Set(after).size !== 5 || after.every((n,i) => n === before[i])) continue;
+    if (ctx.lockedProfileOpening && ctx.lockedProfileOpening.some((n,i) => n !== after[i])) continue;
+    if (fixed.some((keep,i) => keep && before[i] !== after[i])) continue;
+    if (after.filter(n => !b.core.includes(n)).length > MAX_COUNTER_ITEMS || after.filter(ctx.isCritItem).length < floor) continue;
+    if (after.some((n,i) => !ITEMS_BY_NAME[n] || DB?.blacklist?.items?.includes(n) || (!before.includes(n) && isIdleItem(ctx,n))
+        || findWrfExclusiveConflict(n, after, i, {includeAntiTags:true}))) continue;
+    if (before.some(profileItemHasLifesteal) && !after.some(profileItemHasLifesteal)) continue;
+    const start = after.slice(0,3);
+    const loss = measuredLoss(ctx.measuredStarts, before.slice(0,3), start);
+    if (loss !== null && loss > COUNTER_START_MAX_LOSS) continue;
+    const reason = 'Personalized opening for ' + champObj.name + ' · ' + start.join(' → ')
+      + (loss === null ? ' (preference, no matched data)' : ' (within measured start limit)');
+    items.forEach((slot,i) => {
+      if (slot.item !== after[i]) items[i] = {...slot, item:after[i], locked:true, swapped:after[i] !== slot.origItem, reason};
+    });
+    if (b.measuredNotes) ctx.b = {...b, measuredNotes:b.measuredNotes.filter(n => !n.startsWith('Items:'))};
+    return {start, reason};
+  }
+  return null;
+}
+
 function personalizeCounterBuild(ctx) {
   const p = normalizeAdcPlaystyle(ctx.draftCtx?.playstyle);
   const { champObj, activeLane, items, notes, effArchetype, group } = ctx;
@@ -198,6 +310,8 @@ function personalizeCounterBuild(ctx) {
   const changes = [], tradeoffs = [];
   const style = adcStyleFor(champObj, effArchetype);
   const order = applyPersonalizedOrder(ctx, p, style);
+  const opening = !order && applyProfileOpening(ctx, p, style);
+  if (opening) changes.push(opening.reason);
   b = ctx.b;
   if (order) changes.push('Measured start: ' + order);
   const asException = style === ADC_STYLES.caster || PLAYSTYLE_AS_EXCEPTIONS.has(champObj.name);
@@ -213,7 +327,8 @@ function personalizeCounterBuild(ctx) {
   const known = new Set([...(guide?.core || []), ...b.core, ...observed]);
   // For required sustain only, a conventional archetype-compatible fallback is allowed in a late slot.
   // Never introduce an unverified attack-speed item to an unrelated champion/build.
-  const sustainPool = style === ADC_STYLES.hit ? ['Blade of the Ruined King', 'Bloodthirster']
+  const preferEarlyBlade = bladeFitsProfile(ctx, p, style);
+  const sustainPool = preferEarlyBlade ? ['Blade of the Ruined King', 'Bloodthirster']
     : style === ADC_STYLES.caster ? [] : ['Bloodthirster'];
   const candidates = new Set([...known, ...(needLs ? sustainPool : [])]);
   const banned = new Set(DB?.blacklist?.items || []);
@@ -222,14 +337,14 @@ function personalizeCounterBuild(ctx) {
   const counterCount = names => names.filter(n => !b.core.includes(n) && !SUPPORT_STARTER_ITEMS.has(n)).length;
   const protectedSlots = items.map(slot => profileSlotProtection(ctx, style, slot));
   const choices = [];
-  for (const name of candidates) {
+  for (const name of opening && !needLs ? [] : candidates) {
     const meta = ITEMS_BY_NAME[name];
     if (!meta || banned.has(name) || beforeNames.includes(name) || SUPPORT_STARTER_ITEMS.has(name)
         || meta.category === 'Boots' || isWrfActiveItem(name) || isIdleItem(ctx, name)) continue;
     if (needLs && !profileItemHasLifesteal(name)) continue;
     if (!needLs && profileItemHasLifesteal(name) && hasLs()) continue;
     // Do not introduce new on-hit/crit build identities without champion-specific evidence.
-    if (effArchetype !== 'On-Hit' && name === 'Blade of the Ruined King' && !known.has(name)) continue;
+    if (name === ADC_BLADE && !preferEarlyBlade && !known.has(name)) continue;
     for (const idx of [4, 3]) {
       const old = items[idx];
       if (!old || protectedSlots[idx]) continue;
@@ -246,7 +361,7 @@ function personalizeCounterBuild(ctx) {
     }
   }
   // Within the available, legal sustain options, favor BotRK for the On-Hit family.
-  const preferBlade = choice => Number(needLs && style === ADC_STYLES.hit && choice.name === 'Blade of the Ruined King');
+  const preferBlade = choice => Number(needLs && preferEarlyBlade && choice.name === ADC_BLADE);
   const best = choices.sort((a,z) => preferBlade(z) - preferBlade(a) || Number(z.known) - Number(a.known)
     || z.delta - a.delta || z.idx - a.idx)[0];
   if (best) {
@@ -261,6 +376,12 @@ function personalizeCounterBuild(ctx) {
     const kept = items.slice(3).map((slot, i) =>
       slot.item + ' (' + (protectedSlots[i + 3] || 'no compatible swap') + ')');
     tradeoffs.push('No safe Lifesteal item slot. Kept ' + kept.join(' and ') + '.');
+  }
+  if (p.preferBlade && hasLs() && !items.slice(0,3).some(x => x.item === ADC_BLADE)) {
+    const pos = items.findIndex(x => x.item === ADC_BLADE);
+    if (pos >= 3) tradeoffs.push('Blade stays at #' + (pos + 1) + ' to preserve the current core or counter order.');
+    else if (p.requireLifesteal) tradeoffs.push('Kept ' + items.find(x => profileItemHasLifesteal(x.item)).item
+      + ' for sustain to preserve champion fit or protected slots.');
   }
   const allRunes = () => [...ctx.primaryRunesObj, ctx.secondaryRuneObj];
   const desired = p.legendRune === 'alacrity' ? 'Legend: Alacrity' : null;
@@ -281,7 +402,7 @@ function personalizeCounterBuild(ctx) {
       else tradeoffs.push('Preferred Legend rune held back by existing measured-loss or rune-slot guard.');
     }
   }
-  ctx.playstyle = { enabled: true, family: style.label, focus: style.focus, changes, tradeoffs };
+  ctx.playstyle = { enabled: true, opening: opening?.start || null, family: style.label, focus: style.focus, changes, tradeoffs };
   if (changes.length) notes.push('Personalized Counter: ' + changes.join('; ') + '.');
   notes.push(...tradeoffs.map(s => 'Playstyle: ' + s));
 }

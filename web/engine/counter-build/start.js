@@ -13,6 +13,8 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
       && lock.team === (draftCtx.enemies || []).map(e => e.name).sort().join()
       && Array.isArray(lock.core) && lock.core.length === 5 && new Set(lock.core).size === 5 && sameNames(lock.core, b.core)) {
     b = { ...b, core: lock.core.slice(), measuredNotes: (b.measuredNotes || []).filter(n => !n.startsWith('Items:')) };
+    // Only use this as a constraint on newly generated legal candidates, never as item input.
+    if (Array.isArray(lock.profileOpening) && lock.profileOpening.length === 3) ctx.lockedProfileOpening = lock.profileOpening;
     ctx.strategy = 'In-game: keeping the previously selected core order; counter slots can adapt.';
   } else {
     const adaptive = measuredTankStart(champObj, activeLane, b, threatSet, draftCtx);

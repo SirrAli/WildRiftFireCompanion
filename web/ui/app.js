@@ -1453,6 +1453,8 @@ async function initApp() {
           if (input) p[key] = Number(input.value);
         });
         p.requireLifesteal = Boolean(form.querySelector('[data-adc-lifesteal]')?.checked);
+        p.preferBlade = Boolean(form.querySelector('[data-adc-blade]')?.checked);
+        p.fightStyle = form.querySelector('[data-adc-fight]:checked')?.value || 'auto';
         p.legendRune = form.querySelector('[data-adc-rune]')?.checked ? 'alacrity' : 'auto';
       }
       saveAdcPlaystyle({ ...p, enabled: true });

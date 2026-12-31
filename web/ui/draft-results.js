@@ -55,7 +55,7 @@ function rememberCoreOrder() {
   }
   if (r?.champ && state.myRole === 'Dragon'  && !r.activeBuildObj?.isCustom && Array.isArray(core) && state.enemies.filter(Boolean).length === 5
       && r.enemyNames?.slice().sort().join() === team) {
-    state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), t: Date.now() };
+    state.strategyLock = { champ: r.champ.name, lane: state.myRole, team, core: core.slice(), profileOpening: r.playstyle?.opening || null, t: Date.now() };
     if (typeof saveOverlayDraft === 'function') saveOverlayDraft();
   }
 }
@@ -808,7 +808,7 @@ if(typeof document!=='undefined'&&typeof document.addEventListener==='function')
 }
 
 // Same controls in the app and floating draft. Uses the existing preference store and event delegation.
-function renderAdcPlaystylePanel(res, lane = state.myRole) {
+function renderAdcPlaystylePanel(res, lane = state.myRole, surface = 'draft') {
   if (lane !== 'Dragon' || res.effectiveGroup !== 'ADC') return '';
   const p = normalizeAdcPlaystyle(state.adcPlaystyle);
   const applied = res.playstyle;
@@ -822,7 +822,7 @@ function renderAdcPlaystylePanel(res, lane = state.myRole) {
   const opts = [['attackSpeed','Attack Speed'], ['kiting','Kiting & Mobility'],
     ['sustainedDps','Sustained DPS'], ['survivability','Survivability']];
   const message = applied
-    ? (lifesteal.length ? 'Lifesteal: ' + lifesteal.join(' + ') : 'No Lifesteal item in final build')
+    ? (lifesteal.length ? 'Lifesteal: ' + lifesteal.map(n => n + ' (#' + (res.items.findIndex(x => x.item === n) + 1) + ')').join(' + ') : 'No Lifesteal item in final build')
       + ' · ' + (applied.legendRune || 'No Legend rune')
     : (res.activeBuildObj?.isCustom ? 'Saved Custom Loadout is active; profile is paused.' : 'Full Counter is active. Enable your ADC playstyle when ready.');
   return `<div class="rounded-xl p-2.5 mb-2.5 border ${applied ? 'border-hexCyan/50 bg-hexCyan/10' : 'border-slate-700 bg-obsidian/85'} space-y-2">
@@ -844,6 +844,15 @@ function renderAdcPlaystylePanel(res, lane = state.myRole) {
           <input class="w-full" style="accent-color:#22d3ee" aria-label="${label}" type="range" min="0" max="100" step="5" value="${p[key]}" data-adc-weight="${key}">
         </label>`).join('')}
         <label class="flex items-center gap-2 text-[11px] text-champagne"><input type="checkbox" data-adc-lifesteal ${p.requireLifesteal ? 'checked' : ''}> Require at least one completed Lifesteal item</label>
+        <label class="flex items-center gap-2 text-[11px] text-champagne"><input type="checkbox" data-adc-blade ${p.preferBlade ? 'checked' : ''}> Prefer Blade of the Ruined King in the first 3 when it fits</label>
+        <fieldset class="text-[11px] text-champagne">
+          <legend class="font-bold">Fight style · flexible second item</legend>
+          <div class="grid grid-cols-2 gap-1 mt-1">
+            ${[['auto','Auto'],['duel','1v1'],['team','Teamfight'],['range','Range']].map(([value,label]) =>
+              `<label class="flex items-center gap-2 p-2 rounded-lg bg-obsidian"><input type="radio" data-adc-fight name="adc-fight-${surface}" value="${value}" ${p.fightStyle === value ? 'checked' : ''}> ${label}</label>`).join('')}
+          </div>
+          <p class="text-[10px] text-slate-400">On Ashe, Tristana and Yunara, 1v1 favors Phantom Dancer, Teamfight favors Runaan’s and Range favors Rapid Firecannon. Auto follows champion and poke needs.</p>
+        </fieldset>
         <label class="flex items-center gap-2 text-[11px] text-champagne"><input type="checkbox" data-adc-rune ${p.legendRune === 'alacrity' ? 'checked' : ''}> Prefer Legend: Alacrity when safe</label>
         <p class="text-[10px] text-slate-400">Core, essential counter items and measured-loss guards always stay protected. Weights are preferences, not estimated win rates.</p>
         <button type="button" data-action="save-adc-playstyle" class="btn-hex-shimmer w-full px-3 py-2 rounded-lg bg-hexCyan text-obsidian font-black text-xs">Apply Personalized Counter</button>
