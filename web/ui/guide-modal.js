@@ -260,7 +260,7 @@ function renderGuideModal() {
             ${SWAP_MODES.map(m => {
               const active = mode === m.id;
               const pillLabel = m.id === 'base'
-                ? (onHitActive ? 'On-Hit · 4 Fixed + 1 Flex' : res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
+                ? (onHitActive ? 'On-Hit · 4 Fixed + 1 Flex · Alacrity locked' : res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
                 : m.label;
               const cls = active
                 ? (m.id === 'sustain' ? 'bg-sustainGreen text-obsidian font-black' : 'bg-hexCyan text-obsidian font-black shadow-cyanGlow')

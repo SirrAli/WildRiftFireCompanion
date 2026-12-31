@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.36.0 -->
+<!-- OTA_ENGINE_VER: 4.36.1 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.36.0 </title>
+  <title>Wild Rift Fire Companion v4.36.1 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -2502,6 +2502,19 @@
       const ON_HIT_CORE = Object.freeze(['Kraken Slayer', 'Blade of the Ruined King', "Guinsoo's Rageblade", 'Terminus']);
       const ON_HIT_FLEX = "Wit's End";
       const ON_HIT_ANTI_HEAL = 'Chempunk Chainsword';
+      const ON_HIT_LEGEND = 'Legend: Alacrity';
+
+      // Preserve the champion's rune tree, keystone and other slots. A non-Precision
+      // primary page must carry Alacrity as its one valid secondary rune.
+      function getOnHitRunePage(runes) {
+        const primary = runes.primary.slice();
+        const meta = RUNE_ICON_MAP[ON_HIT_LEGEND];
+        if (RUNE_ICON_MAP[primary[0]]?.tree === meta.tree) {
+          primary[meta.slot] = ON_HIT_LEGEND;
+          return {...runes, primary};
+        }
+        return {...runes, primary, secondary:ON_HIT_LEGEND};
+      }
 
       // One shared legality rule for automatic counters, spares and manual swaps.
       function validOnHitFlex(name) {
@@ -2511,7 +2524,8 @@
       }
       function canUseOnHitLane(champ, lane) {
         return Boolean(champ?.lanes?.includes(lane) && canPersonalizeLane(champ, lane)
-          && validOnHitFlex(ON_HIT_FLEX));
+          && validOnHitFlex(ON_HIT_FLEX) && RUNE_ICON_MAP[ON_HIT_LEGEND]?.tree === 'Precision'
+          && RUNE_ICON_MAP[ON_HIT_LEGEND]?.slot === 2 && !DB?.blacklist?.runes?.includes(ON_HIT_LEGEND));
       }
 
       function isValidBuildRecord(obj) {
@@ -3309,7 +3323,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.36.0';
+      const CURRENT_OTA_ENGINE_VER = '4.36.1';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -5009,7 +5023,8 @@
         if (activeMode === 'onhit') {
           const preset = {...base, core:[...ON_HIT_CORE, ON_HIT_FLEX], source:'On-Hit · Player preset',
             isCustom:false, hasCustomLoadout:hasCustom, loadoutMode:'onhit', activeSlot:'onhit',
-            activeSlotLabel:'On-Hit', customSlots:slots, situational:{}, measuredNotes:null};
+            activeSlotLabel:'On-Hit', customSlots:slots, situational:{}, measuredNotes:null,
+            runes:getOnHitRunePage(base.runes)};
           preset.sustain = computeCustomSustainSummary(preset);
           return preset;
         }
@@ -5881,10 +5896,14 @@
         // Lock Legend: Alacrity for ADCs & Crit Carries (both Base & Custom Builds) so counter swaps never strip their core Attack Speed rune
         if (group === 'ADC' || isCritMeleeBuild || isCritCore2) {
           primaryRunesObj.forEach(r => {
-            if (r.name === 'Legend: Alacrity') r.locked = true;
+            if (r.name === 'Legend: Alacrity') {
+              r.locked = true;
+              if (ctx.onHitPreset) r.reason = 'Fixed On-Hit rune: Legend: Alacrity.';
+            }
           });
           if (secondaryRuneObj.name === 'Legend: Alacrity') {
             secondaryRuneObj.locked = true;
+            if (ctx.onHitPreset) secondaryRuneObj.reason = 'Fixed On-Hit rune: Legend: Alacrity.';
           }
         }
 
@@ -8565,7 +8584,7 @@
                   ${SWAP_MODES.map(m => {
                     const active = mode === m.id;
                     const pillLabel = m.id === 'base'
-                      ? (onHitActive ? 'On-Hit · 4 Fixed + 1 Flex' : res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
+                      ? (onHitActive ? 'On-Hit · 4 Fixed + 1 Flex · Alacrity locked' : res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
                       : m.label;
                     const cls = active
                       ? (m.id === 'sustain' ? 'bg-sustainGreen text-obsidian font-black' : 'bg-hexCyan text-obsidian font-black shadow-cyanGlow')
@@ -11449,7 +11468,7 @@
               </div>
             </div>
           ` : ''}
-          ${res.activeBuildObj?.loadoutMode==='onhit' ? '<p class="text-[11px] text-hexCyan mb-2">On-Hit · Items 1–4 locked in order. Only item 5 counters the draft. Anti-Heal: Chempunk Chainsword.</p>' : renderAdcPlaystylePanel(res)}
+          ${res.activeBuildObj?.loadoutMode==='onhit' ? '<p class="text-[11px] text-hexCyan mb-2">On-Hit · Items 1–4 locked in order. Only item 5 counters the draft. Anti-Heal: Chempunk Chainsword. Legend: Alacrity locked.</p>' : renderAdcPlaystylePanel(res)}
           <!-- 6-Slot Clickable Build -->
           <div id="draft-build-section">
             <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">

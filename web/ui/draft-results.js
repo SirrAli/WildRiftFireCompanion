@@ -513,7 +513,7 @@ function renderAnalyzerOutput(res, opts = {}) {
           </div>
         </div>
       ` : ''}
-      ${res.activeBuildObj?.loadoutMode==='onhit' ? '<p class="text-[11px] text-hexCyan mb-2">On-Hit · Items 1–4 locked in order. Only item 5 counters the draft. Anti-Heal: Chempunk Chainsword.</p>' : renderAdcPlaystylePanel(res)}
+      ${res.activeBuildObj?.loadoutMode==='onhit' ? '<p class="text-[11px] text-hexCyan mb-2">On-Hit · Items 1–4 locked in order. Only item 5 counters the draft. Anti-Heal: Chempunk Chainsword. Legend: Alacrity locked.</p>' : renderAdcPlaystylePanel(res)}
       <!-- 6-Slot Clickable Build -->
       <div id="draft-build-section">
         <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">

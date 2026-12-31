@@ -59,10 +59,14 @@ function addSwapTools(ctx) {
   // Lock Legend: Alacrity for ADCs & Crit Carries (both Base & Custom Builds) so counter swaps never strip their core Attack Speed rune
   if (group === 'ADC' || isCritMeleeBuild || isCritCore2) {
     primaryRunesObj.forEach(r => {
-      if (r.name === 'Legend: Alacrity') r.locked = true;
+      if (r.name === 'Legend: Alacrity') {
+        r.locked = true;
+        if (ctx.onHitPreset) r.reason = 'Fixed On-Hit rune: Legend: Alacrity.';
+      }
     });
     if (secondaryRuneObj.name === 'Legend: Alacrity') {
       secondaryRuneObj.locked = true;
+      if (ctx.onHitPreset) secondaryRuneObj.reason = 'Fixed On-Hit rune: Legend: Alacrity.';
     }
   }
 
