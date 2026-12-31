@@ -67,6 +67,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           const fixed=['Kraken Slayer','Blade of the Ruined King',"Guinsoo's Rageblade",'Terminus'].join();
           document.querySelector('[data-mode="onhit"]').click();
           if(state.lastAnalysis.activeBuildObj.loadoutMode!=='onhit'||state.lastAnalysis.items.slice(0,4).map(x=>x.item).join()!==fixed) throw Error('Draft On-Hit mode');
+          if(![...state.lastAnalysis.primaryRunesObj,state.lastAnalysis.secondaryRuneObj].some(r=>r.name==='Legend: Alacrity'&&r.locked)) throw Error('On-Hit Alacrity not locked');
           state.manualThreats=new Set(['healing']); state.lastAnalysis=computeLocalAnalysis(); renderAnalyzerOutput(state.lastAnalysis,{scroll:false});
           if(state.lastAnalysis.items[4].item!=='Chempunk Chainsword') throw Error('On-Hit antiheal');
           const sp=state.lastAnalysis.spareItems.findIndex(x=>x.targetIdx===4);

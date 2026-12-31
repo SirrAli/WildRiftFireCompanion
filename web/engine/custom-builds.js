@@ -2,6 +2,19 @@ const CUSTOM_SLOT_IDS = ['1', '2', '3'];
 const ON_HIT_CORE = Object.freeze(['Kraken Slayer', 'Blade of the Ruined King', "Guinsoo's Rageblade", 'Terminus']);
 const ON_HIT_FLEX = "Wit's End";
 const ON_HIT_ANTI_HEAL = 'Chempunk Chainsword';
+const ON_HIT_LEGEND = 'Legend: Alacrity';
+
+// Preserve the champion's rune tree, keystone and other slots. A non-Precision
+// primary page must carry Alacrity as its one valid secondary rune.
+function getOnHitRunePage(runes) {
+  const primary = runes.primary.slice();
+  const meta = RUNE_ICON_MAP[ON_HIT_LEGEND];
+  if (RUNE_ICON_MAP[primary[0]]?.tree === meta.tree) {
+    primary[meta.slot] = ON_HIT_LEGEND;
+    return {...runes, primary};
+  }
+  return {...runes, primary, secondary:ON_HIT_LEGEND};
+}
 
 // One shared legality rule for automatic counters, spares and manual swaps.
 function validOnHitFlex(name) {
@@ -11,7 +24,8 @@ function validOnHitFlex(name) {
 }
 function canUseOnHitLane(champ, lane) {
   return Boolean(champ?.lanes?.includes(lane) && canPersonalizeLane(champ, lane)
-    && validOnHitFlex(ON_HIT_FLEX));
+    && validOnHitFlex(ON_HIT_FLEX) && RUNE_ICON_MAP[ON_HIT_LEGEND]?.tree === 'Precision'
+    && RUNE_ICON_MAP[ON_HIT_LEGEND]?.slot === 2 && !DB?.blacklist?.runes?.includes(ON_HIT_LEGEND));
 }
 
 function isValidBuildRecord(obj) {

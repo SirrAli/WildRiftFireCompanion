@@ -108,7 +108,8 @@ function getEffectiveBuild(champObj, roleKey, targetLane = '', loadoutMode = '',
   if (activeMode === 'onhit') {
     const preset = {...base, core:[...ON_HIT_CORE, ON_HIT_FLEX], source:'On-Hit · Player preset',
       isCustom:false, hasCustomLoadout:hasCustom, loadoutMode:'onhit', activeSlot:'onhit',
-      activeSlotLabel:'On-Hit', customSlots:slots, situational:{}, measuredNotes:null};
+      activeSlotLabel:'On-Hit', customSlots:slots, situational:{}, measuredNotes:null,
+      runes:getOnHitRunePage(base.runes)};
     preset.sustain = computeCustomSustainSummary(preset);
     return preset;
   }

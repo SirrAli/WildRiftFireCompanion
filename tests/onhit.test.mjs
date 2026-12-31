@@ -19,6 +19,10 @@ function verify(E,r,t,label){
  if(t.has('healing'))assert.equal(core[4],heal,label);
  if(!t.size)assert.equal(core[4],flex,label);
  assert.ok(r.spareItems.every(x=>x.targetIdx===4&&E.validOnHitFlex(x.item)&&x.replaceItem===core[4]),label);
+ const page=[...r.primaryRunesObj,r.secondaryRuneObj];
+ assert.equal(page.filter(x=>x.name==='Legend: Alacrity').length,1,label);
+ assert.ok(page.find(x=>x.name==='Legend: Alacrity').locked,label);
+ assert.ok(!page.some(x=>x.name==='Legend: Bloodline'||x.name==='Legend: Tenacity'),label);
  const rn=E.RUNE_ICON_MAP;
  assert.equal(rn[r.keystone]?.slot,-1,label);
  assert.ok(r.primaryRunes.every((n,i)=>rn[n]?.slot===i&&rn[n]?.tree===rn[r.primaryRunes[0]]?.tree),label);
@@ -68,4 +72,27 @@ test('mode is independent and fails safely when catalog changes',()=>{
  assert.equal(E.canUseOnHitLane(E.CHAMPS().Ashe,'Dragon'),false);
  assert.equal(E.previewCounterBuild(E.CHAMPS().Ashe,'base','primary').activeBuildObj.loadoutMode,'base');
  assert.equal(E.state.loadoutModes['Ashe|Dragon'],'onhit');
+});
+
+test('On-Hit locks Alacrity in the legal primary or secondary position without editing other modes',()=>{
+ const E=loadEngine(readDatabase()), heroes=E.CHAMPS();
+ for(const name of ['Ashe','Samira']){
+  const c=heroes[name],role=c.lanes[0]==='Dragon'?'primary':'Dragon';
+  const before=structuredClone(E.getBaseBuild(c,role,'Dragon').runes);
+  const other=E.previewCounterBuild(c,'base',role,'base');
+  const on=E.previewCounterBuild(c,'base',role,'onhit');
+  verify(E,on,new Set(),name);
+  const runeTree=E.RUNE_ICON_MAP[before.primary[0]].tree;
+  assert.equal(on.keystone,before.keystone);
+  if(runeTree==='Precision'){
+   assert.deepEqual(on.primaryRunes,[...before.primary.slice(0,2),'Legend: Alacrity']);
+   assert.equal(on.secondaryRune,before.secondary);
+  } else {
+   assert.deepEqual(on.primaryRunes,before.primary);
+   assert.equal(on.secondaryRune,'Legend: Alacrity');
+  }
+  E.state.loadoutModes[name+'|Dragon']='onhit';
+  assert.deepEqual(E.getBaseBuild(c,role,'Dragon').runes,before);
+  assert.deepEqual(E.previewCounterBuild(c,'base',role,'base'),other);
+ }
 });
