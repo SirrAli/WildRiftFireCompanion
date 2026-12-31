@@ -63,7 +63,15 @@ function renderChampionGrid() {
 
   grid.innerHTML = list.map(c => {
     const displayLane = isAllOrFav ? (c.lanes[0] || '') : state.laneFilter;
-    const b = getEffectiveBuild(c, displayLane === c.lanes[0] ? 'primary' : displayLane, displayLane);
+    const role = displayLane === c.lanes[0] ? 'primary' : displayLane;
+    const loadout = getEffectiveBuild(c, role, displayLane);
+    // Use the same neutral preview as the guide and Pin HUD for personalized cards.
+    const personal = profileEligible(c, loadout, displayLane, state.adcPlaystyle)
+      ? previewCounterBuild(c, 'base', role) : null;
+    const b = personal ? { ...loadout, core: personal.items.map(x => x.item),
+      bootT3: personal.bootT3, sustain: personal.sustainText } : loadout;
+    const canPersonalize = displayLane === 'Dragon' && (Boolean(personal) ||
+      (loadout.isCustom && profileEligible(c, getBaseBuild(c, role, displayLane), displayLane, {enabled:true})));
     const isCustomCard = Boolean(b && b.isCustom);
     const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
     const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
@@ -99,10 +107,10 @@ function renderChampionGrid() {
           </div>
         </div>
 
-        ${isCustomCard ? `
+        ${isCustomCard || personal ? `
         <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
-          <span class="text-[11px] font-bold text-hexCyan truncate">★ Your saved build: ${escapeHtml(b.activeSlotLabel)}</span>
-          <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" title="Show the WildRiftFire build. Your saved build is kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
+          <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.playstyle.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
+          <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' and turn off Personalized for Dragon ADCs' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
         </div>` : ''}
         <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
           <span class="w-4 h-4 rounded-full overflow-hidden border border-hexGold/70 bg-obsidian shrink-0 inline-block">${renderRuneImg(b.runes.keystone)}</span>

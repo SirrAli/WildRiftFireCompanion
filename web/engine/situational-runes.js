@@ -23,6 +23,7 @@ function computeSituationalRuneCards(champObj, roleKey = 'primary') {
   scenarios.forEach(sc => {
     const r = previewCounterBuild(champObj, sc.mode, roleKey);
     (r.runeSwaps || []).forEach(sw => {
+      if (sw.fromProfile) return; // A preference is not an answer to a matchup.
       const key = `${sc.mode}:${sw.oldRune}->${sw.newRune}`;
       if (!seen.has(key)) {
         seen.add(key);

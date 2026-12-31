@@ -10,7 +10,7 @@ function normalizeCustomEntry(raw) {
     const clean = {};
     CUSTOM_SLOT_IDS.forEach(sid => {
       if (isValidBuildRecord(raw.slots[sid])) {
-        clean[sid] = { name: String(raw.slots[sid].name || `Custom ${sid}`).trim() || `Custom ${sid}`, ...raw.slots[sid] };
+        clean[sid] = { name: `Custom ${sid}`, ...raw.slots[sid] };
       }
     });
     return { slots: clean };
@@ -45,9 +45,26 @@ function normalizeLoadoutModeVal(v) {
   return 'base';
 }
 
+// Only pass usable data to previews. Leave the original records in storage so a
+// temporarily unavailable synced item can come back on a later database refresh.
 function getCustomSlotsFor(champName, lane) {
   const key = getCustomBuildKey(champName, lane);
-  return normalizeCustomEntry(state.customBuilds[key]).slots;
+  const slots = normalizeCustomEntry(state.customBuilds[key]).slots;
+  const text = value => typeof value === 'string' && value.trim().length > 0;
+  const names = (list, count) => Array.isArray(list) && list.length === count && list.every(text);
+  const known = n => text(n) && Object.prototype.hasOwnProperty.call(ITEMS_BY_NAME, n);
+  const usable = {};
+  for (const [id, raw] of Object.entries(slots)) {
+    if (!raw.core.every(known) || new Set(raw.core).size !== 5) continue;
+    const slot = {...raw, name: text(raw.name) ? raw.name.trim() : 'Custom ' + id};
+    for (const field of ['bootT2','bootT3']) if (!known(raw[field])) delete slot[field];
+    if (!text(raw.skillOrder)) delete slot.skillOrder;
+    if (!names(raw.spells, 2)) delete slot.spells;
+    const runes = raw.runes;
+    if (runes && !(text(runes.keystone) && names(runes.primary, 3) && text(runes.secondary))) delete slot.runes;
+    usable[id] = slot;
+  }
+  return usable;
 }
 
 function getCustomBuildSlot(champObj, lane, slotId) {
