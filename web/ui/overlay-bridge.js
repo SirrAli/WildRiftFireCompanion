@@ -135,7 +135,7 @@ function buildOverlayPayloadFromAnalysis(res) {
   return {
     champion: res.champ.name,
     sustainShort: nextText || res.sustainText.split(/\s+\+\s+/)[0].trim(),
-    tag: res.activeTag,
+    tag: res.activeBuildObj?.loadoutMode==='onhit' && !String(res.activeTag||'').includes('On-Hit') ? ['On-Hit',res.activeTag].filter(Boolean).join(' · ') : res.activeTag,
     items: res.items.map(x => x.item),
     swappedItems: res.items.map(x => x.swapped),
     itemWhy: res.items.map(x => x.why),
@@ -161,7 +161,7 @@ function pinBaseBuildToOverlay(champObj, preferredLane = '', choice = '') {
   const roleKey = activeLane === lanes[0] ? 'primary' : activeLane;
   const baseRes = previewCounterBuild(champObj, 'base', roleKey, choice);
   const bObj = baseRes.activeBuildObj;
-  const tag = baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
+  const tag = bObj?.loadoutMode === 'onhit' ? 'On-Hit' : baseRes.playstyle ? 'Personalized' : bObj?.isCustom ? `★ ${(bObj.activeSlotLabel || "CUSTOM").toUpperCase()}` : (lanes.length > 1 ? `BASE ${activeLane.toUpperCase()}` : `BASE ${DB.patch}`);
   const p = buildOverlayPayloadFromAnalysis({
     ...baseRes,
     champ: champObj,

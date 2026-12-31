@@ -5,6 +5,7 @@ const OWN_RULE = { source: 'estimate', text: 'our own rule, not measured', short
 
 /** What the unchanged parts of this build rest on: the player, the guide, or a guide for another lane. */
 function buildOrigin(champObj, build, lane) {
+  if (build.loadoutMode === 'onhit') return byPlayer('from your On-Hit preset', 'On-Hit preset');
   if (build.isCustom) return byPlayer('from your saved build', 'Your build');
   if (!build.verified) return { source: 'estimate', text: 'our own template, there is no guide', short: 'Template' };
   if (!hasLaneGuide(champObj, lane)) {
@@ -16,7 +17,7 @@ function buildOrigin(champObj, build, lane) {
 /** Adds `why` to every item: what it answers in this draft, if anything, and what it rests on. */
 function explainItems(items, champObj, build, lane) {
   const measured = champObj.measured?.[lane];
-  const core = findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
+  const core = build.loadoutMode === 'onhit' ? null : findMeasured(measured?.cores?.length ? mergeCoreOrders(measured.cores) : null, items.slice(0, 3).map(x => x.item));
   const origin = buildOrigin(champObj, build, lane);
   const guideCore = getBaseDefaultBuild(champObj, lane === champObj.lanes?.[0] ? 'primary' : lane, lane)?.core || [];
   // No better start was found; a start the player or a counter changed is another matter.
@@ -27,7 +28,7 @@ function explainItems(items, champObj, build, lane) {
     else if (core && i < 3) {
       basis = { source: 'games', text: `the first three items together won ${core.win.toFixed(1)}% in Diamond+ games, this champion's average start ${core.average.toFixed(1)}%${kept ? '. No start that fits this build has clearly won more, so it stays' : ''}`, short: `Core wins ${core.win.toFixed(1)}%`, losing: core.losing, kept };
     } else if (slot.swapped || !build.core.includes(slot.item)) basis = OWN_RULE;
-    else if (!build.isCustom && !guideCore.includes(slot.item)) {
+    else if (build.loadoutMode !== 'onhit' && !build.isCustom && !guideCore.includes(slot.item)) {
       basis = { source: 'games', thin: true, text: 'comes from three items that won more in Diamond+ games', short: 'Strong core' };
     }
     return { ...slot, why: { answers: slot.byPlayer || !slot.swapped ? '' : slot.reason, basis } };

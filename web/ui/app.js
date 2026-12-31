@@ -814,7 +814,7 @@ async function initApp() {
         const res = previewCounterBuild(c, state.activeModalSwap, modalRole);
         const baseTag = c.lanes.length > 1 ? `BASE ${modalLane.toUpperCase()}` : `BASE ${DB.patch}`;
         const modeTag = state.activeModalSwap === 'base' ? '' : SWAP_MODES.find(m => m.id === state.activeModalSwap)?.label;
-        const tagLabel = res.playstyle ? ['Personalized', modeTag].filter(Boolean).join(' · ')
+        const tagLabel = res.activeBuildObj.loadoutMode==='onhit' ? ['On-Hit',modeTag].filter(Boolean).join(' · ') : res.playstyle ? ['Personalized', modeTag].filter(Boolean).join(' · ')
           : modeTag || (res.activeBuildObj.isCustom ? res.activeBuildObj.activeSlotLabel : baseTag);
         const p = buildOverlayPayloadFromAnalysis({
           ...res,
@@ -870,6 +870,11 @@ async function initApp() {
       const sp = (cur && Array.isArray(cur.spareItems)) ? cur.spareItems[spIdx] : null;
       if (cur && sp && cur.items && cur.items[sp.targetIdx]) {
         const curItemNames = cur.items.map(s => s.item);
+        const onHit = cur.activeBuildObj?.loadoutMode === 'onhit';
+        if (onHit && (sp.targetIdx !== 4 || !validOnHitFlex(sp.item) || curItemNames.includes(sp.item))) {
+          showToast('On-Hit: items 1–4 are fixed. Choose a legal item for Slot #5.');
+          return;
+        }
         const effGrp = cur.effectiveGroup || getClassGroup(cur.effectiveArchetype || cur.champ?.archetype || 'Crit');
         const isSupLane = state.myRole === 'Support';
         const isProtectedSlot = (idx) => {
@@ -883,7 +888,7 @@ async function initApp() {
           showToast(`⚠️ Cannot equip ${sp.item} — conflicts with protected Slot #${forcedHit.idx + 1} (${forcedHit.item}: ${lbl}).`, 3200);
           return;
         }
-        const targetIdx = forcedHit ? forcedHit.idx : sp.targetIdx;
+        const targetIdx = onHit ? 4 : forcedHit ? forcedHit.idx : sp.targetIdx;
         const prevSlot = cur.items[targetIdx];
         const swappedItems = cur.items.map((s, i) => i === targetIdx
           ? { item: sp.item, origItem: s.origItem, swapped: true, locked: true, byPlayer: true, reason: `${sp.tag}: ${sp.reason}` }
@@ -896,6 +901,7 @@ async function initApp() {
         const nextHasAntiShield = nextItemNames.some(isWrfAntiShield);
         const keepSpareValid = (x, isRestore = false) => {
           if (!x || !x.item || nextItemNames.includes(x.item)) return false;
+          if (onHit) return validOnHitFlex(x.item);
           if (nextHasActive && isWrfActiveItem(x.item)) return false;
           if (!isRestore && nextHasAntiHeal && isWrfAntiHeal(x.item)) return false;
           if (!isRestore && nextHasAntiShield && isWrfAntiShield(x.item)) return false;
@@ -915,6 +921,7 @@ async function initApp() {
           .filter((_, i) => i !== spIdx)
           .filter(x => keepSpareValid(x, false))
           .map(x => {
+            if (onHit) return {...x,targetIdx:4,replaceItem:nextItemNames[4]};
             const xc = findWrfExclusiveConflictIdx(x.item, nextItemNames);
             if (xc !== -1) return { ...x, targetIdx: xc, replaceItem: nextItemNames[xc] };
             return x.targetIdx === targetIdx ? { ...x, replaceItem: sp.item } : x;
@@ -926,7 +933,7 @@ async function initApp() {
         const nextRes = {
           ...cur,
           items: nextItems,
-          buildConfidence: rateBuild(nextItems, cur.bootWhy, cur.runeWhy),
+          buildConfidence: onHit ? null : rateBuild(nextItems, cur.bootWhy, cur.runeWhy),
           spareItems: nextSpares,
           activeSpareSwap: { item: sp.item, prevItem: prevSlot.item, targetIdx }
         };
@@ -1472,6 +1479,7 @@ async function initApp() {
       const ln = el.dataset.lane;
       if (!CHAMPS_BY_NAME[champNm] || !ALL_ROLES.includes(ln)) return;
       const reqMode = normalizeLoadoutModeVal(el.dataset.mode);
+      if (reqMode === 'onhit' && !canUseOnHitLane(CHAMPS_BY_NAME[champNm], ln)) return;
       if (reqMode === 'personalized' && !canPersonalizeLane(CHAMPS_BY_NAME[champNm], ln)) return;
       if (CUSTOM_SLOT_IDS.includes(reqMode) && !getCustomSlotsFor(champNm, ln)[reqMode]) {
         openBuildEditor(champNm, ln, reqMode);
@@ -1488,7 +1496,7 @@ async function initApp() {
       const chosenSlot = reqMode === 'base' ? null : getCustomSlotsFor(champNm, ln)[reqMode];
       showToast(reqMode === 'base'
         ? `Active for Draft: 🔥 Base ${DB.patch} (WRF)`
-        : `Active for Draft: ★ ${chosenSlot?.name || `Custom ${reqMode}`}`);
+        : reqMode === 'onhit' ? 'Active for Draft: ⚔ On-Hit' : `Active for Draft: ★ ${chosenSlot?.name || `Custom ${reqMode}`}`);
     } else if (action === 'sync-champ-guide-live') {
       const c = CHAMPS_BY_NAME[el.dataset.champ];
       if (c) triggerChampionGuideLiveSync(c, false);

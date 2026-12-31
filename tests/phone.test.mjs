@@ -64,6 +64,21 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           if(state.adcPlaystyle.kiting!==80 || getActiveLoadoutMode('Ashe','Dragon')!=='personalized') throw Error('profile not restored');
           document.querySelector('[data-draft-full-counter="true"]').click();
           if(document.querySelector('[data-adc-family]') || state.lastAnalysis.playstyle || getActiveLoadoutMode('Ashe','Dragon')!=='base') throw Error('Full Counter did not disable personalization');
+          const fixed=['Kraken Slayer','Blade of the Ruined King',"Guinsoo's Rageblade",'Terminus'].join();
+          document.querySelector('[data-mode="onhit"]').click();
+          if(state.lastAnalysis.activeBuildObj.loadoutMode!=='onhit'||state.lastAnalysis.items.slice(0,4).map(x=>x.item).join()!==fixed) throw Error('Draft On-Hit mode');
+          state.manualThreats=new Set(['healing']); state.lastAnalysis=computeLocalAnalysis(); renderAnalyzerOutput(state.lastAnalysis,{scroll:false});
+          if(state.lastAnalysis.items[4].item!=='Chempunk Chainsword') throw Error('On-Hit antiheal');
+          const sp=state.lastAnalysis.spareItems.findIndex(x=>x.targetIdx===4);
+          if(sp>=0) {
+            document.querySelector('[data-spare-idx="'+sp+'"]').click();
+            if(state.lastAnalysis.items.slice(0,4).map(x=>x.item).join()!==fixed) throw Error('Manual swap damaged core');
+            document.querySelector('[data-action="clear-spare-swap"]').click();
+            if(state.lastAnalysis.items[4].item!=='Chempunk Chainsword') throw Error('Undo On-Hit spare');
+          }
+          loadUserPrefs();
+          if(getActiveLoadoutMode('Ashe','Dragon')!=='onhit') throw Error('On-Hit persistence');
+          state.manualThreats=new Set(); document.querySelector('[data-draft-full-counter="true"]').click();
           const box=document.querySelector('.damage-lab');
           if(!box) throw Error('missing lab');
           box.open=true;
@@ -181,6 +196,11 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             openGuideModal('Zeri'); verifyCard('Zeri','personalized');
             heroCard('Zeri').querySelector('[data-action="pin-card-hud"]').click();
             if(state.hudData?.champion!=='Zeri'||state.hudData.items.join()!==visibleItems().join()||!state.hudData.tag.includes('Personalized')) throw Error('Zeri card pin mismatch');
+            openGuideModal('Ashe');
+            press('[data-mode="onhit"]'); verifyCard('Ashe','onhit');
+            if(visibleItems().join()!==fixed+",Wit's End") throw Error('On-Hit guide preview');
+            closeGuideModal(); loadUserPrefs(); renderChampionGrid();
+            if(heroCard('Ashe').dataset.loadout!=='onhit'||heroCard('Jhin').dataset.loadout!=='base'||heroCard('Zeri').dataset.loadout!=='personalized') throw Error('On-Hit overwrote other heroes');
             openGuideModal('Vayne');
             press('[data-action="enable-adc-playstyle"]');
             if(get('[data-adc-family]')?.textContent!=='On-Hit'||visibleItems()[1]!=='Blade of the Ruined King') throw Error('Vayne guide order');
@@ -228,13 +248,13 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             const before=saved();
             const menu=document.getElementById('hud-build-choices');
             const pick=()=>document.querySelector('#picker-grid [data-champ-name="Vayne"]').click();
-            for(const mode of ['base','personalized','2']){
+            for(const mode of ['base','personalized','onhit','2']){
               const previous=state.hudData;
               window.openBaseBuildPickerFromOverlay();
               pick();
               if(previous!==state.hudData||!menu.clientWidth||menu.scrollWidth>menu.clientWidth+1) throw Error('Base picker display');
               const options=()=>Array.from(menu.querySelectorAll('[data-choice]'),x=>x.dataset.choice).join();
-              if(options()!=='base,personalized,2') throw Error('HUD choices '+options());
+              if(options()!=='base,personalized,onhit,2') throw Error('HUD choices '+options());
               if(!menu.querySelector('[data-choice="2"] strong').textContent.includes(slot.name)||menu.querySelector('duo')) throw Error('custom label did not render as plain text');
               if(mode==='base'){
                 menu.querySelector('[data-lane="Baron"]').click();

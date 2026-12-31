@@ -741,6 +741,7 @@ function hudBuildOptions(champ, lane, roleKey) {
   if (profileEligible(champ, getBaseBuild(champ, roleKey, lane), lane, {enabled:true})) {
     options.push({ id: 'personalized', label: '⚡ Personalized' });
   }
+  if (canUseOnHitLane(champ,lane)) options.push({id:'onhit',label:'⚔ On-Hit'});
   const slots = getCustomSlotsFor(champ.name, lane);
   for (const id of CUSTOM_SLOT_IDS) {
     if (!slots[id]) continue;

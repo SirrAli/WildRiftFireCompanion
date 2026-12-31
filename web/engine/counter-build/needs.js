@@ -73,7 +73,7 @@ function answerIfOpen(ctx, need) {
     answer.locked = true;
     return;
   }
-  const names = byClass[group] || [];
+  const names = ctx.onHitPreset && need === 'healing' ? [ON_HIT_ANTI_HEAL] : byClass[group] || [];
   const picks = names.map(name => ({ item: name, reason: GUIDE_SWAP_REASONS[name] || reason, order: [4, 3, 2] }));
   if (picks.length) picks.unshift(answerThreat(need, names[0], picks[0].reason, picks[0].order));
   for (const pick of picks) {
@@ -139,7 +139,9 @@ function answerNeeds(ctx) {
   ctx.answerOpenNeeds = () => [...active].sort((a, z) => rank(z) - rank(a))
     .filter(need => !ctx.items.some(x => ANSWERS_LEFT[need].isAnswer(x.item, ITEMS_BY_NAME[x.item]?.stats || '')))
     .forEach(need => answerIfOpen(ctx, need));
-  [...stages, ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
+  // Healing takes the single flex slot whenever it is an active threat.
+  if (ctx.onHitPreset && threatSet.has('healing')) counterHealing(ctx);
+  [...stages.filter(([fn]) => !ctx.onHitPreset || fn !== counterHealing), ...open].sort((a, z) => z[1] - a[1]).forEach(([answer]) => answer(ctx));
   if (spellNote) ctx.notes.push(spellNote);
   ctx.notes.push(...chooseRunes(ctx));
   addMoreVsTanks(ctx);

@@ -57,6 +57,7 @@ function suggestSpares(ctx) {
 
     const hasActiveInBuild = curNames.some(nm => isWrfActiveItem(nm));
     const pickSpareTargetSlot = (candName) => {
+      if (ctx.onHitPreset) return validOnHitFlex(candName) ? 4 : -1;
       // Wild Rift allows only 1 Active item: never show a 2nd Active item in FLEX HUD once an Active is in the build!
       if (isWrfActiveItem(candName) && hasActiveInBuild) return -1;
       const exclIdx = findWrfExclusiveConflictIdx(candName, curNames);
@@ -176,7 +177,8 @@ function suggestSpares(ctx) {
     if (healers.length >= 1 || needsAntiHeal) {
       const p = threatSet.has('healing') ? 90 : 78;
       const who = healers.length ? ` vs ${healers.map(e => e.name).join(', ')}` : '';
-      if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
+      if (ctx.onHitPreset) addSpare(p, ON_HIT_ANTI_HEAL, 'ANTI-HEAL', '50% Grievous Wounds; preserves Terminus' + who);
+      else if (group === 'ADC') addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `If healing snowballs: 50% GW + 30% Armor Pen${who}`);
       else if (group === 'AD_MELEE') {
         addSpare(p, 'Mortal Reminder', 'ANTI-HEAL', `50% Grievous Wounds + 30% Armor Pen${who}`);
         addSpare(p - 4, 'Chempunk Chainsword', 'ANTI-HEAL', `50% Grievous Wounds + HP/AD/Haste${who}`);

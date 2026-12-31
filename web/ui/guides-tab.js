@@ -69,7 +69,7 @@ function renderChampionGrid() {
     const b = {...result.activeBuildObj, core:result.items.map(x => x.item),
       bootT3:result.bootT3, sustain:result.sustainText, runes:{keystone:result.keystone}};
     const canPersonalize = canPersonalizeLane(c, displayLane);
-    const mode = personal ? 'personalized' : b.isCustom ? b.activeSlot : 'base';
+    const mode = b.loadoutMode;
     const isCustomCard = Boolean(b && b.isCustom);
     const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
     const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
@@ -105,9 +105,9 @@ function renderChampionGrid() {
           </div>
         </div>
 
-        ${isCustomCard || personal ? `
+        ${isCustomCard || personal || mode === 'onhit' ? `
         <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
-          <span class="text-[11px] font-bold text-hexCyan truncate">${personal ? '⚡ Personalized · ' + escapeHtml(personal.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
+          <span class="text-[11px] font-bold text-hexCyan truncate">${mode === 'onhit' ? '⚔ On-Hit · 4 fixed + 1 flex' : personal ? '⚡ Personalized · ' + escapeHtml(personal.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
           <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' for this champion and lane' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
         </div>` : `<span class="text-[10px] font-bold text-slate-400">Base ${escapeHtml(DB.patch)}</span>`}
         <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">

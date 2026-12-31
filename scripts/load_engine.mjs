@@ -12,7 +12,7 @@ const EXPORTS = [
   'labSimulate','labInputs','labPaths','LAB_PRESETS','LAB_RULES','LAB_PATCH',
   'ALL_ROLES', 'ENEMY_SLOT_LANES', 'state', 'CHAMPS', 'ITEMS', 'useDatabase',
   'computeLocalAnalysis', 'computeTop3Counters', 'confirmedTeamAllies', 'teamFitReasons', 'lockedMatchHero', 'purchasePlan', 'draftInventoryKey', 'trackedInventory', 'computeBestBotPartners', 'computeSmartBans',
-  'applyThreatsToBuild', 'previewCounterBuild', 'computeSituationalRuneCards', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
+  'canUseOnHitLane', 'validOnHitFlex', 'applyThreatsToBuild', 'previewCounterBuild', 'computeSituationalRuneCards', 'getCombinedThreats', 'getBaseDefaultBuild', 'getBaseBuild', 'getRecommendedBuild', 'getCounteredBy',
   'findWrfExclusiveConflict', 'isWrfAntiHeal', 'isWrfAntiShield', 'healsInFights', 'shieldsInFights', 'hasAnswerableCc', 'lockdownWeight', 'cleansableSeconds', 'CHAMPION_KITS', 'damageWeights', 'dealsMagicDamage', 'isCritEnemyChamp', 'resolveChampRankStats', 'isUsableLaneBuild', 'SUPPORT_STARTER_ITEMS',
   'HEAVY_LOCKDOWN_CC', 'SUPPRESSION_CHAMPS', 'CC_IMMUNE_CHAMPS',
   'RUNE_ICON_MAP', 'measuredLoss', 'divesOrBursts', 'harassesFromRange', 'HIGH_AS_ONHIT_NAMES',

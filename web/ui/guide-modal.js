@@ -45,7 +45,8 @@ function renderGuideModal() {
   // Check the underlying lane build even if a custom slot currently changes its class.
   const canPersonalize = modalLane === 'Dragon' &&
     profileEligible(c, getBaseBuild(c, roleKey, modalLane), modalLane, { enabled: true });
-  const baseActive = !b.isCustom && !res.playstyle;
+  const baseActive = b.loadoutMode === 'base';
+  const onHitActive = b.loadoutMode === 'onhit';
   const extraLanes = (c.lanes || []).slice(1);
   const altKeys = Array.from(new Set([...(c.altBuilds ? Object.keys(c.altBuilds) : []), ...extraLanes])).filter(k => k !== c.lanes[0]);
   const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
@@ -223,6 +224,7 @@ function renderGuideModal() {
               <span class="text-[11px] font-black">⚡ Personalized</span>
               <span class="text-[9px] ${res.playstyle ? 'text-hexCyan' : 'text-slate-400'}">${res.playstyle ? '✓ ACTIVE' : 'Use player preferences'}</span>
             </button>` : ''}
+            ${canUseOnHitLane(c, modalLane) ? `<button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(modalLane)}" data-mode="onhit" aria-pressed="${onHitActive}" class="min-w-0 p-2.5 rounded-xl border text-left flex flex-col gap-1 ${onHitActive ? 'bg-hexCyan/15 border-hexCyan text-hexCyan' : 'bg-card border-slate-700 text-slate-300'}"><span class="text-[11px] font-black">⚔ On-Hit</span><span class="text-[9px]">${onHitActive ? '✓ ACTIVE · 4 fixed + 1 flex' : '4 fixed core + 1 flex'}</span></button>` : ''}
             ${CUSTOM_SLOT_IDS.map(sid => {
               const slotData = (b.customSlots || {})[sid] || null;
               const unavailable = !slotData && Boolean(normalizeCustomEntry(state.customBuilds[getCustomBuildKey(c.name,modalLane)]).slots[sid]);
@@ -258,7 +260,7 @@ function renderGuideModal() {
             ${SWAP_MODES.map(m => {
               const active = mode === m.id;
               const pillLabel = m.id === 'base'
-                ? (res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
+                ? (onHitActive ? 'On-Hit · 4 Fixed + 1 Flex' : res.playstyle ? 'Personalized' : b.isCustom ? `★ ${b.activeSlotLabel}` : `Base ${DB.patch} (WRF)`)
                 : m.label;
               const cls = active
                 ? (m.id === 'sustain' ? 'bg-sustainGreen text-obsidian font-black' : 'bg-hexCyan text-obsidian font-black shadow-cyanGlow')
