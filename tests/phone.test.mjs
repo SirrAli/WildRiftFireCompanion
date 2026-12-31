@@ -201,7 +201,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             press('[data-mode="onhit"]'); verifyCard('Ashe','onhit');
             if(visibleItems().join()!==fixed+",Wit's End") throw Error('On-Hit guide preview');
             const verifyGuidePaint=()=>{
-              const sheet=get('#guide-modal-panel'), sc=get('#guide-modal-scroll');
+              const sheet=guide, sc=get('#guide-modal-scroll');
               const tiles=[...get('[data-guide-items]').querySelectorAll('button')];
               const runes=[...get('[data-guide-runes]').querySelectorAll('[data-rune]')];
               if(tiles.length!==6||runes.length!==5) throw Error('missing guide build/rune tiles');
