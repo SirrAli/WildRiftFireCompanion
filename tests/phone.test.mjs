@@ -329,6 +329,36 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             const hud=state.hudData;
             if(hud?.champion!=='Kindred'||hud.activeLane!=='Jungle'||hud.items.join()!==fixed+",Wit's End"||!hud.spells.some(x=>x.name==='Smite')||localStorage.getItem(LOADOUT_MODES_KEY)!==saved) throw Error('Kindred temporary HUD changed saved loadout');
           }
+          // Reproduce the reported in-game Xayah FED transition through the actual buttons,
+          // checking the visible item, retained core and Android overlay bridge payload.
+          {
+            state.myRole='Dragon'; state.myChamp=CHAMPS_BY_NAME.Xayah;
+            state.enemies=['Jayce','Hecarim','Ekko','Jhin','Brand'].map(n=>CHAMPS_BY_NAME[n]);
+            state.manualThreats=new Set(); state.fedEnemies=new Set(); state.teamAllies={}; state.allyPartner=null;
+            state.teamFitNeed='auto'; state.matchHeroLock=null; state.strategyLock=null;
+            state.inGameFocus=true; state.inventory=null; state.autoSync=false;
+            saveLoadoutMode('Xayah','Dragon','onhit'); switchTab('analyzer');
+            let nativePayload=null; const previousBridge=window.AndroidBridge;
+            if(location.search) window.AndroidBridge={updateOverlayPayload:json=>{nativePayload=JSON.parse(json)}};
+            runAnalysis({scroll:false});
+            const checkFed=(want)=>{
+              const r=state.lastAnalysis;
+              if(r.champ.name!=='Xayah'||r.items.slice(0,4).map(x=>x.item).join()!==fixed||
+                r.items[4].item!==want||document.querySelector('#draft-build-section [data-slot="4"]')?.dataset.item!==want)
+                throw Error('FED flex did not refresh '+want);
+              if(location.search&&nativePayload?.slots[4]?.name!==want) throw Error('native HUD stale '+want);
+            };
+            const fed=name=>document.querySelector('[data-action="toggle-fed-enemy"][data-champ-name="'+name+'"]').click();
+            checkFed('Guardian Angel');
+            fed('Ekko');checkFed('Maw of Malmortius');
+            fed('Brand');checkFed('Maw of Malmortius');
+            if(!state.lastAnalysis.items[4].reason.includes('Brand (FED)')) throw Error('Brand FED reason missing');
+            fed('Ekko');checkFed('Maw of Malmortius');
+            fed('Brand');checkFed('Guardian Angel');
+            if(location.search){if(previousBridge===undefined) delete window.AndroidBridge; else window.AndroidBridge=previousBridge;}
+            saveLoadoutMode('Xayah','Dragon','base');
+            state.inGameFocus=false;
+          }
           // Run through the public Base flow on both the narrow phone and the floating window.
           {
             const v=CHAMPS_BY_NAME.Vayne;

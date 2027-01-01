@@ -26,7 +26,7 @@ function readEnemyDamage(ctx) {
     const ccSuffix = ccActive ? ` (${ccCover})` : '';
     const f = ctx.flexThreatEvidence || flexThreatEvidence(ctx);
     const decisiveMagicBurst = ctx.preferMagicBurstCounter;
-    if (decisiveMagicBurst) return {item:'Maw of Malmortius',reason:`Magic Lifeline Shield + MR vs decisive magic burst${ccSuffix}.`};
+    if (decisiveMagicBurst) return {item:'Maw of Malmortius',reason:`Magic Lifeline Shield + MR vs decisive magic burst: ${burstSourceNames(f.magicBurst,f.fed)}${ccSuffix}.`};
     if (effArchetype === 'On-Hit' || items.some(s=>s.item===ON_HIT_FLEX)) {
       if (isPureHeavyApBurst) {
         return {

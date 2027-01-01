@@ -363,7 +363,7 @@ function refreshLiveAnalysisIfOpen(opts = {}) {
     } else {
       showToast(opts.wasCleared
         ? `Cleared 🔥 Fed on ${opts.fedName}`
-        : `🔥 ${opts.fedName} FED — Build already optimal!`);
+        : `🔥 ${opts.fedName} FED — Counter items and boots unchanged.`);
     }
   } else if (hasChanges && document.getElementById('picker-modal').classList.contains('hidden')) {
     showToast(`Live Update (${res.enemyNames.length}/5): ${changeLabels.slice(0, 2).join(', ')}`);
