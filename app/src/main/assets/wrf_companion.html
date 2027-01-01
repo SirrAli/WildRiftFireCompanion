@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.36.7 -->
+<!-- OTA_ENGINE_VER: 4.36.8 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.36.7 </title>
+  <title>Wild Rift Fire Companion v4.36.8 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -3352,7 +3352,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.36.7';
+      const CURRENT_OTA_ENGINE_VER = '4.36.8';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -10341,6 +10341,33 @@
         else delete state.teamAllies[lane];
         return true;
       }
+      // Both slots are written together, including the separate Duo Partner field.
+      function swapDraftAllies(src, dst) {
+        if (src===dst || !allyPickerLanes().includes(src) || !allyPickerLanes().includes(dst)) return false;
+        const a=draftAllyAt(src), b=draftAllyAt(dst);
+        if (!a) return false;
+        const duo=allyDuoLane(state.myRole), team={...state.teamAllies};
+        for (const [lane,hero] of [[src,b],[dst,a]]) {
+          if (lane===duo) {
+            if (state.allyPartner?.name!==hero?.name) state.allyPartnerSpell=null;
+            state.allyPartner=hero||null;
+          } else if (hero) team[lane]=hero.name;
+          else delete team[lane];
+        }
+        state.teamAllies=team;
+        return true;
+      }
+      function commitPickerAllySwap(srcIdx,dstIdx) {
+        if (state.pickerTarget?.type!=='allyTeam') return false;
+        const src=ALL_ROLES[srcIdx], dst=ALL_ROLES[dstIdx], hero=draftAllyAt(src);
+        if (!swapDraftAllies(src,dst)) return false;
+        state.pickerSwapMode=false; state.pickerSwapSourceIdx=null;
+        renderDraftBoard();
+        jumpAllyPicker(dst);
+        refreshLiveAnalysisIfOpen();
+        showToast(`⇄ ${hero.name} → Ally ${dst}`);
+        return true;
+      }
       function jumpAllyPicker(lane) {
         if(state.pickerTarget?.type!=='allyTeam'||!allyPickerLanes().includes(lane)) return;
         state.pickerTarget.slotIndex=ALL_ROLES.indexOf(lane);
@@ -10352,16 +10379,19 @@
         document.getElementById('picker-grid').scrollTop=0;
       }
       function renderPickerAllyChain(bar) {
-        const active=ALL_ROLES[state.pickerTarget.slotIndex];
-        const rows=allyPickerLanes();
+        const active=ALL_ROLES[state.pickerTarget.slotIndex], rows=allyPickerLanes();
         const count=rows.filter(lane=>draftAllyAt(lane)).length;
+        if (!count) {state.pickerSwapMode=false;state.pickerSwapSourceIdx=null;}
+        const swapOn=state.pickerSwapMode, src=state.pickerSwapSourceIdx;
         const chips=rows.map(lane=>{
-          const h=draftAllyAt(lane);
-          const cls=lane===active?'picker-lane-pulse':h?'bg-card border-emerald-400/55 text-champagne':'bg-obsidian border-slate-700/80 text-slate-400';
-          return `<div class="inline-flex items-center h-[38px] sm:h-[40px] rounded-xl border transition shrink-0 overflow-hidden ${cls}"><button type="button" data-action="picker-jump-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Ally ${escapeHtml(lane)}${h?': '+escapeHtml(h.name):''}" class="inline-flex items-center gap-1 px-2 h-full">${renderLaneIcon(lane,'w-5 h-5')}${h?`<span class="w-7 h-7 rounded-lg overflow-hidden shrink-0">${renderChampImg(h)}</span>`:''}</button>${h?`<button type="button" data-action="picker-clear-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Remove ${escapeHtml(h.name)}" class="px-1.5 h-full text-rose-300 border-l border-slate-700/70">✕</button>`:''}</div>`;
+          const h=draftAllyAt(lane), idx=ALL_ROLES.indexOf(lane);
+          const isSrc=swapOn&&src===idx, isDst=swapOn&&src!==null&&src!==idx;
+          const cls=isSrc?'bg-hexGold/25 border-hexGold text-hexGold shadow-goldGlow ring-1 ring-hexGold/70':isDst?'bg-hexCyan/15 border-hexCyan border-dashed text-hexCyan':lane===active&&!swapOn?'picker-lane-pulse':h?'bg-card border-emerald-400/55 text-champagne':'bg-obsidian border-slate-700/80 text-slate-400';
+          return `<div data-picker-chain-slot="${idx}" class="inline-flex items-center h-[38px] sm:h-[40px] rounded-xl border transition shrink-0 overflow-hidden ${cls}"><button type="button" data-action="picker-jump-ally-slot" data-role="${escapeHtml(lane)}" ${h?'data-picker-chain-drag="'+idx+'"':''} title="${escapeHtml(lane)}${h?': '+escapeHtml(h.name)+' (Hold &amp; drag or ⇄ to swap)':''}" aria-label="Ally ${escapeHtml(lane)}${h?': '+escapeHtml(h.name):''}" class="inline-flex items-center gap-1 px-2 h-full ${h?'picker-chain-drag':''}">${renderLaneIcon(lane,'w-5 h-5')}${h?`<span class="w-7 h-7 rounded-lg overflow-hidden shrink-0">${renderChampImg(h)}</span>`:''}</button>${h&&!swapOn?`<button type="button" data-action="picker-clear-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Remove ${escapeHtml(h.name)}" class="px-1.5 h-full text-rose-300 border-l border-slate-700/70">✕</button>`:''}</div>`;
         }).join('');
+        const swap=count?`<button type="button" data-action="toggle-picker-ally-swap" aria-pressed="${!!swapOn}" title="${swapOn?'Cancel lane swap':'Swap ally lanes (or hold and drag)'}" class="h-[38px] sm:h-[40px] px-2 sm:px-2.5 rounded-xl border text-[11px] sm:text-xs font-black transition shrink-0 whitespace-nowrap ${swapOn?'bg-hexGold text-obsidian border-hexGold shadow-goldGlow':'bg-obsidian border-hexGold/55 text-hexGold'}">${swapOn?'⇄ ✕':'⇄'}</button>`:'';
         bar.classList.remove('hidden');
-        bar.innerHTML=`<button type="button" data-action="close-picker" aria-label="Back to the draft" class="picker-slim-only shrink-0 h-[38px] w-[34px] rounded-xl border border-slate-700 bg-obsidian text-slate-300 text-sm font-black">←</button><div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div><button type="button" data-action="picker-done" class="h-[38px] sm:h-[40px] px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] shrink-0 whitespace-nowrap">✓ Done ${count}/4</button>`;
+        bar.innerHTML=`<button type="button" data-action="close-picker" aria-label="Back to the draft" class="picker-slim-only shrink-0 h-[38px] w-[34px] rounded-xl border border-slate-700 bg-obsidian text-slate-300 text-sm font-black">←</button><div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div>${swap}<button type="button" data-action="picker-done" title="Save picks and return to draft" class="h-[38px] sm:h-[40px] px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] shrink-0 whitespace-nowrap">✓ Done ${count}/4</button>`;
         autoScrollPickerActiveLanes(false);
       }
       function updatePickerHeaderTitle() {
@@ -10612,6 +10642,7 @@
         if (targetType === 'allyTeam') {
           const lane=ALL_ROLES[state.pickerTarget.slotIndex], found=knownDraftHero(name);
           if(!found||!setDraftAlly(lane,found)) return;
+          state.pickerSwapMode=false; state.pickerSwapSourceIdx=null;
           recordChampPick('ally',found.name);
           renderDraftBoard();
           refreshLiveAnalysisIfOpen();
@@ -14616,7 +14647,7 @@
           window.addEventListener('blur', () => finishDrag(null, false));
         })();
 
-        // === v3.6.68 SMOOTH FINGER / MOUSE DRAG-AND-DROP FOR PICKER ENEMY CHAIN SWAP ===
+        // === v3.6.68 SMOOTH FINGER / MOUSE DRAG-AND-DROP FOR PICKER ENEMY / ALLY CHAIN SWAP ===
         (() => {
           const chainBar = document.getElementById('picker-enemy-chain');
           if (!chainBar) return;
@@ -14625,6 +14656,7 @@
             pending: false,
             active: false,
             srcIdx: -1,
+            mode: null,
             hoverIdx: -1,
             pointerId: null,
             startX: 0,
@@ -14634,6 +14666,7 @@
             srcChipEl: null
           };
 
+          const heroAt = (idx, mode=pDrag.mode) => mode==='allyTeam' ? draftAllyAt(ALL_ROLES[idx]) : state.enemies[idx];
           const clearHold = () => {
             if (pDrag.holdTimer) {
               clearTimeout(pDrag.holdTimer);
@@ -14681,6 +14714,11 @@
             for (const s of slots) {
               const r = s.getBoundingClientRect();
               const idx = Number(s.dataset.pickerChainSlot);
+              if (pDrag.mode==='allyTeam') {
+                const scroller=chainBar.querySelector('#picker-enemy-chain-scroll')?.getBoundingClientRect();
+                if (x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&(!scroller||(x>=scroller.left&&x<=scroller.right))) return idx;
+                continue;
+              }
               if (x >= r.left && x <= r.right) return idx;
               const cx = (r.left + r.right) / 2;
               const d = Math.abs(x - cx);
@@ -14710,7 +14748,7 @@
 
           const beginChainDrag = (x, y) => {
             if (pDrag.active) return;
-            const champ = state.enemies[pDrag.srcIdx];
+            const champ = heroAt(pDrag.srcIdx);
             if (!champ) {
               pDrag.pending = false;
               pDrag.pointerId = null;
@@ -14719,6 +14757,8 @@
             clearHold();
             pDrag.pending = false;
             pDrag.active = true;
+            // A drag is not a tap. The post-drop click is handled by chain click suppression.
+            _pressStartedAt=0; _pressedOn='';
             triggerHaptic('medium');
 
             const chip = chainBar.querySelector(`[data-picker-chain-slot="${pDrag.srcIdx}"]`);
@@ -14754,16 +14794,20 @@
 
           chainBar.addEventListener('pointerdown', (e) => {
             if (e.pointerType === 'mouse' && e.button !== 0) return;
-            if (e.target.closest('[data-action="picker-clear-enemy-slot"]')) return;
+            // A new finger press is intentional; only suppress the previous drag's trailing click.
+            if (!pDrag.active&&!pDrag.pending) suppressPickerChainClickUntil=0;
+            if (e.target.closest('[data-action="picker-clear-enemy-slot"],[data-action="picker-clear-ally-slot"]')) return;
             const dragEl = e.target.closest('[data-picker-chain-drag]');
             if (!dragEl) return;
             const srcIdx = Number(dragEl.dataset.pickerChainDrag);
-            if (Number.isNaN(srcIdx) || !state.enemies[srcIdx]) return;
+            const mode=state.pickerTarget?.type;
+            if (!['enemy','allyTeam'].includes(mode)||Number.isNaN(srcIdx)||!heroAt(srcIdx,mode)||(mode==='allyTeam'&&state.pickerSwapMode)) return;
 
             cleanupVisuals();
             pDrag.pending = true;
             pDrag.active = false;
             pDrag.srcIdx = srcIdx;
+            pDrag.mode = mode;
             pDrag.hoverIdx = -1;
             pDrag.pointerId = e.pointerId;
             pDrag.startX = e.clientX;
@@ -14808,7 +14852,7 @@
             if (pDrag.pointerId !== null && e && e.pointerId !== undefined && e.pointerId !== pDrag.pointerId) return;
 
             const wasActive = pDrag.active;
-            const srcIdx = pDrag.srcIdx;
+            const srcIdx = pDrag.srcIdx, mode=pDrag.mode;
             const dstIdx = (wasActive && e && typeof e.clientX === 'number')
               ? findChainTargetIdx(e.clientX, e.clientY)
               : pDrag.hoverIdx;
@@ -14823,7 +14867,10 @@
               suppressPickerChainClickUntil = Date.now() + 380;
               if (commit && dstIdx !== -1 && dstIdx !== srcIdx && dstIdx >= 0 && dstIdx < 5) {
                 triggerHaptic('medium');
-                commitPickerEnemySwap(srcIdx, dstIdx);
+                if(state.pickerTarget?.type===mode&&!document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) {
+                  if(mode==='allyTeam') commitPickerAllySwap(srcIdx,dstIdx);
+                  else commitPickerEnemySwap(srcIdx,dstIdx);
+                }
               }
             }
           };
@@ -15266,8 +15313,21 @@
               renderDraftBoard(); refreshLiveAnalysisIfOpen();
               if(state.pickerTarget?.type==='allyTeam' && action==='picker-clear-ally-slot') jumpAllyPicker(el.dataset.role);
             }
+          } else if (action === 'toggle-picker-ally-swap') {
+            if (state.pickerTarget?.type!=='allyTeam' || !allyPickerLanes().some(r=>draftAllyAt(r))) return;
+            state.pickerSwapMode=!state.pickerSwapMode; state.pickerSwapSourceIdx=null;
+            if(state.pickerSwapMode) showToast('Tap a picked ally, then tap target lane to swap');
+            renderPickerEnemyChain();
           } else if (action === 'picker-jump-ally-slot') {
-            jumpAllyPicker(el.dataset.role);
+            const role=el.dataset.role, idx=ALL_ROLES.indexOf(role);
+            if(state.pickerTarget?.type!=='allyTeam'||!allyPickerLanes().includes(role)) return;
+            if(state.pickerSwapMode) {
+              if(state.pickerSwapSourceIdx===null) {
+                if(draftAllyAt(role)) {state.pickerSwapSourceIdx=idx;renderPickerEnemyChain();}
+              } else if(state.pickerSwapSourceIdx===idx) {
+                state.pickerSwapMode=false;state.pickerSwapSourceIdx=null;renderPickerEnemyChain();
+              } else commitPickerAllySwap(state.pickerSwapSourceIdx,idx);
+            } else jumpAllyPicker(role);
           } else if (action === 'open-picker') {
             openPicker(el.dataset.pickerType, el.dataset.slotIndex);
           } else if (action === 'hide-keyboard') {

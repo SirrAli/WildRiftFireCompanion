@@ -646,6 +646,33 @@ function setDraftAlly(lane,hero) {
   else delete state.teamAllies[lane];
   return true;
 }
+// Both slots are written together, including the separate Duo Partner field.
+function swapDraftAllies(src, dst) {
+  if (src===dst || !allyPickerLanes().includes(src) || !allyPickerLanes().includes(dst)) return false;
+  const a=draftAllyAt(src), b=draftAllyAt(dst);
+  if (!a) return false;
+  const duo=allyDuoLane(state.myRole), team={...state.teamAllies};
+  for (const [lane,hero] of [[src,b],[dst,a]]) {
+    if (lane===duo) {
+      if (state.allyPartner?.name!==hero?.name) state.allyPartnerSpell=null;
+      state.allyPartner=hero||null;
+    } else if (hero) team[lane]=hero.name;
+    else delete team[lane];
+  }
+  state.teamAllies=team;
+  return true;
+}
+function commitPickerAllySwap(srcIdx,dstIdx) {
+  if (state.pickerTarget?.type!=='allyTeam') return false;
+  const src=ALL_ROLES[srcIdx], dst=ALL_ROLES[dstIdx], hero=draftAllyAt(src);
+  if (!swapDraftAllies(src,dst)) return false;
+  state.pickerSwapMode=false; state.pickerSwapSourceIdx=null;
+  renderDraftBoard();
+  jumpAllyPicker(dst);
+  refreshLiveAnalysisIfOpen();
+  showToast(`⇄ ${hero.name} → Ally ${dst}`);
+  return true;
+}
 function jumpAllyPicker(lane) {
   if(state.pickerTarget?.type!=='allyTeam'||!allyPickerLanes().includes(lane)) return;
   state.pickerTarget.slotIndex=ALL_ROLES.indexOf(lane);
@@ -657,16 +684,19 @@ function jumpAllyPicker(lane) {
   document.getElementById('picker-grid').scrollTop=0;
 }
 function renderPickerAllyChain(bar) {
-  const active=ALL_ROLES[state.pickerTarget.slotIndex];
-  const rows=allyPickerLanes();
+  const active=ALL_ROLES[state.pickerTarget.slotIndex], rows=allyPickerLanes();
   const count=rows.filter(lane=>draftAllyAt(lane)).length;
+  if (!count) {state.pickerSwapMode=false;state.pickerSwapSourceIdx=null;}
+  const swapOn=state.pickerSwapMode, src=state.pickerSwapSourceIdx;
   const chips=rows.map(lane=>{
-    const h=draftAllyAt(lane);
-    const cls=lane===active?'picker-lane-pulse':h?'bg-card border-emerald-400/55 text-champagne':'bg-obsidian border-slate-700/80 text-slate-400';
-    return `<div class="inline-flex items-center h-[38px] sm:h-[40px] rounded-xl border transition shrink-0 overflow-hidden ${cls}"><button type="button" data-action="picker-jump-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Ally ${escapeHtml(lane)}${h?': '+escapeHtml(h.name):''}" class="inline-flex items-center gap-1 px-2 h-full">${renderLaneIcon(lane,'w-5 h-5')}${h?`<span class="w-7 h-7 rounded-lg overflow-hidden shrink-0">${renderChampImg(h)}</span>`:''}</button>${h?`<button type="button" data-action="picker-clear-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Remove ${escapeHtml(h.name)}" class="px-1.5 h-full text-rose-300 border-l border-slate-700/70">✕</button>`:''}</div>`;
+    const h=draftAllyAt(lane), idx=ALL_ROLES.indexOf(lane);
+    const isSrc=swapOn&&src===idx, isDst=swapOn&&src!==null&&src!==idx;
+    const cls=isSrc?'bg-hexGold/25 border-hexGold text-hexGold shadow-goldGlow ring-1 ring-hexGold/70':isDst?'bg-hexCyan/15 border-hexCyan border-dashed text-hexCyan':lane===active&&!swapOn?'picker-lane-pulse':h?'bg-card border-emerald-400/55 text-champagne':'bg-obsidian border-slate-700/80 text-slate-400';
+    return `<div data-picker-chain-slot="${idx}" class="inline-flex items-center h-[38px] sm:h-[40px] rounded-xl border transition shrink-0 overflow-hidden ${cls}"><button type="button" data-action="picker-jump-ally-slot" data-role="${escapeHtml(lane)}" ${h?'data-picker-chain-drag="'+idx+'"':''} title="${escapeHtml(lane)}${h?': '+escapeHtml(h.name)+' (Hold &amp; drag or ⇄ to swap)':''}" aria-label="Ally ${escapeHtml(lane)}${h?': '+escapeHtml(h.name):''}" class="inline-flex items-center gap-1 px-2 h-full ${h?'picker-chain-drag':''}">${renderLaneIcon(lane,'w-5 h-5')}${h?`<span class="w-7 h-7 rounded-lg overflow-hidden shrink-0">${renderChampImg(h)}</span>`:''}</button>${h&&!swapOn?`<button type="button" data-action="picker-clear-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Remove ${escapeHtml(h.name)}" class="px-1.5 h-full text-rose-300 border-l border-slate-700/70">✕</button>`:''}</div>`;
   }).join('');
+  const swap=count?`<button type="button" data-action="toggle-picker-ally-swap" aria-pressed="${!!swapOn}" title="${swapOn?'Cancel lane swap':'Swap ally lanes (or hold and drag)'}" class="h-[38px] sm:h-[40px] px-2 sm:px-2.5 rounded-xl border text-[11px] sm:text-xs font-black transition shrink-0 whitespace-nowrap ${swapOn?'bg-hexGold text-obsidian border-hexGold shadow-goldGlow':'bg-obsidian border-hexGold/55 text-hexGold'}">${swapOn?'⇄ ✕':'⇄'}</button>`:'';
   bar.classList.remove('hidden');
-  bar.innerHTML=`<button type="button" data-action="close-picker" aria-label="Back to the draft" class="picker-slim-only shrink-0 h-[38px] w-[34px] rounded-xl border border-slate-700 bg-obsidian text-slate-300 text-sm font-black">←</button><div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div><button type="button" data-action="picker-done" class="h-[38px] sm:h-[40px] px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] shrink-0 whitespace-nowrap">✓ Done ${count}/4</button>`;
+  bar.innerHTML=`<button type="button" data-action="close-picker" aria-label="Back to the draft" class="picker-slim-only shrink-0 h-[38px] w-[34px] rounded-xl border border-slate-700 bg-obsidian text-slate-300 text-sm font-black">←</button><div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div>${swap}<button type="button" data-action="picker-done" title="Save picks and return to draft" class="h-[38px] sm:h-[40px] px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] shrink-0 whitespace-nowrap">✓ Done ${count}/4</button>`;
   autoScrollPickerActiveLanes(false);
 }
 function updatePickerHeaderTitle() {
@@ -917,6 +947,7 @@ function applyPickerSelection(name, opts = {}) {
   if (targetType === 'allyTeam') {
     const lane=ALL_ROLES[state.pickerTarget.slotIndex], found=knownDraftHero(name);
     if(!found||!setDraftAlly(lane,found)) return;
+    state.pickerSwapMode=false; state.pickerSwapSourceIdx=null;
     recordChampPick('ally',found.name);
     renderDraftBoard();
     refreshLiveAnalysisIfOpen();
