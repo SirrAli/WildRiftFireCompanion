@@ -52,3 +52,20 @@ test('Done and the fifth enemy close without initiating a new analysis', () => {
   vm.runInContext(done, context);
   assert.deepEqual(calls,{close:4,compute:0,refresh:1});
 });
+
+test('ally lane swaps preserve both heroes across duo and empty lanes, rejecting own lane', () => {
+  const ui=readFileSync(path.join(ROOT,'web/ui/draft-board.js'),'utf8');
+  const names=['Garen','Lux','Ahri','Ashe'], champs=Object.fromEntries(names.map(name=>[name,{name}]));
+  const state={myRole:'Dragon',myChamp:champs.Ashe,teamAllies:{Baron:'Garen',Mid:'Ahri'},allyPartner:champs.Lux,allyPartnerSpell:'Heal',enemies:[]};
+  const ctx=vm.createContext({state,ALL_ROLES:['Baron','Jungle','Mid','Dragon','Support'],knownDraftHero:name=>champs[name]||null,allyDuoLane:lane=>lane==='Dragon'?'Support':lane==='Support'?'Dragon':''});
+  vm.runInContext(['allyPickerLanes','draftAllyAt','swapDraftAllies'].map(name=>ui.match(new RegExp('^function '+name+'[\\s\\S]*?^}','m'))[0]).join('\n'),ctx);
+  assert.equal(ctx.swapDraftAllies('Baron','Support'),true);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.teamAllies)),{Baron:'Lux',Mid:'Ahri'});
+  assert.equal(state.allyPartner.name,'Garen');assert.equal(state.allyPartnerSpell,null);
+  assert.equal(ctx.swapDraftAllies('Support','Jungle'),true);
+  assert.equal(state.allyPartner,null);assert.equal(state.teamAllies.Jungle,'Garen');
+  assert.equal(ctx.swapDraftAllies('Jungle','Dragon'),false);
+  assert.equal(ctx.swapDraftAllies('Support','Mid'),false);
+  assert.equal(ctx.swapDraftAllies('Mid','Mid'),false);
+  assert.deepEqual(new Set(Object.values(state.teamAllies)),new Set(['Lux','Ahri','Garen']));
+});

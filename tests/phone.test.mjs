@@ -180,6 +180,28 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             picked.push(opt);
           }
           if(state.pickerRoleFilter!=='Support'||document.getElementById('team-fit-count').textContent!=='(3/4)') throw Error('wrong chain/count');
+          const chain=()=>modal.querySelector('#picker-enemy-chain');
+          const allyChip=role=>chain().querySelector('[data-action="picker-jump-ally-slot"][data-role="'+role+'"]');
+          const swap=()=>chain().querySelector('[data-action="toggle-picker-ally-swap"]').click();
+          swap(); allyChip('Baron').click(); allyChip('Jungle').click();
+          if(draft.teamAllies.Baron!==picked[1]||draft.teamAllies.Jungle!==picked[0])throw Error('ally button swap failed');
+          // Hold and drag the portrait back using the real pointer handlers.
+          await new Promise(r=>setTimeout(r,250));
+          chain().querySelector('#picker-enemy-chain-scroll').scrollLeft=0;
+          const from=allyChip('Baron'), to=allyChip('Jungle'), rect=el=>el.getBoundingClientRect();
+          const ptr=(el,type,r)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:7,button:0,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+          ptr(from,'pointerdown',rect(from));await new Promise(r=>setTimeout(r,220));
+          if(!document.getElementById('enemy-drag-ghost'))throw Error('ally hold did not start drag');
+          ptr(window,'pointermove',rect(to));ptr(window,'pointerup',rect(to));
+          await new Promise(r=>setTimeout(r,420));
+          if(draft.teamAllies.Baron!==picked[0]||draft.teamAllies.Jungle!==picked[1])throw Error('ally hold swap failed');
+          // Move to an empty duo lane, then back. Partner spell must not follow its former hero.
+          swap();allyChip('Mid').click();allyChip('Support').click();
+          if(draft.teamAllies.Mid||draft.allyPartner?.name!==picked[2]||draft.allyPartnerSpell)throw Error('ally move to duo failed');
+          swap();allyChip('Support').click();allyChip('Mid').click();
+          if(draft.allyPartner||draft.teamAllies.Mid!==picked[2])throw Error('ally move from duo failed');
+          swap();allyChip('Mid').click();swap();
+          if(state.pickerSwapMode||draft.teamAllies.Mid!==picked[2])throw Error('cancel changed ally');
           const done=modal.querySelector('[data-action="picker-done"]');
           if(!done.textContent.includes('3/4')) throw Error('missing partial Done');
           done.click();
@@ -452,7 +474,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
     for(const [size,mode] of [['360,800',''],['780,360','?mode=overlay']]){
       const r=spawnSync(chrome,['--headless','--disable-gpu','--disable-background-networking','--disable-extensions',
         '--user-data-dir='+dir+'/profile'+size, '--window-size='+size,'--blink-settings=imagesEnabled=false',
-        '--virtual-time-budget=6500','--dump-dom',pathToFileURL(file).href+mode],
+        '--virtual-time-budget=9000','--dump-dom',pathToFileURL(file).href+mode],
       {timeout:35000,maxBuffer:32*1024*1024,encoding:'utf8'});
       assert.equal(r.status,0,r.stderr?.slice(-400));
       assert.equal(r.stdout.match(/<title>([^<]*)<\/title>/)?.[1],'PASSED');

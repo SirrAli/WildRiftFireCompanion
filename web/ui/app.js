@@ -465,7 +465,7 @@ async function initApp() {
     window.addEventListener('blur', () => finishDrag(null, false));
   })();
 
-  // === v3.6.68 SMOOTH FINGER / MOUSE DRAG-AND-DROP FOR PICKER ENEMY CHAIN SWAP ===
+  // === v3.6.68 SMOOTH FINGER / MOUSE DRAG-AND-DROP FOR PICKER ENEMY / ALLY CHAIN SWAP ===
   (() => {
     const chainBar = document.getElementById('picker-enemy-chain');
     if (!chainBar) return;
@@ -474,6 +474,7 @@ async function initApp() {
       pending: false,
       active: false,
       srcIdx: -1,
+      mode: null,
       hoverIdx: -1,
       pointerId: null,
       startX: 0,
@@ -483,6 +484,7 @@ async function initApp() {
       srcChipEl: null
     };
 
+    const heroAt = (idx, mode=pDrag.mode) => mode==='allyTeam' ? draftAllyAt(ALL_ROLES[idx]) : state.enemies[idx];
     const clearHold = () => {
       if (pDrag.holdTimer) {
         clearTimeout(pDrag.holdTimer);
@@ -530,6 +532,11 @@ async function initApp() {
       for (const s of slots) {
         const r = s.getBoundingClientRect();
         const idx = Number(s.dataset.pickerChainSlot);
+        if (pDrag.mode==='allyTeam') {
+          const scroller=chainBar.querySelector('#picker-enemy-chain-scroll')?.getBoundingClientRect();
+          if (x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&(!scroller||(x>=scroller.left&&x<=scroller.right))) return idx;
+          continue;
+        }
         if (x >= r.left && x <= r.right) return idx;
         const cx = (r.left + r.right) / 2;
         const d = Math.abs(x - cx);
@@ -559,7 +566,7 @@ async function initApp() {
 
     const beginChainDrag = (x, y) => {
       if (pDrag.active) return;
-      const champ = state.enemies[pDrag.srcIdx];
+      const champ = heroAt(pDrag.srcIdx);
       if (!champ) {
         pDrag.pending = false;
         pDrag.pointerId = null;
@@ -603,16 +610,18 @@ async function initApp() {
 
     chainBar.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.target.closest('[data-action="picker-clear-enemy-slot"]')) return;
+      if (e.target.closest('[data-action="picker-clear-enemy-slot"],[data-action="picker-clear-ally-slot"]')) return;
       const dragEl = e.target.closest('[data-picker-chain-drag]');
       if (!dragEl) return;
       const srcIdx = Number(dragEl.dataset.pickerChainDrag);
-      if (Number.isNaN(srcIdx) || !state.enemies[srcIdx]) return;
+      const mode=state.pickerTarget?.type;
+      if (!['enemy','allyTeam'].includes(mode)||Number.isNaN(srcIdx)||!heroAt(srcIdx,mode)||(mode==='allyTeam'&&state.pickerSwapMode)) return;
 
       cleanupVisuals();
       pDrag.pending = true;
       pDrag.active = false;
       pDrag.srcIdx = srcIdx;
+      pDrag.mode = mode;
       pDrag.hoverIdx = -1;
       pDrag.pointerId = e.pointerId;
       pDrag.startX = e.clientX;
@@ -657,7 +666,7 @@ async function initApp() {
       if (pDrag.pointerId !== null && e && e.pointerId !== undefined && e.pointerId !== pDrag.pointerId) return;
 
       const wasActive = pDrag.active;
-      const srcIdx = pDrag.srcIdx;
+      const srcIdx = pDrag.srcIdx, mode=pDrag.mode;
       const dstIdx = (wasActive && e && typeof e.clientX === 'number')
         ? findChainTargetIdx(e.clientX, e.clientY)
         : pDrag.hoverIdx;
@@ -672,7 +681,10 @@ async function initApp() {
         suppressPickerChainClickUntil = Date.now() + 380;
         if (commit && dstIdx !== -1 && dstIdx !== srcIdx && dstIdx >= 0 && dstIdx < 5) {
           triggerHaptic('medium');
-          commitPickerEnemySwap(srcIdx, dstIdx);
+          if(state.pickerTarget?.type===mode&&!document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) {
+            if(mode==='allyTeam') commitPickerAllySwap(srcIdx,dstIdx);
+            else commitPickerEnemySwap(srcIdx,dstIdx);
+          }
         }
       }
     };
@@ -1115,8 +1127,21 @@ async function initApp() {
         renderDraftBoard(); refreshLiveAnalysisIfOpen();
         if(state.pickerTarget?.type==='allyTeam' && action==='picker-clear-ally-slot') jumpAllyPicker(el.dataset.role);
       }
+    } else if (action === 'toggle-picker-ally-swap') {
+      if (state.pickerTarget?.type!=='allyTeam' || !allyPickerLanes().some(r=>draftAllyAt(r))) return;
+      state.pickerSwapMode=!state.pickerSwapMode; state.pickerSwapSourceIdx=null;
+      if(state.pickerSwapMode) showToast('Tap a picked ally, then tap target lane to swap');
+      renderPickerEnemyChain();
     } else if (action === 'picker-jump-ally-slot') {
-      jumpAllyPicker(el.dataset.role);
+      const role=el.dataset.role, idx=ALL_ROLES.indexOf(role);
+      if(state.pickerTarget?.type!=='allyTeam'||!allyPickerLanes().includes(role)) return;
+      if(state.pickerSwapMode) {
+        if(state.pickerSwapSourceIdx===null) {
+          if(draftAllyAt(role)) {state.pickerSwapSourceIdx=idx;renderPickerEnemyChain();}
+        } else if(state.pickerSwapSourceIdx===idx) {
+          state.pickerSwapMode=false;state.pickerSwapSourceIdx=null;renderPickerEnemyChain();
+        } else commitPickerAllySwap(state.pickerSwapSourceIdx,idx);
+      } else jumpAllyPicker(role);
     } else if (action === 'open-picker') {
       openPicker(el.dataset.pickerType, el.dataset.slotIndex);
     } else if (action === 'hide-keyboard') {
