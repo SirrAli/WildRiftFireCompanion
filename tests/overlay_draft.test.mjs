@@ -87,3 +87,13 @@ test('an explicitly started match restores its hero lock and manual inventory af
   assert.deepEqual([...again.state.inventory.owned],['Infinity Orb']);
   assert.equal(openWindow(store,{minutesLater:41}).state.enemies.filter(Boolean).length,0);
 });
+
+test('optional ally picks and quick fit restore even before an enemy is picked',()=>{
+  const store=new Map(), first=openWindow(store);
+  first.state.teamAllies={Mid:'Ahri'};
+  first.state.teamFitNeed='frontline';
+  first.saveOverlayDraft();
+  const again=openWindow(store,{minutesLater:2});
+  assert.equal(again.state.teamAllies.Mid,'Ahri');
+  assert.equal(again.state.teamFitNeed,'frontline');
+});

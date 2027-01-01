@@ -30,7 +30,8 @@ function counterSource(victim, lane, name) {
   return (own?.length ? own : (victim.counteredBy || [])).includes(name) ? 'guide' : 'estimate';
 }
 
-function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null, teammates = [], fed = new Set()) {
+function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySlots = null, teammates = [], fed = new Set(), teamFitNeed = 'auto') {
+  allyPartner = confirmedAllyPartner(role, allyPartner, enemies);
   const enemyNames = new Set(enemies.map(e => e.name));
   const slottedEnemies = Array.isArray(enemySlots)
     ? enemySlots.map((e, i) => (e ? { champ: e, slotLane: ENEMY_SLOT_LANES[i] || '' } : null)).filter(Boolean)
@@ -155,7 +156,7 @@ function computeTop3Counters(role, enemies, threats, allyPartner = null, enemySl
       add('estimate', syn.reason, syn.score * SYNERGY_POINT_VALUE);
     }
 
-    teamFitReasons(c, role, teammates).forEach(r => { score += r.points; reasons.push(r); });
+    teamFitReasons(c, role, teammates, teamFitNeed).forEach(r => { score += r.points; reasons.push(r); });
 
     // Against a measured opponent the win rate is already part of the matchup.
     const seenWin = matchup ? matchup.seenWin : null;
@@ -190,36 +191,65 @@ function describeBasis(laneOpponent, reason) {
 }
 
 
-/** Selected allies are authoritative only when known, in a different lane, and not already on the enemy team. */
-function confirmedTeamAllies(lane, selections, partner, enemies) {
+/** Validate against the current roster; never use inherited object properties as champions. */
+function knownDraftHero(name) {
+  return typeof name === 'string' && Object.hasOwn(CHAMPS_BY_NAME, name) ? CHAMPS_BY_NAME[name] : null;
+}
+function allyDuoLane(lane) {
+  return lane === 'Dragon' ? 'Support' : lane === 'Support' ? 'Dragon' : '';
+}
+function confirmedAllyPartner(lane, partner, enemies, own = null) {
+  const h = knownDraftHero(partner?.name);
+  return allyDuoLane(lane) && h && h.name !== own?.name
+    && !(enemies || []).some(e => e?.name === h.name) ? h : null;
+}
+/** Actual enemy/own picks take precedence over stale optional ally inputs. */
+function confirmedTeamAllies(lane, selections, partner, enemies, own = null) {
   const unavailable = new Set((enemies || []).filter(Boolean).map(h => h.name)), rows = [];
-  const duo = lane === 'Dragon' ? 'Support' : lane === 'Support' ? 'Dragon' : '';
+  if (own?.name) unavailable.add(own.name);
+  const duo = allyDuoLane(lane);
   const add = (role, h) => {
-    if (!h || unavailable.has(h.name) || !CHAMPS_BY_NAME[h.name]) return;
-    unavailable.add(h.name); rows.push({ lane: role, hero: CHAMPS_BY_NAME[h.name] });
+    if (!h || unavailable.has(h.name)) return;
+    unavailable.add(h.name); rows.push({ lane: role, hero: h });
   };
-  if (duo) add(duo, partner);
-  ALL_ROLES.filter(r => r !== lane && r !== duo).forEach(r => add(r, CHAMPS_BY_NAME[selections?.[r]]));
+  if (duo) add(duo, confirmedAllyPartner(lane, partner, enemies, own));
+  ALL_ROLES.filter(r => r !== lane && r !== duo).forEach(r => add(r, knownDraftHero(selections?.[r])));
   return rows;
 }
-function teamFitProfile(h, lane) {
-  const arch = h.archetype;
-  const frontline = ['Tank','Engage Support'].includes(arch) ? 1 : ['AD Bruiser','AP Bruiser'].includes(arch) ? 0.5 : 0;
-  const carry = !['Tank','Engage Support','Enchanter'].includes(arch) && lane !== 'Support';
-  const d = carry ? damageWeights(h) : { physical:0, magic:0 };
-  return { frontline, physical:d.physical, magic:d.magic };
+const TEAM_FIT_NEEDS = ['auto', 'magic', 'physical', 'frontline', 'balanced'];
+function normalizeTeamFitNeed(need) {
+  return TEAM_FIT_NEEDS.includes(need) ? need : 'auto';
 }
-/** Bounded, explicitly estimated draft-fit bonus, not a measured win-rate improvement. */
-function teamFitReasons(candidate, lane, teammates) {
-  if (teammates.length < 3) return [];
+function teamFitProfile(h, lane) {
+  // Use the lane's guide, never the user's personalized/custom build for an ally.
+  const build = getBaseDefaultBuild(h, lane, lane);
+  const arch = inferEffectiveBuildProfile(h, build, lane).archetype;
+  const frontline = ['Tank','Engage Support'].includes(arch) ? 1 : ['AD Bruiser','AP Bruiser'].includes(arch) ? 0.5 : 0;
+  const tank = ['Tank','Engage Support'].includes(arch);
+  const enchanter = arch === 'Enchanter';
+  const d = arch.startsWith('AP') && !['AP Mage','AP Assassin','AP Bruiser'].includes(h.archetype)
+    ? {physical:0, magic:1} : damageWeights({...h, archetype:arch});
+  // Tanks and supports deal real damage but ordinarily contribute less than farmed carries.
+  const weight = enchanter ? 0.15 : lane === 'Support' ? (tank ? 0.25 : 0.45) : tank ? 0.55 : 1;
+  return {frontline, physical:d.physical*weight, magic:d.magic*weight};
+}
+/** Bounded, explicitly estimated draft-fit bonus, not a measured win-rate improvement.
+ * Quick needs override inference rather than stacking with it. Unknown/partial drafts stay neutral.
+ */
+function teamFitReasons(candidate, lane, teammates, requestedNeed = 'auto') {
+  const need = normalizeTeamFitNeed(requestedNeed);
+  if (need === 'balanced' || (need === 'auto' && teammates.length < 3)) return [];
   const own = teamFitProfile(candidate,lane), total = teammates.reduce((a,{hero,lane}) => {
     const p=teamFitProfile(hero,lane);
     return {frontline:a.frontline+p.frontline,physical:a.physical+p.physical,magic:a.magic+p.magic};
   },{frontline:0,physical:0,magic:0});
-  const out=[];
-  if (total.physical >= 2 && total.magic <= 0.25 && own.magic >= 0.5) out.push({source:'estimate',text:'Team fit: adds magic damage to known physical-heavy allies',points:0.9});
-  if (total.magic >= 2 && total.physical <= 0.25 && own.physical >= 0.5) out.push({source:'estimate',text:'Team fit: adds physical damage to known magic-heavy allies',points:0.9});
-  if (total.frontline === 0 && own.frontline >= 0.5) out.push({source:'estimate',text:'Team fit: adds frontline to known allies',points:own.frontline === 1 ? 0.65 : 0.35});
+  const sum=total.physical+total.magic, out=[];
+  const magicNeeded=need==='magic'||(need==='auto'&&total.physical>=1.7&&total.magic<=sum*0.2);
+  const physicalNeeded=need==='physical'||(need==='auto'&&total.magic>=1.7&&total.physical<=sum*0.2);
+  const frontNeeded=need==='frontline'||(need==='auto'&&total.frontline<1);
+  if (magicNeeded && own.magic>=0.35) out.push({source:'estimate',text:need==='auto'?'Team fit: adds magic damage to known physical-heavy allies':'Team fit: requested magic damage',points:own.magic>=0.8?0.9:0.55});
+  if (physicalNeeded && own.physical>=0.35) out.push({source:'estimate',text:need==='auto'?'Team fit: adds physical damage to known magic-heavy allies':'Team fit: requested physical damage',points:own.physical>=0.8?0.9:0.55});
+  if (frontNeeded && own.frontline>=0.5) out.push({source:'estimate',text:need==='auto'?'Team fit: adds frontline to known allies':'Team fit: requested frontline',points:own.frontline===1?0.65:0.35});
   let room=1.25;
   return out.map(r=>{const points=Math.min(room,r.points);room-=points;return {...r,points};}).filter(r=>r.points>0);
 }

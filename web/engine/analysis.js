@@ -7,11 +7,11 @@ function computeLocalAnalysis() {
   const botPartnerOpp = state.myRole === 'Dragon'
     ? (enemySlots[ENEMY_SLOT_LANES.indexOf('Support')] || null)
     : (state.myRole === 'Support' ? (enemySlots[ENEMY_SLOT_LANES.indexOf('Dragon')] || null) : null);
-  const allyPartner = (state.myRole === 'Dragon' || state.myRole === 'Support') ? state.allyPartner : null;
-  const allyPartnerSpell = allyPartner ? getEffectiveAllyPartnerSpell(allyPartner, state.myRole, state.allyPartnerSpell) : null;
-  const teammates = confirmedTeamAllies(state.myRole, state.teamAllies, allyPartner, enemies);
-  const top4 = computeTop3Counters(state.myRole, enemies, threats, allyPartner, enemySlots, teammates, state.fedEnemies);
   const locked = state.myChamp || lockedMatchHero(state.matchHeroLock, state.myRole, enemies);
+  const allyPartner = confirmedAllyPartner(state.myRole, state.allyPartner, enemies, locked);
+  const allyPartnerSpell = allyPartner ? getEffectiveAllyPartnerSpell(allyPartner, state.myRole, state.allyPartnerSpell) : null;
+  const teammates = confirmedTeamAllies(state.myRole, state.teamAllies, allyPartner, enemies, locked);
+  const top4 = computeTop3Counters(state.myRole, enemies, threats, allyPartner, enemySlots, teammates, state.fedEnemies, state.teamFitNeed);
   const lockUnavailable = locked && (enemies.some(e => e.name === locked.name)
     || teammates.some(a=>a.hero.name===locked.name) || allyPartner?.name === locked.name || state.excludedCounters.has(locked.name));
   const champObj = lockUnavailable ? null : (locked || top4[0]?.champ || null);

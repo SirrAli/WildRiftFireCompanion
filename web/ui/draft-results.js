@@ -16,6 +16,7 @@ function resetFullDraftSession(opts = {}) {
   state.strategyLock = null;
   state.matchHeroLock = null;
   state.teamAllies = {};
+  state.teamFitNeed = 'auto';
   state.inventory = null;
   state.hudData = null;
   state.inGameFocus = false;

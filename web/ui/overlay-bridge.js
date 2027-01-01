@@ -188,7 +188,7 @@ window.pinBaseBuildForLaneFromOverlay = function (champName, laneName) {
 let draftUnderBase = null;
 function draftPicks() {
   const name = c => c?.name || '';
-  return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell, state.teamAllies || {}, state.inventory || null,
+  return JSON.stringify([state.myRole, name(state.myChamp), name(state.allyPartner), state.allyPartnerSpell, state.teamAllies || {}, state.teamFitNeed || 'auto', state.inventory || null,
     state.enemies.map(name), [...state.fedEnemies], [...state.manualThreats], [...state.excludedCounters], state.poolOnly, [...(state.favorites || [])].sort()]);
 }
 const barKeepsBase = () => draftUnderBase === draftPicks();
