@@ -197,7 +197,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           if(draft.teamAllies.Baron!==picked[0]||draft.teamAllies.Jungle!==picked[1])throw Error('ally hold swap failed');
           // Move to an empty duo lane, then back. Partner spell must not follow its former hero.
           swap();allyChip('Mid').click();allyChip('Support').click();
-          if(draft.teamAllies.Mid||draft.allyPartner?.name!==picked[2]||draft.allyPartnerSpell)throw Error('ally move to duo failed');
+          if(draft.teamAllies.Mid||draft.allyPartner?.name!==picked[2]||draft.allyPartnerSpell)throw Error('ally move to duo failed '+JSON.stringify({mode:state.pickerSwapMode,src:state.pickerSwapSourceIdx,mid:draft.teamAllies.Mid,duo:draft.allyPartner?.name,spell:draft.allyPartnerSpell,expected:picked[2]}));
           swap();allyChip('Support').click();allyChip('Mid').click();
           if(draft.allyPartner||draft.teamAllies.Mid!==picked[2])throw Error('ally move from duo failed');
           swap();allyChip('Mid').click();swap();

@@ -14757,6 +14757,8 @@
             clearHold();
             pDrag.pending = false;
             pDrag.active = true;
+            // A drag is not a tap. The post-drop click is handled by chain click suppression.
+            _pressStartedAt=0; _pressedOn='';
             triggerHaptic('medium');
 
             const chip = chainBar.querySelector(`[data-picker-chain-slot="${pDrag.srcIdx}"]`);
@@ -14792,6 +14794,8 @@
 
           chainBar.addEventListener('pointerdown', (e) => {
             if (e.pointerType === 'mouse' && e.button !== 0) return;
+            // A new finger press is intentional; only suppress the previous drag's trailing click.
+            if (!pDrag.active&&!pDrag.pending) suppressPickerChainClickUntil=0;
             if (e.target.closest('[data-action="picker-clear-enemy-slot"],[data-action="picker-clear-ally-slot"]')) return;
             const dragEl = e.target.closest('[data-picker-chain-drag]');
             if (!dragEl) return;
