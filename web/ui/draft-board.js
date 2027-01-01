@@ -608,7 +608,7 @@ function renderPickerEnemyChain() {
     <div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div>
     ${clearAllBtnHtml}
     ${swapBtnHtml}
-    <button type="button" data-action="picker-done" title="Compute Counter Hero &amp; Build now" class="h-[38px] sm:h-[40px] px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] hover:brightness-110 transition shrink-0 whitespace-nowrap">
+    <button type="button" data-action="picker-done" title="Save picks and return to draft" class="h-[38px] sm:h-[40px] px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] hover:brightness-110 transition shrink-0 whitespace-nowrap">
       ✓ Done ${pickedCount}/5
     </button>`;
   autoScrollPickerActiveLanes(false);
@@ -973,9 +973,8 @@ function applyPickerSelection(name, opts = {}) {
       const pg = document.getElementById('picker-grid');
       if (pg) pg.scrollTop = 0;
     } else {
-      closePicker(true, () => {
-        runAnalysis({ scroll: true, scrollTarget: 'top' });
-      });
+      // Return to the draft for ally picks; a new analysis is started by Compute.
+      closePicker(true);
     }
   }
 }

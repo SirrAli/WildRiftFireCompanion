@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.36.6 -->
+<!-- OTA_ENGINE_VER: 4.36.7 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.36.6 </title>
+  <title>Wild Rift Fire Companion v4.36.7 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -3352,7 +3352,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.36.6';
+      const CURRENT_OTA_ENGINE_VER = '4.36.7';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -10303,7 +10303,7 @@
           <div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div>
           ${clearAllBtnHtml}
           ${swapBtnHtml}
-          <button type="button" data-action="picker-done" title="Compute Counter Hero &amp; Build now" class="h-[38px] sm:h-[40px] px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] hover:brightness-110 transition shrink-0 whitespace-nowrap">
+          <button type="button" data-action="picker-done" title="Save picks and return to draft" class="h-[38px] sm:h-[40px] px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] hover:brightness-110 transition shrink-0 whitespace-nowrap">
             ✓ Done ${pickedCount}/5
           </button>`;
         autoScrollPickerActiveLanes(false);
@@ -10668,9 +10668,8 @@
             const pg = document.getElementById('picker-grid');
             if (pg) pg.scrollTop = 0;
           } else {
-            closePicker(true, () => {
-              runAnalysis({ scroll: true, scrollTarget: 'top' });
-            });
+            // Return to the draft for ally picks; a new analysis is started by Compute.
+            closePicker(true);
           }
         }
       }
@@ -15276,13 +15275,7 @@
             dismissKeyboard();
           } else if (action === 'picker-done') {
             e.stopPropagation();
-            const wasEnemyPick = state.pickerTarget?.type === 'enemy';
-            const pickedCnt = state.enemies.filter(Boolean).length;
-            closePicker(pickedCnt > 0, () => {
-              if (wasEnemyPick && pickedCnt > 0) {
-                runAnalysis({ scroll: true, scrollTarget: 'top' });
-              }
-            });
+            closePicker();
           } else if (action === 'back-picker') {
             backFromPicker();
           } else if (action === 'hud-build-lane') {
