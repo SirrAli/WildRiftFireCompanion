@@ -166,3 +166,40 @@ test('purchase planner respects manually owned items, aliases, incompatible reco
   assert.deepEqual(e.trackedInventory(record,key,t+41*60000),[]);
   assert.deepEqual(e.trackedInventory(record,key,t),p.owned);
 });
+
+test('Team Fit cannot use an enemy as ally partner or recommend an already selected other-lane ally',()=>{
+  const e=make(), c=e.CHAMPS(), s=e.state;
+  s.myRole='Dragon'; s.myChamp=c.Caitlyn;
+  s.enemies=['Darius','Lee Sin','Ahri','Jinx','Milio'].map(n=>c[n]);
+  s.allyPartner=c.Milio; s.allyPartnerSpell='Heal'; s.teamAllies={Mid:'Lux',Baron:'Caitlyn',Jungle:'Darius'};
+  const r=e.computeLocalAnalysis();
+  assert.equal(r.champ.name,'Caitlyn');
+  assert.equal(r.allyPartner,null);
+  assert.equal(r.allyPartnerSpell,null);
+  assert.deepEqual(r.teammates.map(a=>a.hero.name),['Lux']);
+  assert.ok(!r.bestPartners.some(p=>p.champ.name==='Lux'));
+  assert.ok(r.top4.every(p=>!p.reasons.some(x=>/Duo with Milio|synergy with Milio/i.test(x.text))));
+});
+test('Quick Team Fit is optional, bounded, overrides automatic inference and preserves champion availability',()=>{
+  const e=make(), c=e.CHAMPS(), s=e.state;
+  const allies=e.confirmedTeamAllies('Mid',{Baron:'Riven',Jungle:"Kha'Zix",Dragon:'Jinx',Support:'Janna'},null,[]);
+  assert.ok(e.teamFitReasons(c.Ahri,'Mid',allies,'auto').some(r=>r.text.includes('magic damage')));
+  assert.equal(e.teamFitReasons(c.Ahri,'Mid',allies,'balanced').length,0);
+  assert.ok(e.teamFitReasons(c.Ahri,'Mid',[],'magic').length>0);
+  assert.ok(e.teamFitReasons(c.Ahri,'Mid',allies,'magic').every(r=>r.text.includes('requested')));
+  s.myRole='Mid'; s.teamFitNeed='magic'; s.poolOnly=true; s.favorites.add('Ahri');
+  s.enemies[2]=c.Ahri; assert.equal(e.computeLocalAnalysis().champ,null);
+  for(const h of Object.values(c)) for(const lane of h.lanes) for(const need of ['auto','magic','physical','frontline','balanced','invalid']){
+    const reasons=e.teamFitReasons(h,lane,allies,need);
+    assert.ok(reasons.every(r=>r.source==='estimate'&&Number.isFinite(r.points)&&r.points>0));
+    assert.ok(reasons.reduce((sum,r)=>sum+r.points,0)<=1.25);
+  }
+});
+test('known tank and support damage participates in advanced team fit; invalid selections are ignored',()=>{
+  const e=make(),c=e.CHAMPS();
+  const allies=e.confirmedTeamAllies('Mid',{Baron:'Malphite',Jungle:'Riven',Dragon:'Jinx',Support:'Lux'},null,[]);
+  assert.equal(allies.length,4);
+  // A magic tank and mage support together mean this is not a pure physical team.
+  assert.ok(!e.teamFitReasons(c.Ahri,'Mid',allies).some(r=>/adds magic damage/.test(r.text)));
+  assert.deepEqual(e.confirmedTeamAllies('Mid',{Baron:'constructor',Jungle:'__proto__',Dragon:'Jinx',Support:'Jinx'},null,[]).map(a=>a.hero.name),['Jinx']);
+});

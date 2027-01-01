@@ -53,6 +53,7 @@ const state = {
   allyPartner: null,
   allyPartnerSpell: null,
   teamAllies: {},
+  teamFitNeed: 'auto',
   matchHeroLock: null,
   inventory: null,
   enemies: [null, null, null, null, null],

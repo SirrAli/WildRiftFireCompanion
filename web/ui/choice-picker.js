@@ -18,7 +18,7 @@ function closeDraftChoice() {
 
 function enhanceDraftChoices(root) {
   if (draftChoice && !draftChoice.select.isConnected) closeDraftChoice();
-  for (const select of root.querySelectorAll('select[data-team-lane],select[data-inventory-add],select[data-lab]')) {
+  for (const select of root.querySelectorAll('select[data-inventory-add],select[data-lab]')) {
     const lane = select.dataset.teamLane;
     if (!lane && !IS_OVERLAY_MODE) continue;
     const title = lane ? 'Ally · ' + lane :

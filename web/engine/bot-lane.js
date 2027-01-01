@@ -146,8 +146,10 @@ function computeBestBotPartners(myRole, myChampObj, enemySlots = null, threatSet
   const enemyNames = new Set(enemies.map(e => e.name));
   const threats = threatSet instanceof Set ? threatSet : getCombinedThreats();
 
+  const otherAllyNames = new Set(confirmedTeamAllies(myRole, state.teamAllies, null, enemies, myChampObj).map(a=>a.hero.name));
   const candidates = DB.champions.filter(c =>
     c.lanes.includes(partnerRole)
+    && !otherAllyNames.has(c.name)
     && c.name !== myChampObj.name
     && !enemyNames.has(c.name)
     && !state.excludedCounters.has(c.name)

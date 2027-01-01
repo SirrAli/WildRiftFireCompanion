@@ -989,6 +989,7 @@ async function initApp() {
       state.matchHeroLock=null; state.inventory=null;
       try { localStorage.setItem('wrf_last_lane', state.myRole); } catch (_) {}
       state.myChamp = null; state.matchHeroLock = null;
+      state.teamFitNeed = 'auto'; state.teamAllies = {};
       state.allyPartner = null;
       state.allyPartnerSpell = null;
       renderDraftBoard();
@@ -1050,7 +1051,7 @@ async function initApp() {
     } else if (action === 'apply-ally-partner') {
       const found = CHAMPS_BY_NAME[el.dataset.champName];
       const partnerLbl = state.myRole === 'Dragon' ? 'Support' : 'ADC';
-      if (found) {
+      if (found && !allyPickBlocked(found.name,allyDuoLane(state.myRole))) {
         if (state.allyPartner && state.allyPartner.name === found.name) {
           state.allyPartner = null;
           state.allyPartnerSpell = null;
@@ -1105,6 +1106,17 @@ async function initApp() {
       renderPickerGrid();
     } else if (action === 'add-next-enemy') {
       openNextEnemyPicker();
+    } else if (action === 'set-team-fit-need') {
+      state.teamFitNeed=normalizeTeamFitNeed(el.dataset.need);
+      renderDraftBoard(); refreshLiveAnalysisIfOpen();
+    } else if (action === 'clear-team-ally' || action === 'picker-clear-ally-slot') {
+      e.stopPropagation();
+      if(setDraftAlly(el.dataset.role,null)){
+        renderDraftBoard(); refreshLiveAnalysisIfOpen();
+        if(state.pickerTarget?.type==='allyTeam' && action==='picker-clear-ally-slot') jumpAllyPicker(el.dataset.role);
+      }
+    } else if (action === 'picker-jump-ally-slot') {
+      jumpAllyPicker(el.dataset.role);
     } else if (action === 'open-picker') {
       openPicker(el.dataset.pickerType, el.dataset.slotIndex);
     } else if (action === 'hide-keyboard') {

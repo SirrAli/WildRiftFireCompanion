@@ -160,7 +160,7 @@ function overlayDraftPicks() {
   return {
     myRole: state.myRole, myChamp: name(state.myChamp), ally: name(state.allyPartner), allySpell: state.allyPartnerSpell || '',
     enemies: state.enemies.map(name), fed: [...state.fedEnemies], threats: [...state.manualThreats],
-    teamAllies: state.teamAllies || {}, matchHeroLock: state.matchHeroLock || null, inventory: state.inventory || null, strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
+    teamAllies: state.teamAllies || {}, teamFitNeed: state.teamFitNeed || 'auto', matchHeroLock: state.matchHeroLock || null, inventory: state.inventory || null, strategyLock: state.strategyLock || null, excluded: [...state.excludedCounters], poolOnly: Boolean(state.poolOnly), computed: Boolean(state.lastAnalysis)
   };
 }
 
@@ -185,7 +185,7 @@ function restoreOverlayDraft() {
       && match.lane===d.myRole && d.enemies.filter(Boolean).length===5
       && match.team===d.enemies.filter(Boolean).sort().join() && Boolean(CHAMPS_BY_NAME[match.hero]);
     if (!(age >= 0 && age < OVERLAY_DRAFT_MS) && !liveMatch) return;
-    if (!d.myChamp && !d.ally && !d.enemies.some(Boolean)) return;
+    if (!d.myChamp && !d.ally && !d.enemies.some(Boolean) && !Object.values(d.teamAllies || {}).some(Boolean) && (!d.teamFitNeed || d.teamFitNeed==='auto')) return;
     const champ = n => CHAMPS_BY_NAME[n] || null;
     const names = list => (Array.isArray(list) ? list : []).filter(champ);
     if (ALL_ROLES.includes(d.myRole)) state.myRole = d.myRole;
@@ -193,6 +193,7 @@ function restoreOverlayDraft() {
     state.myChamp = champ(d.myChamp);
     state.strategyLock = d.strategyLock || null;
     state.teamAllies = d.teamAllies || {};
+    state.teamFitNeed = ['auto','magic','physical','frontline','balanced'].includes(d.teamFitNeed) ? d.teamFitNeed : 'auto';
     state.matchHeroLock = liveMatch ? match : null;
     if (liveMatch) {
       state.inGameFocus=true;state.draftSetupCollapsed=true;state.draftRunesCollapsed=true;

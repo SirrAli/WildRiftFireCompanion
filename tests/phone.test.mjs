@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 // Exercise the packaged page offline. No bridge, remote images or third-party scripts.
-const chrome = ['/usr/bin/google-chrome','/usr/bin/google-chrome-stable'].find(x=>fs.existsSync(x));
+const chrome = [process.env.CHROME_BIN,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable'].find(x=>x&&fs.existsSync(x));
 test('Phone layout • all tabs, draft, two builds, input validation and overlay mode',
   {skip: !chrome && !process.env.GITHUB_ACTIONS}, async () => {
   assert.ok(chrome,'Chrome is required on the CI runner');
@@ -108,11 +108,9 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           document.getElementById('team-fit-panel').open=true;
           const draft=state;
           const lanes=['Baron','Jungle','Mid'];
-          const field=role=>document.querySelector('[data-team-lane="'+role+'"]');
           function openChoice(el){
             const button=el.previousElementSibling;
             if (!button || !el.hasAttribute('inert')) throw Error('missing in-page trigger');
-            if(el.dataset.teamLane && button.textContent!=='Search') throw Error('missing search');
             button.click();
             const modal=document.querySelector('#draft-choice[open]');
             if(!modal || !modal.clientWidth || modal.scrollWidth>modal.clientWidth+1) throw Error('picker clipped or missing');
@@ -124,26 +122,44 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             input.dispatchEvent(new Event('input',{bubbles:true}));
             return [...modal.querySelectorAll('.choice-list button:not([hidden])')];
           }
+          // Ally rows use the same icon grid, lane filters, search and chain flow as enemies.
+          const allyField=role=>document.querySelector('[data-ally-lane="'+role+'"]');
+          const modal=document.getElementById('picker-modal'), grid=document.getElementById('picker-grid');
+          const pickNames=()=>[...grid.querySelectorAll('[data-champ-name]')].map(b=>b.dataset.champName);
+          const blocked=[draft.myChamp.name,...draft.enemies.map(h=>h.name)];
           const picked=[];
+          allyField('Baron').click();
+          if(state.pickerTarget.type!=='allyTeam'||state.pickerRoleFilter!=='Baron'||!modal.classList.contains('enemy-mode')) throw Error('ally grid not opened');
           for(const role of lanes){
-            const el=field(role);
-            if([...el.options].some(o=>picked.includes(o.value)||[draft.myChamp.name,...draft.enemies.map(h=>h.name)].includes(o.value))) throw Error('duplicate option');
-            const opt=el.options[1], modal=openChoice(el);
-            if(search(modal,'zzzz000').length || modal.querySelector('p').hidden) throw Error('missing empty state');
-            modal.querySelector('[data-clear]').click();
-            if(modal.querySelectorAll('.choice-list button:not([hidden])').length!==el.options.length) throw Error('clear failed');
-            const match=search(modal,opt.text.slice(0,3).toUpperCase()).find(b=>b.textContent===opt.text);
-            if(!match) throw Error('search failed '+role);
+            if(state.pickerRoleFilter!==role || !grid.querySelector('img')) throw Error('missing lane image grid '+role);
+            if(pickNames().some(n=>[...picked,...blocked].includes(n))) throw Error('duplicate option '+role);
+            const opt=pickNames()[0];
+            document.getElementById('btn-picker-search-toggle').click();
+            const input=document.getElementById('picker-search');
+            input.value='zzzz000'; input.dispatchEvent(new Event('input',{bubbles:true}));
+            if(pickNames().length) throw Error('missing empty search state');
+            input.value=opt; input.dispatchEvent(new Event('input',{bubbles:true}));
+            const match=[...grid.querySelectorAll('[data-champ-name]')].find(b=>b.dataset.champName===opt);
+            if(!match) throw Error('ally search failed '+role);
             match.click();
-            if(document.getElementById('draft-choice') || draft.teamAllies[role]!==opt.value || field(role).value!==opt.value) throw Error('selection lost '+role);
-            picked.push(opt.value);
+            if(draft.teamAllies[role]!==opt || !allyField(role).textContent.includes(opt)) throw Error('selection lost '+role);
+            picked.push(opt);
           }
-          if(document.getElementById('team-fit-count').textContent!=='(3/4)') throw Error('wrong team count');
-          const cancel=openChoice(field('Mid'));
-          search(cancel,'abc');
-          if(window.handleAndroidBack()!=='handled'||cancel.isConnected||draft.teamAllies.Mid!==picked[2]) throw Error('cancel changed ally');
-          search(openChoice(field('Mid')),'Unknown')[0].click();
-          if(draft.teamAllies.Mid || field('Mid').value) throw Error('reset failed');
+          if(state.pickerRoleFilter!=='Support'||document.getElementById('team-fit-count').textContent!=='(3/4)') throw Error('wrong chain/count');
+          const done=modal.querySelector('[data-action="picker-done"]');
+          if(!done.textContent.includes('3/4')) throw Error('missing partial Done');
+          done.click();
+          await new Promise(r=>setTimeout(r,250));
+          allyField('Mid').click();
+          if(state.pickerRoleFilter!=='Mid') throw Error('direct Mid picker failed');
+          if(window.handleAndroidBack()!=='handled'||draft.teamAllies.Mid!==picked[2]) throw Error('cancel changed ally');
+          await new Promise(r=>setTimeout(r,250));
+          document.querySelector('[data-action="clear-team-ally"][data-role="Mid"]').click();
+          if(draft.teamAllies.Mid || !allyField('Mid').textContent.includes('Unknown')) throw Error('reset failed');
+          document.querySelector('[data-need="magic"]').click();
+          if(state.teamFitNeed!=='magic'||document.querySelector('[data-need="magic"]').getAttribute('aria-pressed')!=='true') throw Error('quick fit failed');
+          document.querySelector('[data-need="auto"]').click();
+          if(state.teamFitNeed!=='auto') throw Error('quick fit reset');
           if(location.search){
             const lab=document.querySelector('.damage-lab');
             lab.open=true;
@@ -356,7 +372,7 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
     for(const [size,mode] of [['360,800',''],['780,360','?mode=overlay']]){
       const r=spawnSync(chrome,['--headless','--disable-gpu','--disable-background-networking','--disable-extensions',
         '--user-data-dir='+dir+'/profile'+size, '--window-size='+size,'--blink-settings=imagesEnabled=false',
-        '--virtual-time-budget=5000','--dump-dom',pathToFileURL(file).href+mode],
+        '--virtual-time-budget=6500','--dump-dom',pathToFileURL(file).href+mode],
       {timeout:35000,maxBuffer:32*1024*1024,encoding:'utf8'});
       assert.equal(r.status,0,r.stderr?.slice(-400));
       assert.equal(r.stdout.match(/<title>([^<]*)<\/title>/)?.[1],'PASSED');

@@ -1,4 +1,5 @@
 function renderDraftBoard() {
+  normalizeDraftAllies();
   const roleBox = document.getElementById('my-role-selector');
   if (roleBox) {
     roleBox.innerHTML = ALL_ROLES.map(r => {
@@ -543,6 +544,7 @@ function commitPickerEnemySwap(srcIdx, dstIdx) {
 function renderPickerEnemyChain() {
   const bar = document.getElementById('picker-enemy-chain');
   if (!bar) return;
+  if (state.pickerTarget?.type === 'allyTeam') return renderPickerAllyChain(bar);
   if (state.pickerTarget?.type !== 'enemy') {
     bar.classList.add('hidden');
     bar.innerHTML = '';
@@ -612,12 +614,67 @@ function renderPickerEnemyChain() {
   autoScrollPickerActiveLanes(false);
 }
 
+function allyPickerLanes() {
+  return ALL_ROLES.filter(lane=>lane!==state.myRole);
+}
+function draftOwnHero() {
+  return state.myChamp || lockedMatchHero(state.matchHeroLock,state.myRole,state.enemies);
+}
+function normalizeDraftAllies() {
+  const own=draftOwnHero();
+  const partner=confirmedAllyPartner(state.myRole,state.allyPartner,state.enemies,own);
+  if (state.allyPartner?.name!==partner?.name) state.allyPartnerSpell=null;
+  state.allyPartner=partner;
+  const duo=allyDuoLane(state.myRole);
+  const rows=confirmedTeamAllies(state.myRole,state.teamAllies,partner,state.enemies,own);
+  state.teamAllies=Object.fromEntries(rows.filter(r=>r.lane!==duo).map(r=>[r.lane,r.hero.name]));
+  return rows;
+}
+function draftAllyAt(lane) {
+  return lane===allyDuoLane(state.myRole) ? state.allyPartner : knownDraftHero(state.teamAllies?.[lane]);
+}
+function allyPickBlocked(name,lane) {
+  return name===draftOwnHero()?.name || state.enemies.some(e=>e?.name===name)
+    || allyPickerLanes().some(r=>r!==lane&&draftAllyAt(r)?.name===name);
+}
+function setDraftAlly(lane,hero) {
+  if (!allyPickerLanes().includes(lane) || (hero&&allyPickBlocked(hero.name,lane))) return false;
+  if (lane===allyDuoLane(state.myRole)) {
+    if (state.allyPartner?.name!==hero?.name) state.allyPartnerSpell=null;
+    state.allyPartner=hero;
+  } else if (hero) state.teamAllies={...state.teamAllies,[lane]:hero.name};
+  else delete state.teamAllies[lane];
+  return true;
+}
+function jumpAllyPicker(lane) {
+  if(state.pickerTarget?.type!=='allyTeam'||!allyPickerLanes().includes(lane)) return;
+  state.pickerTarget.slotIndex=ALL_ROLES.indexOf(lane);
+  state.pickerRoleFilter=lane;
+  setPickerSearchOpen(false);
+  updatePickerHeaderTitle();
+  renderPickerEnemyChain();
+  renderPickerGrid();
+  document.getElementById('picker-grid').scrollTop=0;
+}
+function renderPickerAllyChain(bar) {
+  const active=ALL_ROLES[state.pickerTarget.slotIndex];
+  const rows=allyPickerLanes();
+  const count=rows.filter(lane=>draftAllyAt(lane)).length;
+  const chips=rows.map(lane=>{
+    const h=draftAllyAt(lane);
+    const cls=lane===active?'picker-lane-pulse':h?'bg-card border-emerald-400/55 text-champagne':'bg-obsidian border-slate-700/80 text-slate-400';
+    return `<div class="inline-flex items-center h-[38px] sm:h-[40px] rounded-xl border transition shrink-0 overflow-hidden ${cls}"><button type="button" data-action="picker-jump-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Ally ${escapeHtml(lane)}${h?': '+escapeHtml(h.name):''}" class="inline-flex items-center gap-1 px-2 h-full">${renderLaneIcon(lane,'w-5 h-5')}${h?`<span class="w-7 h-7 rounded-lg overflow-hidden shrink-0">${renderChampImg(h)}</span>`:''}</button>${h?`<button type="button" data-action="picker-clear-ally-slot" data-role="${escapeHtml(lane)}" aria-label="Remove ${escapeHtml(h.name)}" class="px-1.5 h-full text-rose-300 border-l border-slate-700/70">✕</button>`:''}</div>`;
+  }).join('');
+  bar.classList.remove('hidden');
+  bar.innerHTML=`<button type="button" data-action="close-picker" aria-label="Back to the draft" class="picker-slim-only shrink-0 h-[38px] w-[34px] rounded-xl border border-slate-700 bg-obsidian text-slate-300 text-sm font-black">←</button><div id="picker-enemy-chain-scroll" class="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto py-1 px-0.5">${chips}</div><button type="button" data-action="picker-done" class="h-[38px] sm:h-[40px] px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-hexCyan text-obsidian font-black text-[11px] shrink-0 whitespace-nowrap">✓ Done ${count}/4</button>`;
+  autoScrollPickerActiveLanes(false);
+}
 function updatePickerHeaderTitle() {
   const type = state.pickerTarget?.type || 'myChamp';
   const partnerLabel = state.myRole === 'Dragon' ? 'Ally Support' : 'Ally ADC';
   const enemySlotLane = ENEMY_SLOT_LANES[state.pickerTarget?.slotIndex || 0] || '#1';
   document.getElementById('picker-title').textContent =
-    type === 'baseBuild'
+    type === 'allyTeam' ? `Pick Ally ${ALL_ROLES[state.pickerTarget.slotIndex]} (Optional)` : type === 'baseBuild'
       ? `📖 Base • Pick champion`
       : (type === 'myChamp'
           ? `Pick Your Champion (${DB.champions.length})`
@@ -650,6 +707,7 @@ document.addEventListener('click', (e) => {
 }, true);
 
 function openPicker(type, slotIndex) {
+  if (type==='allyTeam' && !allyPickerLanes().includes(ALL_ROLES[Number(slotIndex)])) return;
   if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) _pickerOpenedAt = Date.now();
   document.getElementById('picker-modal').classList.remove('choosing-build');
   state.pickerTarget = { type, slotIndex: Number(slotIndex || 0) };
@@ -665,7 +723,7 @@ function openPicker(type, slotIndex) {
     state.pickerRoleFilter = ENEMY_SLOT_LANES[state.pickerTarget.slotIndex] || 'All';
   }
   updatePickerHeaderTitle();
-  document.getElementById('picker-modal').classList.toggle('enemy-mode', type === 'enemy');
+  document.getElementById('picker-modal').classList.toggle('enemy-mode', type === 'enemy' || type === 'allyTeam');
   const autoBtn = document.getElementById('picker-auto-btn');
   autoBtn.classList.toggle('hidden', type !== 'myChamp' && type !== 'allyPartner');
   autoBtn.textContent = type === 'allyPartner' ? 'None (Clear)' : 'AUTO Counter';
@@ -826,7 +884,7 @@ function getPickerSmartScore(c, targetType, roleF, nowMs) {
     }
   } else {
     if (state.favorites.has(c.name)) score += 12000;
-    const bKey = targetType === 'allyPartner' ? 'ally' : 'my';
+    const bKey = targetType === 'allyPartner' || targetType === 'allyTeam' ? 'ally' : 'my';
     const uRec = state.pickHistory?.[bKey]?.[c.name];
     if (uRec && uRec.c > 0) {
       score += 2200 + Math.min(uRec.c * 220, 2200) + recencyBonus(uRec.t);
@@ -856,9 +914,20 @@ function applyPickerSelection(name, opts = {}) {
     refreshLiveAnalysisIfOpen();
     return;
   }
+  if (targetType === 'allyTeam') {
+    const lane=ALL_ROLES[state.pickerTarget.slotIndex], found=knownDraftHero(name);
+    if(!found||!setDraftAlly(lane,found)) return;
+    recordChampPick('ally',found.name);
+    renderDraftBoard();
+    refreshLiveAnalysisIfOpen();
+    const order=allyPickerLanes(), i=order.indexOf(lane);
+    const next=[...order.slice(i+1),...order.slice(0,i)].find(r=>!draftAllyAt(r));
+    if(next) jumpAllyPicker(next); else closePicker(true);
+    return;
+  }
   if (targetType === 'allyPartner') {
-    const found = CHAMPS_BY_NAME[name] || null;
-    state.allyPartner = found;
+    const found = knownDraftHero(name);
+    if(!found || !setDraftAlly(allyDuoLane(state.myRole), found)) return;
     state.allyPartnerSpell = null;
     if (found) recordChampPick('ally', found.name);
     closePicker(true);
@@ -921,7 +990,8 @@ function renderPickerGrid() {
   let filtered = DB.champions.filter(c => {
     const matchName = !q || c.name.toLowerCase().includes(q) || c.slug.includes(q);
     const matchRole = q ? true : (roleF === 'All' || (roleF === 'Favorites' ? state.favorites.has(c.name) : c.lanes.includes(roleF)));
-    return matchName && matchRole;
+    const allyLane=targetType==='allyTeam'?ALL_ROLES[state.pickerTarget.slotIndex]:targetType==='allyPartner'?allyDuoLane(state.myRole):null;
+    return matchName && matchRole && (!allyLane || !allyPickBlocked(c.name,allyLane));
   });
 
   const scoreCache = new Map();
@@ -968,21 +1038,23 @@ function renderPickerGrid() {
   const LANE_SHORT = ['BAR', 'JGL', 'MID', 'DUO', 'SUP'];
   const pickedEnemyLaneMap = new Map();
   state.enemies.forEach((e, sIdx) => { if (e) pickedEnemyLaneMap.set(e.name, LANE_SHORT[sIdx] || 'ON'); });
+  const curAlly = targetType==='allyTeam' ? draftAllyAt(ALL_ROLES[state.pickerTarget.slotIndex]) : null;
   const curEnemyLane = targetType === 'enemy' ? (ENEMY_SLOT_LANES[state.pickerTarget?.slotIndex || 0] || '') : '';
 
   grid.innerHTML = filtered.map((c, idx) => {
     const pickedLaneTag = targetType === 'enemy' ? (pickedEnemyLaneMap.get(c.name) || '') : '';
     const isPickedEnemy = Boolean(pickedLaneTag);
+    const isPickedAlly = c.name===curAlly?.name;
     const isEnterTop = Boolean(q && idx === 0);
     const isFrequentEnemy = targetType === 'enemy' && isSmart && !q && Boolean(state.pickHistory?.enemyLane?.[`${curEnemyLane}|${c.name}`]?.c);
-    const frameCls = isEnterTop
+    const frameCls = isPickedAlly ? 'border-2 border-emerald-400' : isEnterTop
       ? 'border-2 border-hexCyan ring-2 ring-hexCyan/55 shadow-cyanGlow'
       : (isPickedEnemy
           ? 'border-2 border-threatRed/90'
           : (isFrequentEnemy
               ? 'border-[1.5px] border-hexCyan/75 group-hover:border-hexCyan'
               : 'border-[1.5px] border-hexGold/45 group-hover:border-hexCyan'));
-    const nameCls = isEnterTop
+    const nameCls = isPickedAlly ? 'text-emerald-300 font-bold' : isEnterTop
       ? 'text-hexCyan font-extrabold'
       : (isPickedEnemy ? 'text-rose-300 font-bold' : 'text-champagne/95 font-semibold group-hover:text-hexCyan');
     return `
@@ -1002,27 +1074,19 @@ function renderPickerGrid() {
 
 
 function renderTeamFitFields() {
-  const fields=document.getElementById('team-fit-fields');if(!fields)return;
-  const lane=state.myRole, duo=lane==='Dragon'?'Support':lane==='Support'?'Dragon':'';
-  const rows=confirmedTeamAllies(lane,state.teamAllies,state.allyPartner,state.enemies);
-  const picked=new Map(rows.map(r=>[r.lane,r.hero.name]));
-  // Drop stale/duplicate selections so an enemy cleared later never secretly returns as an ally.
-  state.teamAllies=Object.fromEntries(rows.filter(r=>r.lane!==duo).map(r=>[r.lane,r.hero.name]));
-  const blocked=new Set([...state.enemies.filter(Boolean).map(h=>h.name), state.myChamp?.name]);
-  const signature=JSON.stringify([DB.syncedAt, lane, rows.map(r=>[r.lane,r.hero.name]), [...blocked]]);
-  if(fields.teamFitSignature===signature)return;
-  fields.teamFitSignature=signature;
-  fields.innerHTML=ALL_ROLES.filter(r=>r!==lane&&r!==duo).map(role=>{
-    const val=picked.get(role)||'';
-    const choices=DB.champions.filter(h=>(h.name===val||!blocked.has(h.name))&&(!rows.some(a=>a.hero.name===h.name&&a.lane!==role)))
-      .sort((a,b)=>Number(b.lanes.includes(role))-Number(a.lanes.includes(role))||a.name.localeCompare(b.name));
-    return `<label class="flex items-center gap-2 text-xs text-slate-300"><span>${escapeHtml(role)}</span><select data-team-lane="${escapeHtml(role)}" class="flex-1 min-w-0 bg-obsidian border border-slate-700 rounded-lg p-1.5 text-xs text-champagne"><option value="">Unknown</option>${choices.map(h=>`<option value="${escapeHtml(h.name)}"${val===h.name?' selected':''}>${escapeHtml(h.name)}${h.lanes.includes(role)?'':' (off-role)'}</option>`).join('')}</select></label>`;
+  const fields=document.getElementById('team-fit-fields'); if(!fields) return;
+  const lane=state.myRole, duo=allyDuoLane(lane), rows=normalizeDraftAllies();
+  const picked=new Map(rows.map(r=>[r.lane,r.hero]));
+  state.teamFitNeed=normalizeTeamFitNeed(state.teamFitNeed);
+  const quick=document.getElementById('team-fit-quick');
+  if(quick) quick.innerHTML=[['auto','Auto'],['magic','Need AP'],['physical','Need AD'],['frontline','Need Frontline'],['balanced','Balanced']].map(([id,label])=>{
+    const active=state.teamFitNeed===id;
+    return `<button type="button" data-action="set-team-fit-need" data-need="${id}" aria-pressed="${active}" class="px-2 py-1.5 rounded-lg border text-[10px] font-bold ${active?'bg-emerald-500/20 border-emerald-400 text-emerald-200':'bg-obsidian border-slate-700 text-slate-300'}">${label}</button>`;
+  }).join('');
+  // Every row opens the image grid already used for enemy picks. The existing Duo control remains independent.
+  fields.innerHTML=allyPickerLanes().filter(r=>r!==duo).map(role=>{
+    const h=picked.get(role);
+    return `<div class="flex items-center gap-2 text-xs text-slate-300"><button type="button" data-action="open-picker" data-picker-type="allyTeam" data-slot-index="${ALL_ROLES.indexOf(role)}" data-ally-lane="${escapeHtml(role)}" class="flex flex-1 min-w-0 items-center gap-2 p-2 rounded-lg bg-obsidian border border-slate-700 text-left">${renderLaneIcon(role,'w-5 h-5')}<span class="font-bold">${escapeHtml(role)}</span>${h?`<span class="w-7 h-7 rounded-lg overflow-hidden shrink-0">${renderChampImg(h)}</span>`:''}<span class="flex-1 min-w-0 truncate">${h?escapeHtml(h.name):'Unknown'}</span><span class="text-emerald-300 font-bold">Select</span></button>${h?`<button type="button" data-action="clear-team-ally" data-role="${escapeHtml(role)}" aria-label="Clear ${escapeHtml(role)}" class="px-2 py-1.5 text-rose-300 font-bold">✕</button>`:''}</div>`;
   }).join('');
   document.getElementById('team-fit-count').textContent=`(${rows.length}/4)`;
-  enhanceDraftChoices(fields);
 }
-if(typeof document!=='undefined'&&typeof document.addEventListener==='function') document.addEventListener('change', e=>{
-  const role=e.target?.dataset?.teamLane;if(!role||!ALL_ROLES.includes(role)||role===state.myRole)return;
-  state.teamAllies={...(state.teamAllies||{}),[role]:e.target.value};
-  renderDraftBoard();refreshLiveAnalysisIfOpen();
-});
