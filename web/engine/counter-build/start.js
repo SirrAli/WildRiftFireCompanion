@@ -6,10 +6,16 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
     : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
   // Without anything to counter this is the Base build, which stays exactly as the site has it.
   const isCounter = threatSet.size > 0 || draftCtx?.enemies?.length > 0;
-  const base = (isCounter ? getRecommendedBuild : getBaseBuild)(champObj, roleKey, activeLane);
+  const laneBase = getBaseBuild(champObj, roleKey, activeLane);
+  let base = isCounter ? getRecommendedBuild(champObj, roleKey, activeLane) : laneBase;
   const profile = normalizeAdcPlaystyle(draftCtx && Object.hasOwn(draftCtx,'playstyle') ? draftCtx.playstyle : state.adcPlaystyle);
   let mode = getActiveLoadoutMode(champObj.name, activeLane, profile, draftCtx?.loadoutMode);
   if (mode === 'personalized' && !profileEligible(champObj, base, activeLane, {...profile, enabled:true})) mode = 'base';
+  // Player-owned presets keep their existing rune choices; only automatic builds get matchup keystones.
+  const keystoneDecision = isCounter && (mode === 'base' || mode === 'personalized')
+    ? chooseDraftKeystone(champObj, activeLane, laneBase, draftCtx, threatSet) : null;
+  if (keystoneDecision) base = matchupRuneBase(champObj, roleKey, activeLane, laneBase, keystoneDecision);
+  ctx.keystoneDecision = keystoneDecision;
   if (draftCtx || mode === 'personalized') draftCtx = {...draftCtx, loadoutMode:mode, playstyle:{...profile, enabled:mode === 'personalized'}};
   const lock = draftCtx?.strategyLock;
   if (lock?.loadoutMode && lock.loadoutMode !== mode) draftCtx.strategyLock = null;
@@ -60,7 +66,10 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
     locked: false,
     reason: ''
   };
-  const runeSwaps = [];
+  const runeSwaps = keystoneDecision?.swapped ? [{
+    oldRune: keystoneDecision.oldRune, newRune: keystoneDecision.name,
+    slotType: 'keystone', reason: keystoneDecision.reason
+  }] : [];
 
   // Detect Primary Tree by majority vote of the 3 primary runes
   const treeCounts = {};
@@ -71,6 +80,7 @@ function startCounterBuild(champObj, threatSet, roleKey, draftCtx) {
   const primaryTree = Object.entries(treeCounts).sort((a, z) => z[1] - a[1])[0]?.[0] || 'Precision';
 
   const notes = ctx.strategy ? [ctx.strategy] : [];
+  if (keystoneDecision?.swapped) notes.push('Keystone: ' + keystoneDecision.oldRune + ' → ' + keystoneDecision.name + '. ' + keystoneDecision.reason);
   const isJungleRole = activeLane === 'Jungle';
   const isSupportRole = activeLane === 'Support';
 

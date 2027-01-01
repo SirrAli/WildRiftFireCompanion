@@ -34,6 +34,9 @@ function describeSustain(ctx) {
     else if (ctx.bootT3 === 'Gunmetal Greaves') sParts.push('Gunmetal Greaves (+5% LS)');
     else if (ctx.bootT3 === 'Chainlaced Crushers') sParts.push('Chainlaced Crushers (30% Tenacity)');
     else if (ctx.bootT3 === 'Armored Advance') sParts.push('Armored Advance (-10% AA)');
+    if (ctx.keystone === 'Fleet Footwork') sParts.push('Fleet Footwork');
+    if (ctx.keystone === 'Conqueror') sParts.push('Conqueror');
+    if (ctx.keystone === 'Grasp of the Undying') sParts.push('Grasp of the Undying');
     if (primaryRunes.includes('Legend: Bloodline') || secondaryRune === 'Legend: Bloodline') sParts.push('Legend: Bloodline (1–7% Omni)');
     if (primaryRunes.includes('Perseverance') || secondaryRune === 'Perseverance') sParts.push('Perseverance (+10% Tenacity)');
     if (primaryRunes.includes('Second Wind') || secondaryRune === 'Second Wind') sParts.push('Second Wind Regen');

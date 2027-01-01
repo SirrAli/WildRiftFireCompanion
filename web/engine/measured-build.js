@@ -45,13 +45,24 @@ function describeGain(best, guide, average) {
   return { gain: best.win - (guideWin ?? average), guideWin };
 }
 
-function pickMeasuredRunes(runes, rows) {
-  if (!rows?.length) return null;
+/** A measured row must still be a legal current-patch rune page. */
+function legalMeasuredRunePage(names) {
+  if (!Array.isArray(names) || names.length !== 5 || new Set(names).size !== 5) return false;
+  const tree = RUNE_ICON_MAP[names[1]]?.tree;
+  return RUNE_ICON_MAP[names[0]]?.slot === -1 && Boolean(tree)
+    && names.slice(1, 4).every((name, i) => RUNE_ICON_MAP[name]?.tree === tree && RUNE_ICON_MAP[name]?.slot === i)
+    && RUNE_ICON_MAP[names[4]]?.slot >= 0 && RUNE_ICON_MAP[names[4]]?.tree !== tree;
+}
+
+function pickMeasuredRunes(runes, rows, { keystone: requiredKeystone = '' } = {}) {
+  rows = (rows || []).filter(([names, win, weight]) => legalMeasuredRunePage(names)
+    && Number.isFinite(win) && Number.isFinite(weight) && weight > 0);
+  if (!rows.length) return null;
   const { average, choices } = trustedChoices(rows);
   const guide = choices.find(({ names: [keystone, ...rest] }) =>
     keystone === runes.keystone && sameNames(rest, [...runes.primary, runes.secondary]));
   const best = choices
-    .filter(c => c.weight >= CHOICE_MIN_WEIGHT && c.names.slice(1).every(n => RUNE_ICON_MAP[n]))
+    .filter(c => c.weight >= CHOICE_MIN_WEIGHT && (!requiredKeystone || c.names[0] === requiredKeystone))
     .sort((a, b) => b.trusted - a.trusted)[0];
   if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < RUNES_MIN_GAIN) return null;
   const [keystone, ...rest] = best.names;
@@ -116,10 +127,10 @@ function pickMeasuredCore(guideCore, rows) {
 }
 
 /** The guide build with the measured choices in it, or the very same object when nothing beats it. */
-function withMeasuredChoices(build, champObj, lane) {
+function withMeasuredChoices(build, champObj, lane, runeOptions = {}) {
   const measured = champObj?.measured?.[lane];
   if (!build || !measured) return build;
-  const runes = pickMeasuredRunes(build.runes, measured.runes);
+  const runes = pickMeasuredRunes(build.runes, measured.runes, runeOptions);
   const core = pickMeasuredCore(build.core, measured.cores);
   if (!runes && !core) return build;
   const over = (pick, guides) => `${pick.gain.toFixed(1)} points more than ${pick.guideWin === null ? 'the average choice' : guides}`;

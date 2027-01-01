@@ -37,7 +37,7 @@ function applyThreatsToBuild(champObj, threatSet, roleKey = 'primary', draftCtx 
     activeBuildObj: b, strategy: ctx.strategy || null,
     items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
     bootWhy, runeWhy, buildConfidence: ctx.onHitPreset ? null : rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
-    keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+    keystone, keystoneDecision: ctx.keystoneDecision, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
     runeSwapped, runeSwaps, runeSwapLabel,
     spellsObj, spellSwapped,
     duoSynergyInfo: ctx.duoSynergyInfo,

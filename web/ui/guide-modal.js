@@ -322,7 +322,7 @@ function renderGuideModal() {
               ${res.runeSwapped ? `<span class="px-2 py-0.5 rounded bg-hexCyan text-obsidian text-[9px] font-black uppercase">${escapeHtml(res.runeSwapLabel)}</span>` : ''}
             </div>
             <div class="flex flex-wrap items-start justify-around sm:justify-between gap-2.5 pt-1">
-              ${renderRuneCircleTile(res.keystone, { isKeystone: true })}
+              ${renderRuneCircleTile(res.keystone, { isKeystone: true, swapped: res.keystoneDecision?.swapped, oldRune: res.keystoneDecision?.oldRune, reason: res.keystoneDecision?.reason })}
               ${res.primaryRunesObj.map(ro => renderRuneCircleTile(ro.name, { swapped: ro.swapped, oldRune: ro.orig, reason: ro.reason })).join('')}
               ${renderRuneCircleTile(res.secondaryRuneObj.name, { swapped: res.secondaryRuneObj.swapped, oldRune: res.secondaryRuneObj.orig, reason: res.secondaryRuneObj.reason })}
             </div>

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- OTA_ENGINE_VER: 4.36.5 -->
+<!-- OTA_ENGINE_VER: 4.36.6 -->
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wild Rift Fire Companion v4.36.5 </title>
+  <title>Wild Rift Fire Companion v4.36.6 </title>
   <!-- A page that fails to start never reaches its own update check. This gets the repaired version then. -->
   <script>
     (function () {
@@ -3352,7 +3352,7 @@
       }
 
       // === APP UPDATE CHECK: newer page or database on GitHub ===
-      const CURRENT_OTA_ENGINE_VER = '4.36.5';
+      const CURRENT_OTA_ENGINE_VER = '4.36.6';
       const OTA_DB_FILE = 'master_wr_7.3g.json';
       const OTA_BASE_URL = 'https://raw.githubusercontent.com/SirrAli/WildRiftFireCompanion/main/app/src/main/assets/';
       const OTA_CHECK_EVERY_MS = 15 * 60 * 1000;
@@ -4821,13 +4821,24 @@
         return { gain: best.win - (guideWin ?? average), guideWin };
       }
 
-      function pickMeasuredRunes(runes, rows) {
-        if (!rows?.length) return null;
+      /** A measured row must still be a legal current-patch rune page. */
+      function legalMeasuredRunePage(names) {
+        if (!Array.isArray(names) || names.length !== 5 || new Set(names).size !== 5) return false;
+        const tree = RUNE_ICON_MAP[names[1]]?.tree;
+        return RUNE_ICON_MAP[names[0]]?.slot === -1 && Boolean(tree)
+          && names.slice(1, 4).every((name, i) => RUNE_ICON_MAP[name]?.tree === tree && RUNE_ICON_MAP[name]?.slot === i)
+          && RUNE_ICON_MAP[names[4]]?.slot >= 0 && RUNE_ICON_MAP[names[4]]?.tree !== tree;
+      }
+
+      function pickMeasuredRunes(runes, rows, { keystone: requiredKeystone = '' } = {}) {
+        rows = (rows || []).filter(([names, win, weight]) => legalMeasuredRunePage(names)
+          && Number.isFinite(win) && Number.isFinite(weight) && weight > 0);
+        if (!rows.length) return null;
         const { average, choices } = trustedChoices(rows);
         const guide = choices.find(({ names: [keystone, ...rest] }) =>
           keystone === runes.keystone && sameNames(rest, [...runes.primary, runes.secondary]));
         const best = choices
-          .filter(c => c.weight >= CHOICE_MIN_WEIGHT && c.names.slice(1).every(n => RUNE_ICON_MAP[n]))
+          .filter(c => c.weight >= CHOICE_MIN_WEIGHT && (!requiredKeystone || c.names[0] === requiredKeystone))
           .sort((a, b) => b.trusted - a.trusted)[0];
         if (!best || best === guide || best.trusted - (guide?.trusted ?? average) < RUNES_MIN_GAIN) return null;
         const [keystone, ...rest] = best.names;
@@ -4892,10 +4903,10 @@
       }
 
       /** The guide build with the measured choices in it, or the very same object when nothing beats it. */
-      function withMeasuredChoices(build, champObj, lane) {
+      function withMeasuredChoices(build, champObj, lane, runeOptions = {}) {
         const measured = champObj?.measured?.[lane];
         if (!build || !measured) return build;
-        const runes = pickMeasuredRunes(build.runes, measured.runes);
+        const runes = pickMeasuredRunes(build.runes, measured.runes, runeOptions);
         const core = pickMeasuredCore(build.core, measured.cores);
         if (!runes && !core) return build;
         const over = (pick, guides) => `${pick.gain.toFixed(1)} points more than ${pick.guideWin === null ? 'the average choice' : guides}`;
@@ -5676,10 +5687,16 @@
           : ((roleKey && roleKey !== 'primary') ? roleKey : (champObj.lanes[0] || ''));
         // Without anything to counter this is the Base build, which stays exactly as the site has it.
         const isCounter = threatSet.size > 0 || draftCtx?.enemies?.length > 0;
-        const base = (isCounter ? getRecommendedBuild : getBaseBuild)(champObj, roleKey, activeLane);
+        const laneBase = getBaseBuild(champObj, roleKey, activeLane);
+        let base = isCounter ? getRecommendedBuild(champObj, roleKey, activeLane) : laneBase;
         const profile = normalizeAdcPlaystyle(draftCtx && Object.hasOwn(draftCtx,'playstyle') ? draftCtx.playstyle : state.adcPlaystyle);
         let mode = getActiveLoadoutMode(champObj.name, activeLane, profile, draftCtx?.loadoutMode);
         if (mode === 'personalized' && !profileEligible(champObj, base, activeLane, {...profile, enabled:true})) mode = 'base';
+        // Player-owned presets keep their existing rune choices; only automatic builds get matchup keystones.
+        const keystoneDecision = isCounter && (mode === 'base' || mode === 'personalized')
+          ? chooseDraftKeystone(champObj, activeLane, laneBase, draftCtx, threatSet) : null;
+        if (keystoneDecision) base = matchupRuneBase(champObj, roleKey, activeLane, laneBase, keystoneDecision);
+        ctx.keystoneDecision = keystoneDecision;
         if (draftCtx || mode === 'personalized') draftCtx = {...draftCtx, loadoutMode:mode, playstyle:{...profile, enabled:mode === 'personalized'}};
         const lock = draftCtx?.strategyLock;
         if (lock?.loadoutMode && lock.loadoutMode !== mode) draftCtx.strategyLock = null;
@@ -5730,7 +5747,10 @@
           locked: false,
           reason: ''
         };
-        const runeSwaps = [];
+        const runeSwaps = keystoneDecision?.swapped ? [{
+          oldRune: keystoneDecision.oldRune, newRune: keystoneDecision.name,
+          slotType: 'keystone', reason: keystoneDecision.reason
+        }] : [];
 
         // Detect Primary Tree by majority vote of the 3 primary runes
         const treeCounts = {};
@@ -5741,6 +5761,7 @@
         const primaryTree = Object.entries(treeCounts).sort((a, z) => z[1] - a[1])[0]?.[0] || 'Precision';
 
         const notes = ctx.strategy ? [ctx.strategy] : [];
+        if (keystoneDecision?.swapped) notes.push('Keystone: ' + keystoneDecision.oldRune + ' → ' + keystoneDecision.name + '. ' + keystoneDecision.reason);
         const isJungleRole = activeLane === 'Jungle';
         const isSupportRole = activeLane === 'Support';
 
@@ -6534,6 +6555,143 @@
         }
         return '';
       }
+      // A keystone shapes the champion's entire playstyle, unlike a minor defensive rune. Start from
+      // the guide/lane baseline and require BOTH same-lane usage and a distinct matchup advantage.
+      // These are conservative mechanic-based rules, not measured win rates against this exact draft.
+      const KEYSTONE_MIN_SHARE = 0.05;
+      const KEYSTONE_MAX_TRUSTED_LOSS = 1.5;
+      const KEYSTONE_DECISION_MARGIN = 2;
+
+      function draftKeystoneEvidence(champ, lane, draft, threats) {
+        const enemies = (draft?.enemies || []).filter(Boolean);
+        const slots = draft?.enemySlots || [];
+        const at = l => slots[ENEMY_SLOT_LANES.indexOf(l)];
+        const duo = lane === 'Dragon' ? 'Support' : lane === 'Support' ? 'Dragon' : '';
+        const opponents = [...new Map([draft?.directLaneOpp || at(lane), duo && (draft?.botPartnerOpp || at(duo))]
+          .filter(e => e && enemies.some(x => x.name === e.name)).map(e => [e.name, e])).values()];
+        const effects = e => CHAMPION_EFFECTS.get(e.name) || [];
+        // Phase Rush helps once the player can move and hit back. Ranged burst alone is not a chase,
+        // nor does movement speed remove a suppression, root, knock-up or arena.
+        const canChase = e => !!e && (effects(e).some(x => x.effect === 'dash' && x.setup !== 'rare')
+          && (divesOrBursts(e) || /Fighter|Assassin/.test((e.classes || []).join(' ')) || /Bruiser|Tank/.test(e.archetype || ''))
+          || effects(e).some(x => x.effect === 'slow' && x.setup !== 'rare' && x.setup !== 'if'
+            && (x.shape === 'always' || x.percent >= 60 && x.seconds >= 1.5)));
+        const stopsMovement = e => effects(e).some(x => x.setup !== 'rare' && x.setup !== 'if'
+          && (x.effect === 'suppress' || x.effect === 'trap' || x.effect === 'air' || HOLDS.has(x.effect) && x.seconds >= 1));
+        const manual = draft?.manualThreats || new Set();
+        const lanePoke = opponents.filter(harassesFromRange).length;
+        const laneChase = opponents.filter(canChase).length;
+        const comp = analyzeEnemyComp(enemies, threats);
+        return {
+          champ, lane, opponents, lanePoke, laneChase, enemyCount: enemies.length,
+          lanePokeMarked: manual.has('poke') && !manual.has('burst'),
+          chase: enemies.filter(canChase).length, hardStops: enemies.filter(stopsMovement).length,
+          burst: enemies.filter(divesOrBursts).length, frontline: comp.frontlineCount,
+          squishy: comp.squishyCount, lowMobility: enemies.filter(e => !canChase(e)).length,
+          manualTanks: manual.has('tanks'),
+          ownsHardCc: effects(champ).some(x => x.setup !== 'rare' && (HOLDS.has(x.effect) || x.effect === 'air')),
+          ownRange: harassesFromRange(champ),
+          ownAssassin: /Assassin/.test(champ.archetype || ''),
+          ownAuto: ['Crit', 'On-Hit', 'AD Bruiser'].includes(champ.archetype),
+          ownFighter: /Bruiser|Tank/.test(champ.archetype || '') || (champ.classes || []).includes('Fighter'),
+          support: lane === 'Support'
+        };
+      }
+
+      /** A positive rating needs a real reason; unknown picks do not count as weak enemies. */
+      function keystoneMatchupRating(name, e) {
+        const { lane, opponents, lanePoke, laneChase, lanePokeMarked, chase, hardStops, burst, frontline, squishy,
+          enemyCount, lowMobility, ownRange, ownAssassin, ownAuto, ownFighter, ownsHardCc, support, manualTanks } = e;
+        const sustained = frontline >= 3 || manualTanks;
+        const clearPoke = lane !== 'Jungle' && (lanePoke > 0 || lanePokeMarked);
+        const chasePressure = !clearPoke && (laneChase > 0 || chase >= 3) && hardStops < 3;
+        const againstSquishy = enemyCount >= 4 && squishy >= 4;
+        switch (name) {
+          case 'Fleet Footwork':
+            return clearPoke ? [5, 'Lane poke makes repeatable healing and repositioning more valuable.'] : [0, ''];
+          case 'Phase Rush':
+            return chasePressure ? [5, 'Chasing or slowing enemies make post-hit movement and basic ability cooldowns useful; this does not remove hard CC.'] : [0, ''];
+          case 'Conqueror':
+            return sustained && !clearPoke && !support ? [4, 'Durable enemies favor fights long enough to stack adaptive damage and omnivamp.'] : [0, ''];
+          case 'Lethal Tempo':
+          case 'Empowerment':
+            return sustained && ownAuto && !clearPoke && !support ? [5, 'Durable enemies favor repeated basic attacks over a short burst trade.'] : [0, ''];
+          case 'Grasp of the Undying':
+            return ownFighter && lane === 'Baron' && opponents.length === 1 && !clearPoke && !ownRange
+              && ['Tank','AD Bruiser','AP Bruiser'].includes(opponents[0].archetype)
+              ? [4, 'A durable solo-lane opponent creates repeated close trades for Grasp.'] : [0, ''];
+          case 'Guardian':
+            return support && burst >= 2 ? [5, 'Multiple burst threats make protecting a nearby ally more valuable.'] : [0, ''];
+          case 'Ice Overlord':
+            return ownsHardCc && (ownFighter || support) && (chase >= 3 || frontline >= 3)
+              ? [4, 'Immobilizing enemies helps a frontline champion survive and control committed fights.'] : [0, ''];
+          case 'Aery':
+            return support && clearPoke && burst < 2 ? [4, 'Lane harassment favors repeated poke or ally shielding.'] : [0, ''];
+          case 'Arcane Comet':
+            return ownRange && !support && enemyCount >= 4 && lowMobility >= 4 && !clearPoke
+              ? [4, 'A low-mobility enemy team is easier to hit with repeated ability poke.'] : [0, ''];
+          case 'Electrocute':
+            return ownAssassin && againstSquishy && !clearPoke ? [4, 'Several fragile targets favor short burst combos.'] : [0, ''];
+          case 'Dark Harvest':
+            // Low health opportunities cannot be inferred reliably from champion names.
+            return [0, ''];
+          case 'First Strike':
+            return ownRange && !support && opponents.length > 0 && !clearPoke && laneChase === 0
+              && enemyCount >= 4 && lowMobility >= 4
+              ? [4, 'A ranged champion facing low-access opponents has more opportunity to land the first hit.'] : [0, ''];
+          default:
+            return [0, ''];
+        }
+      }
+
+      function chooseDraftKeystone(champ, lane, baseline, draft, threats) {
+        const oldRune = baseline.runes.keystone;
+        const keep = reason => ({ name: oldRune, oldRune, swapped: false, reason });
+        const rows = (champ.measured?.[lane]?.runes || []).filter(([names, win, w]) =>
+          legalMeasuredRunePage(names) && Number.isFinite(win) && Number.isFinite(w) && w > 0);
+        if (!rows.length) return keep('Kept the lane baseline: no reliable same-lane alternative data.');
+        const { average, choices } = trustedChoices(rows);
+        const total = choices.reduce((n, c) => n + c.weight, 0);
+        const evidence = draftKeystoneEvidence(champ, lane, draft, threats);
+        const [baseRating] = keystoneMatchupRating(oldRune, evidence);
+        const basePage = [oldRune, ...baseline.runes.primary, baseline.runes.secondary];
+        const baseRow = choices.find(c => sameNames(c.names, basePage));
+        const baseTrusted = baseRow?.trusted ?? average;
+        const keys = [...new Set(choices.map(c => c.names[0]))].filter(k => k !== oldRune);
+        const candidates = keys.flatMap(k => {
+          const same = choices.filter(c => c.names[0] === k);
+          if (same.reduce((n, c) => n + c.weight, 0) / total < KEYSTONE_MIN_SHARE) return [];
+          const row = same.filter(c => c.weight >= CHOICE_MIN_WEIGHT)
+            .sort((a, b) => b.trusted - a.trusted || b.weight - a.weight)[0];
+          const [rating, reason] = keystoneMatchupRating(k, evidence);
+          if (!row || rating < 4 || rating - baseRating < KEYSTONE_DECISION_MARGIN
+              || baseTrusted - row.trusted > KEYSTONE_MAX_TRUSTED_LOSS) return [];
+          return [{ name: k, row, rating, reason }];
+        }).sort((a, b) => b.rating - a.rating || b.row.trusted - a.row.trusted || b.row.weight - a.row.weight);
+        const best = candidates[0];
+        if (!best || candidates[1]?.rating === best.rating) {
+          const [, reason] = keystoneMatchupRating(oldRune, evidence);
+          return keep(reason ? 'Kept ' + oldRune + ': ' + reason : 'Kept the lane baseline: no clearly better matchup-specific alternative.');
+        }
+        const [keystone, ...rest] = best.row.names;
+        return { name: keystone, oldRune, swapped: true, reason: best.reason + ' Alternative observed in this lane; matchup reasoning is an estimate.',
+          page: { keystone, primary: rest.slice(0, 3), secondary: rest[3] } };
+      }
+
+      /** Keep same-keystone measured minor choices and measured items, but never let an aggregate
+       * win rate silently overwrite the selected keystone. An alternative starts from a legal observed page. */
+      function matchupRuneBase(champ, roleKey, lane, laneBase, decision) {
+        const guide = getBaseDefaultBuild(champ, roleKey, lane);
+        const starting = { ...guide, runes: laneBase.runes, sustain: laneBase.sustain };
+        const chosen = withMeasuredChoices(starting, champ, lane, { keystone: decision.name });
+        if (!decision.swapped) return chosen;
+        const result = { ...chosen, runes: decision.page,
+          source: guide.source + ' + matchup keystone',
+          measuredNotes: (chosen.measuredNotes || []).filter(n => !n.startsWith('Runes:')) };
+        result.sustain = computeCustomSustainSummary(result);
+        return result;
+      }
+
       // The minor rune for each kind of enemy team. Magic damage has none: Nullifying Orb works against any
       // damage, no guide has it, and it is in under 1% of the pages strong players use.
       const COUNTER_RUNES = {
@@ -6658,7 +6816,7 @@
           if (isFirst(need)) return true;
           const place = placeOf(need);
           const current = page()[place];
-          if (need === 'squishies') return (comp.isSquishyComp || isAllInLane) && current === 'Cut Down';
+          if (need === 'squishies') return (comp.isSquishyComp || isAllInLane) && ['Cut Down', 'Coup de Grace'].includes(current);
           if (isOnPage(need) || isChoiceOfTwo(need)) return size(need) >= KEEP_RUNE_MIN;
           if (need === 'tanks' && current === 'Coup de Grace') return threatSet.has('tanks');
           const isCommon = isCommonRune(ctx, need, page(), place);
@@ -7915,6 +8073,9 @@
           else if (ctx.bootT3 === 'Gunmetal Greaves') sParts.push('Gunmetal Greaves (+5% LS)');
           else if (ctx.bootT3 === 'Chainlaced Crushers') sParts.push('Chainlaced Crushers (30% Tenacity)');
           else if (ctx.bootT3 === 'Armored Advance') sParts.push('Armored Advance (-10% AA)');
+          if (ctx.keystone === 'Fleet Footwork') sParts.push('Fleet Footwork');
+          if (ctx.keystone === 'Conqueror') sParts.push('Conqueror');
+          if (ctx.keystone === 'Grasp of the Undying') sParts.push('Grasp of the Undying');
           if (primaryRunes.includes('Legend: Bloodline') || secondaryRune === 'Legend: Bloodline') sParts.push('Legend: Bloodline (1–7% Omni)');
           if (primaryRunes.includes('Perseverance') || secondaryRune === 'Perseverance') sParts.push('Perseverance (+10% Tenacity)');
           if (primaryRunes.includes('Second Wind') || secondaryRune === 'Second Wind') sParts.push('Second Wind Regen');
@@ -8354,7 +8515,7 @@
           activeBuildObj: b, strategy: ctx.strategy || null,
           items, bootT2: ctx.bootT2, bootT3: ctx.bootT3, bootSwapped: ctx.bootSwapped, bootReason: ctx.bootReason,
           bootWhy, runeWhy, buildConfidence: ctx.onHitPreset ? null : rateBuild(items, bootWhy, runeWhy), measuredNotes: [...(b.measuredNotes || []), ...ctx.startNotes],
-          keystone, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
+          keystone, keystoneDecision: ctx.keystoneDecision, primaryRunes, primaryRunesObj, secondaryRune, secondaryRuneObj,
           runeSwapped, runeSwaps, runeSwapLabel,
           spellsObj, spellSwapped,
           duoSynergyInfo: ctx.duoSynergyInfo,
@@ -8873,7 +9034,7 @@
                     ${res.runeSwapped ? `<span class="px-2 py-0.5 rounded bg-hexCyan text-obsidian text-[9px] font-black uppercase">${escapeHtml(res.runeSwapLabel)}</span>` : ''}
                   </div>
                   <div class="flex flex-wrap items-start justify-around sm:justify-between gap-2.5 pt-1">
-                    ${renderRuneCircleTile(res.keystone, { isKeystone: true })}
+                    ${renderRuneCircleTile(res.keystone, { isKeystone: true, swapped: res.keystoneDecision?.swapped, oldRune: res.keystoneDecision?.oldRune, reason: res.keystoneDecision?.reason })}
                     ${res.primaryRunesObj.map(ro => renderRuneCircleTile(ro.name, { swapped: ro.swapped, oldRune: ro.orig, reason: ro.reason })).join('')}
                     ${renderRuneCircleTile(res.secondaryRuneObj.name, { swapped: res.secondaryRuneObj.swapped, oldRune: res.secondaryRuneObj.orig, reason: res.secondaryRuneObj.reason })}
                   </div>
@@ -11763,8 +11924,9 @@
                 </div>
               ` : ''}
               <div class="why-line${res.runeWhy.losing ? ' why-against' : ''}">${sourceTag(res.runeWhy.source)}<span class="why-text">${escapeHtml(res.runeWhy.text)}</span></div>
+              ${res.keystoneDecision?.reason ? `<div data-keystone-decision class="text-[11px] text-slate-300 leading-snug"><strong class="text-hexGold">Keystone · ${escapeHtml(res.draftLane || state.myRole)}:</strong> ${escapeHtml(res.keystoneDecision.reason)}</div>` : ''}
               <div class="rune-row">
-                ${renderRuneCircleTile(res.keystone, { isKeystone: true })}
+                ${renderRuneCircleTile(res.keystone, { isKeystone: true, swapped: res.keystoneDecision?.swapped, oldRune: res.keystoneDecision?.oldRune, reason: res.keystoneDecision?.reason })}
                 ${res.primaryRunesObj.map(ro => renderRuneCircleTile(ro.name, { swapped: ro.swapped, oldRune: ro.orig, reason: ro.reason })).join('')}
                 ${renderRuneCircleTile(res.secondaryRuneObj.name, { swapped: res.secondaryRuneObj.swapped, oldRune: res.secondaryRuneObj.orig, reason: res.secondaryRuneObj.reason })}
               </div>
@@ -13695,7 +13857,7 @@
             isWr: !urls.primary,
             isBoot: false,
             isSwapped: sw,
-            rushTip: ''
+            rushTip: typeof entry === 'object' ? (entry?.reason || '') : ''
           };
         };
         const makeSpellSlot = (entry) => {
@@ -13778,7 +13940,7 @@
         const inventory = state.inGameFocus && typeof inventoryForResult==='function' ? inventoryForResult(res).plan : null;
         const nextText = inventory?.owned.length ? (inventory.next ? 'Next: '+inventory.next : 'Review owned items') : '';
         const runeList = [
-          { name: res.keystone, swapped: false },
+          { name: res.keystone, swapped: Boolean(res.keystoneDecision?.swapped), reason: res.keystoneDecision?.reason || '' },
           ...(res.primaryRunesObj || (res.primaryRunes || []).map(n => ({ name: n, swapped: false }))),
           res.secondaryRuneObj || { name: res.secondaryRune, swapped: false }
         ].filter(x => x && x.name);
@@ -13797,7 +13959,7 @@
           runes: runeList,
           spells: res.spellsObj || [],
           skillOrder: bObj?.skillOrder || res.champ.build.skillOrder || '',
-          activeLane: res.activeLane || state.myRole || (res.champ.lanes?.[0] || ''),
+          activeLane: res.activeLane || res.draftLane || state.myRole || (res.champ.lanes?.[0] || ''),
           availableLanes: Array.isArray(res.availableLanes) ? res.availableLanes : (res.champ.lanes || []),
           preferFullLoadout: Boolean(res.preferFullLoadout)
         };

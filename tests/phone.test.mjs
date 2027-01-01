@@ -392,6 +392,22 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
                 state.hudData.items.join()!==expected.items.map(s=>s.item).join()||saved()!==before) throw Error('Base picker '+mode);
             }
           }
+          // The same live Draft Coach surfaces must explain kept and changed keystones.
+          {
+            state.myRole='Dragon'; state.myChamp=CHAMPS_BY_NAME.Smolder;
+            state.manualThreats=new Set(); state.fedEnemies=new Set(); state.allyPartner=null; state.teamAllies={};
+            state.strategyLock=null; state.matchHeroLock=null; state.inGameFocus=false; state.autoSync=false;
+            saveLoadoutMode('Smolder','Dragon','base'); switchTab('analyzer');
+            const verify=(names, want, explanation, swapped)=>{
+              state.enemies=names.map(n=>CHAMPS_BY_NAME[n]); runAnalysis({scroll:false});
+              const r=state.lastAnalysis, reason=document.querySelector('[data-keystone-decision]');
+              const tile=document.querySelector('.rune-row [data-rune="'+want+'"]');
+              if(r?.keystone!==want||!reason?.textContent.includes(explanation)||!tile||tile.textContent.includes('SWAP')!==swapped)
+                throw Error('Keystone decision not visible '+want);
+            };
+            verify(['Mordekaiser','Ekko','Akali','Zeri','Senna'],'Fleet Footwork','Lane poke',false);
+            verify(['Darius',"Kha'Zix",'Zed','Samira','Nautilus'],'Phase Rush','does not remove hard CC',true);
+          }
           document.title='PASSED';
         } catch(e) { document.title='FAIL '+e.message+' '+e.stack?.slice(0,180); }
       },250));`;

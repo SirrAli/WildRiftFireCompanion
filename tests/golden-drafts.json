@@ -12,7 +12,7 @@
   "picks": "Ezreal, Sivir, Xayah, Smolder",
   "items": "Muramana, Trinity Force, Serylda's Grudge, Maw of Malmortius, Guardian Angel",
   "boots": "Chainlaced Crushers",
-  "runes": "Phase Rush, Battle Zeal, Cut Down, Legend: Bloodline, Perseverance",
+  "runes": "Fleet Footwork, Battle Zeal, Cut Down, Legend: Haste, Perseverance",
   "spells": "Flash, Cleanse"
  },
  {
@@ -28,7 +28,7 @@
   "picks": "Braum, Senna, Morgana, Hwei",
   "items": "Black Mist Scythe, Horizon Focus, Rabadon's Deathcap, Oceanid's Trident, Banshee's Veil",
   "boots": "Chainlaced Crushers",
-  "runes": "Dark Harvest, Cheap Shot, Tyrant, Zombie Ward, Perseverance",
+  "runes": "First Strike, Cheap Shot, Chain Assault, Eyeball Collection, Perseverance",
   "spells": "Flash, Heal"
  },
  {
@@ -36,7 +36,7 @@
   "picks": "Shen, Teemo, K'Sante, Malphite",
   "items": "Stormsurge, Hextech Rocketbelt, Rabadon's Deathcap, Morellonomicon, Riftmaker",
   "boots": "Spellslinger's Shoes",
-  "runes": "Conqueror, Brutal, Cut Down, Legend: Haste, Second Wind",
+  "runes": "Electrocute, Battle Zeal, Cut Down, Legend: Bloodline, Second Wind",
   "spells": "Flash, Ignite"
  },
  {
@@ -212,7 +212,7 @@
   "picks": "Braum, Leona, Thresh, Brand",
   "items": "Black Mist Scythe, Echoes of Helia, Ardent Censer, Morellonomicon, Mikael's Blessing",
   "boots": "Chainlaced Crushers",
-  "runes": "Ice Overlord, Manaflow Band, Transcendence, Nimbus Cloak, Perseverance",
+  "runes": "Aery, Font of Life, Second Wind, Perseverance, Transcendence",
   "spells": "Flash, Ignite"
  },
  {
@@ -236,7 +236,7 @@
   "picks": "Amumu, Skarner, Rammus, Shen",
   "items": "Cosmic Drive, Riftmaker, Thornmail, Amaranth's Twinguard, Frozen Heart",
   "boots": "Crimson Lucidity",
-  "runes": "Grasp of the Undying, Unshakeable, Second Wind, Revitalize, Transcendence",
+  "runes": "Phase Rush, Axiom Arcanist, Transcendence, Nimbus Cloak, Legend: Haste",
   "spells": "Flash, Smite"
  },
  {
@@ -252,7 +252,7 @@
   "picks": "Rammus, Shen, Amumu, Skarner",
   "items": "Trinity Force, Sundered Sky, Black Cleaver, Mortal Reminder, Serpent's Fang",
   "boots": "Armored Advance",
-  "runes": "Phase Rush, Triumph, Last Stand, Legend: Haste, Transcendence",
+  "runes": "Conqueror, Unshakeable, Bone Plating, Perseverance, Sudden Impact",
   "spells": "Flash, Smite"
  },
  {
@@ -308,7 +308,7 @@
   "picks": "Amumu, Shen, Skarner, Rammus",
   "items": "Cosmic Drive, Riftmaker, Thornmail, Warmog's Armor, Frozen Heart",
   "boots": "Crimson Lucidity",
-  "runes": "Grasp of the Undying, Unshakeable, Second Wind, Revitalize, Transcendence",
+  "runes": "Phase Rush, Axiom Arcanist, Transcendence, Nimbus Cloak, Legend: Haste",
   "spells": "Flash, Smite"
  },
  {
@@ -340,7 +340,7 @@
   "picks": "Smolder, Sivir, Jhin, Ezreal",
   "items": "The Collector, Runaan's Hurricane, Serpent's Fang, Mortal Reminder, Infinity Edge",
   "boots": "Gunmetal Greaves",
-  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Second Wind",
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Bloodline, Second Wind",
   "spells": "Flash, Barrier"
  },
  {
@@ -372,7 +372,7 @@
   "picks": "Smolder, Ezreal, Sivir, Kog'Maw",
   "items": "The Collector, Navori Quickblades, Mortal Reminder, Infinity Edge, Maw of Malmortius",
   "boots": "Immortal Treads",
-  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Bone Plating",
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Alacrity, Bone Plating",
   "spells": "Flash, Barrier"
  },
  {
@@ -428,7 +428,7 @@
   "picks": "Shen, Teemo, K'Sante, Malphite",
   "items": "Hullbreaker, Radiant Virtue, Amaranth's Twinguard, Sundered Sky, Guardian Angel",
   "boots": "Armored Advance",
-  "runes": "Grasp of the Undying, Demolish, Second Wind, Overgrowth, Legend: Haste",
+  "runes": "Conqueror, Demolish, Second Wind, Perseverance, Last Stand",
   "spells": "Flash, Ignite"
  },
  {
@@ -460,7 +460,7 @@
   "picks": "Rammus, Amumu, Shen, Skarner",
   "items": "Lich Bane, Rabadon's Deathcap, Zhonya's Hourglass, Oceanid's Trident, Morellonomicon",
   "boots": "Spellslinger's Shoes",
-  "runes": "Fleet Footwork, Sudden Impact, Tyrant, Eyeball Collection, Absolute Focus",
+  "runes": "Phase Rush, Sudden Impact, Tyrant, Eyeball Collection, Absolute Focus",
   "spells": "Flash, Smite"
  },
  {
@@ -476,7 +476,7 @@
   "picks": "Lissandra, Galio, Hwei, Zyra",
   "items": "Blackfire Torch, Infinity Orb, Rabadon's Deathcap, Void Staff, Banshee's Veil",
   "boots": "Spellslinger's Shoes",
-  "runes": "Electrocute, Manaflow Band, Transcendence, Gathering Storm, Legend: Haste",
+  "runes": "Arcane Comet, Manaflow Band, Transcendence, Scorch, Legend: Haste",
   "spells": "Flash, Barrier"
  },
  {
@@ -524,7 +524,7 @@
   "picks": "Smolder, Ezreal, Sivir, Kog'Maw",
   "items": "The Collector, Navori Quickblades, Mortal Reminder, Infinity Edge, Maw of Malmortius",
   "boots": "Immortal Treads",
-  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Bone Plating",
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Alacrity, Bone Plating",
   "spells": "Flash, Barrier"
  },
  {
@@ -564,7 +564,7 @@
   "picks": "Sivir, Ezreal, Xayah, Smolder",
   "items": "The Collector, Hexoptics C44, Infinity Edge, Mortal Reminder, Guardian Angel",
   "boots": "Armored Advance",
-  "runes": "Fleet Footwork, Brutal, Cut Down, Legend: Alacrity, Bone Plating",
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Alacrity, Bone Plating",
   "spells": "Flash, Barrier"
  },
  {
@@ -572,7 +572,7 @@
   "picks": "Sivir, Ezreal, Xayah, Samira",
   "items": "Muramana, Trinity Force, Maw of Malmortius, Mortal Reminder, Guardian Angel",
   "boots": "Chainlaced Crushers",
-  "runes": "Phase Rush, Battle Zeal, Coup de Grace, Legend: Bloodline, Perseverance",
+  "runes": "Fleet Footwork, Battle Zeal, Coup de Grace, Legend: Haste, Perseverance",
   "spells": "Flash, Cleanse"
  },
  {
@@ -580,7 +580,7 @@
   "picks": "Rammus, Amumu, Lillia, Ekko",
   "items": "Youmuu's Ghostblade, Serpent's Fang, Mortal Reminder, Maw of Malmortius, Guardian Angel",
   "boots": "Chainlaced Crushers",
-  "runes": "Conqueror, Axiom Arcanist, Absolute Focus, Nimbus Cloak, Perseverance",
+  "runes": "First Strike, Sudden Impact, Hubris, Eyeball Collection, Transcendence",
   "spells": "Flash, Smite"
  },
  {
@@ -588,7 +588,7 @@
   "picks": "Smolder, Xayah, Sivir, Kog'Maw",
   "items": "The Collector, Navori Quickblades, Lord Dominik's Regard, Infinity Edge, Maw of Malmortius",
   "boots": "Immortal Treads",
-  "runes": "Conqueror, Brutal, Coup de Grace, Legend: Bloodline, Bone Plating",
+  "runes": "Lethal Tempo, Brutal, Cut Down, Legend: Alacrity, Bone Plating",
   "spells": "Flash, Barrier"
  },
  {
@@ -628,7 +628,7 @@
   "picks": "Lissandra, Galio, Zyra, Brand",
   "items": "Blackfire Torch, Liandry's Torment, Rabadon's Deathcap, Morellonomicon, Zhonya's Hourglass",
   "boots": "Spellslinger's Shoes",
-  "runes": "Aery, Manaflow Band, Transcendence, Scorch, Bone Plating",
+  "runes": "Electrocute, Axiom Arcanist, Transcendence, Gathering Storm, Bone Plating",
   "spells": "Flash, Ignite"
  },
  {
@@ -636,7 +636,7 @@
   "picks": "Ezreal, Smolder, Twitch, Sivir",
   "items": "The Collector, Hexoptics C44, Infinity Edge, Lord Dominik's Regard, Maw of Malmortius",
   "boots": "Chainlaced Crushers",
-  "runes": "Fleet Footwork, Brutal, Coup de Grace, Legend: Alacrity, Second Wind",
+  "runes": "Lethal Tempo, Brutal, Coup de Grace, Legend: Alacrity, Second Wind",
   "spells": "Flash, Ghost"
  }
 ]
