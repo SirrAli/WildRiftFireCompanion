@@ -75,7 +75,7 @@ function answerIfOpen(ctx, need) {
   }
   const f=ctx.flexThreatEvidence;
   const names = ctx.onHitPreset && need === 'healing' ? [ON_HIT_ANTI_HEAL]
-    : need==='ap'&&witsFits(ctx)&&!(f.magic>=2&&f.magic>f.physical) ? [ON_HIT_FLEX,'Maw of Malmortius']
+    : need==='ap'&&witsFits(ctx)&&!f.decisiveMagicBurst ? [ON_HIT_FLEX,'Maw of Malmortius']
     : byClass[group] || [];
   const picks = names.map(name => ({ item: name, reason: GUIDE_SWAP_REASONS[name] || reason, order: [4, 3, 2] }));
   if (picks.length) picks.unshift(answerThreat(need, names[0], picks[0].reason, picks[0].order));
@@ -98,18 +98,31 @@ function flexThreatEvidence(ctx) {
   const isSupport = e => draftCtx?.enemySlots ? e.name === support : SUPPORT_ARCHETYPES.has(e.archetype);
   const damaging = enemies.filter(e => !isSupport(e) || fed(e));
   const damage = e => damageWeights(e,{isSupport:isSupport(e),isFed:fed(e)});
-  const weight = es => es.reduce((n,e)=>n+(fed(e)?2:1),0);
-  // Do not mistake a sustained magic DPS champion (or a low-gold support) for a burst mage.
-  const magicBurst = damaging.filter(e => damage(e).magic >= 0.75 && divesOrBursts(e));
+  // A player-marked carry is direct in-game evidence, not just another pregame draft tag.
+  // Three points make one fed burst source outrank two ordinary burst sources.
+  // Ties prefer the side with more marked burst sources; otherwise keep the original draft tie-break.
+  const weight = es => es.reduce((n,e)=>n+(fed(e)?3:1),0);
+  // Brand's stacked Blaze detonation and bouncing ultimate can create decisive combo burst when fed.
+  // Do not treat every fed AP mage / sustained DPS champion as a burst assassin.
+  const fedComboBurst = e => fed(e) && e.name === 'Brand';
+  const magicBurst = damaging.filter(e => damage(e).magic >= 0.75 && (divesOrBursts(e) || fedComboBurst(e)));
   const physicalBurst = damaging.filter(e => damage(e).physical >= 0.75 && divesOrBursts(e));
   const magic = weight(magicBurst), physical = weight(physicalBurst);
+  const fedMagicBurst = magicBurst.filter(fed).length, fedPhysicalBurst = physicalBurst.filter(fed).length;
+  const magicLeads = magic > physical || (magic === physical && fedMagicBurst > fedPhysicalBurst);
+  const decisiveMagicBurst = magic >= 2 && magicLeads;
+  const decisivePhysicalBurst = physical >= 2 && !magicLeads;
   const crit = damaging.filter(isCritEnemyChamp);
   const shielders = enemies.filter(shieldsInFights);
   const shieldKits = enemies.filter(e => (e.tags||[]).includes('shields'));
   const suppressors = enemies.filter(e => SUPPRESSION_CHAMPS.has(e.name));
-  return {magicBurst, physicalBurst, magic, physical, crit, shielders, shieldKits, suppressors, fed,
+  return {magicBurst, physicalBurst, magic, physical, fedMagicBurst, fedPhysicalBurst, magicLeads, decisiveMagicBurst, decisivePhysicalBurst, crit, shielders, shieldKits, suppressors, fed,
     magicDamage:damaging.reduce((n,e)=>n+damage(e).magic*(fed(e)?2:1),0),
     physicalDamage:damaging.reduce((n,e)=>n+damage(e).physical*(fed(e)?2:1),0)};
+}
+
+function burstSourceNames(sources, fed) {
+  return [...sources].sort((a,b)=>Number(fed(b))-Number(fed(a))).map(e=>e.name+(fed(e)?' (FED)':'')).join(', ');
 }
 
 function witsFits(ctx) {
@@ -134,7 +147,7 @@ function canReplaceWitsEnd(ctx,item) {
   if(isWrfAntiHeal(item)) return has('healing');
   if(isWrfAntiShield(item)) return has('shields')&&(marked('shields')||severeShieldThreat(f));
   if(item==='Maw of Malmortius') return (has('ap')||has('burst'))&&
-    (f.magic>=2&&f.magic>f.physical || marked('ap')&&marked('burst'));
+    (f.decisiveMagicBurst || marked('ap')&&marked('burst'));
   if(item==='Mercurial Scimitar') return has('cc')&&
     (f.suppressors.length>0 || marked('cc') || !enemies.length);
   if(has('tanks') && (ARMOR_PEN_PCT_ITEMS.has(item)||MAGIC_PEN_PCT_ITEMS.has(item)||
@@ -175,18 +188,18 @@ function chooseOnHitFlex(ctx) {
   if(has('shields') && marked('shields') &&
       pick("Serpent's Fang",'Player marked shields as a priority.')) return;
 
-  // Two threatening burst sources or one fed source justify a defensive swap.
-  // Magic burst must outweigh physical burst before Maw wins; an AP tag alone is not enough.
-  if((has('ap') || has('burst')) && f.magic>=2 && f.magic>f.physical) {
-    if(pick('Maw of Malmortius','Magic Lifeline + MR vs decisive AP burst: '+f.magicBurst.map(e=>e.name).join(', ')+'.')) return;
+  // Two normal burst sources or one fed source justify a defensive swap.
+  // Resolve the same evidence in every stage; do not let a physical-first tie hide a FED threat.
+  if((has('ap') || has('burst')) && f.decisiveMagicBurst) {
+    if(pick('Maw of Malmortius','Magic Lifeline + MR vs decisive AP burst: '+burstSourceNames(f.magicBurst,f.fed)+'.')) return;
   }
-  if(has('burst') && f.physical>=2 && f.physical>=f.magic) {
-    if(pick('Guardian Angel','Armor + revive vs decisive physical dive/burst: '+f.physicalBurst.map(e=>e.name).join(', ')+'.')) return;
+  if(has('burst') && f.decisivePhysicalBurst) {
+    if(pick('Guardian Angel','Armor + revive vs decisive physical dive/burst: '+burstSourceNames(f.physicalBurst,f.fed)+'.')) return;
   }
-  if(has('burst') && marked('burst') && (!enemies.length || f.physical>0) && f.physical>=f.magic) {
+  if(has('burst') && marked('burst') && (!enemies.length || f.physical>0) && !f.magicLeads) {
     if(pick('Guardian Angel','Player marked physical/unspecified burst as a priority.')) return;
   }
-  if(has('burst') && marked('burst') && f.magic>f.physical && f.magic>0) {
+  if(has('burst') && marked('burst') && f.magicLeads && f.magic>0) {
     if(pick('Maw of Malmortius','Player marked burst; known magic burst is the larger threat.')) return;
   }
   if(has('crit') && (marked('crit') || (f.physicalDamage>=3 &&
@@ -231,7 +244,7 @@ function answerNeeds(ctx) {
   const f=ctx.flexThreatEvidence;
   // A regular loadout still balances all its counter slots. A weak magic-burst
   // answer must not take the slot of a larger shield need.
-  ctx.preferMagicBurstCounter=f.magic>=2&&f.magic>f.physical&&
+  ctx.preferMagicBurstCounter=f.decisiveMagicBurst&&
     (ctx.onHitPreset||sizes.ap>=sizes.shields||draftCtx?.manualThreats?.has('ap')||draftCtx?.manualThreats?.has('burst'));
   // Lockdown, magic damage and burst share one stage, which answers one of them with its item.
   const main = threatSet.has('cc') ? 'cc' : 'ap';

@@ -137,8 +137,7 @@ function addSwapTools(ctx) {
       };
       effectiveIndices = [...effectiveIndices].sort((x, y) => loss(x) - loss(y));
     }
-    if (itemName==='Maw of Malmortius' && ctx.flexThreatEvidence?.magic>=2 &&
-        ctx.flexThreatEvidence.magic>ctx.flexThreatEvidence.physical && exclConflictIdx===-1) {
+    if (itemName==='Maw of Malmortius' && ctx.flexThreatEvidence?.decisiveMagicBurst && exclConflictIdx===-1) {
       const witIdx=items.findIndex(x=>x.item===ON_HIT_FLEX);
       if(witIdx>=2 && effectiveIndices.includes(witIdx)) effectiveIndices=[witIdx,...effectiveIndices.filter(i=>i!==witIdx)];
     }

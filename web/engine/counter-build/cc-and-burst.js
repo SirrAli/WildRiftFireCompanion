@@ -150,7 +150,7 @@ function counterCcAndBurst(ctx) {
     } else if ((group === 'ADC' || group === 'AD_MELEE' && items.some(x=>x.item===ON_HIT_FLEX)) && decisiveMagicBurst) {
       apBurstOverride = true;
       itemPick = 'Maw of Malmortius';
-      itemReason = 'Magic Lifeline Shield + MR vs decisive AP burst.';
+      itemReason = 'Magic Lifeline Shield + MR vs decisive AP burst: '+burstSourceNames(f.magicBurst,f.fed)+'.';
     } else if (group === 'ADC' && threatSet.has('burst') && isBurstLarger && !isPureHeavyApBurst) {
       apBurstOverride = true;
       const p = pickAdcDefensiveItem(false);

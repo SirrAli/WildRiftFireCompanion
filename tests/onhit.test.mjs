@@ -226,3 +226,79 @@ test('Kindred Jungle: opt-in, saved selection, realistic counters and locked Smi
  assert.equal(E.state.loadoutModes[key],'onhit');
  console.log('Kindred Jungle draft cases',count);
 });
+
+test('FED damage priority reproduces the Xayah game and adapts all On-Hit eligible champions',()=>{
+ const E=loadEngine(readDatabase()), H=E.CHAMPS(), s=E.state;
+ const enemies=['Jayce','Hecarim','Ekko','Jhin','Brand'].map(n=>H[n]);
+ const scenarios=[
+   [[], 'Guardian Angel'],
+   [['Ekko'], 'Maw of Malmortius'],
+   [['Ekko','Brand'], 'Maw of Malmortius'],
+   [['Brand'], 'Maw of Malmortius'],
+   [['Jayce'], 'Guardian Angel'],
+   [['Ekko','Jayce'], 'Guardian Angel'],
+   [['Ekko','Brand','Jayce'], 'Maw of Malmortius'],
+   [['Ekko','Brand','Hecarim'],heal],
+   [[], 'Guardian Angel']
+ ];
+ const eligible=Object.values(H).flatMap(h=>h.lanes.filter(lane=>E.canUseOnHitLane(h,lane)).map(lane=>({h,lane})));
+ let checks=0;
+ for(const {h,lane} of eligible){
+  // A draft cannot contain Jhin on both teams; Caitlyn is the same non-burst physical carry fixture.
+  const opponentTeam=enemies.map(e=>e.name===h.name&&h.name==='Jhin'?H.Caitlyn:e);
+  assert.ok(opponentTeam.every(e=>e.name!==h.name),h.name);
+  Object.assign(s,{myRole:lane,myChamp:h,enemies:opponentTeam,allyPartner:null,manualThreats:new Set(),loadoutModes:{[h.name+'|'+lane]:'onhit'}});
+  s.strategyLock={champ:h.name,lane,loadoutMode:'onhit',team:opponentTeam.map(e=>e.name).sort().join(),core:[...fixed,flex],t:Date.now()};
+  for(const [fed,want] of scenarios){
+   s.fedEnemies=new Set(fed);
+   const r=E.computeLocalAnalysis(), label=h.name+' '+lane+' FED '+fed.join();
+   verify(E,r,E.getCombinedThreats(),label);
+   assert.equal(r.champ.name,h.name,label);
+   assert.equal(r.items[4].item,want,label);
+   assert.equal(r.bootT2,"Mercury's Treads",label);
+   if(want==='Maw of Malmortius'){
+    for(const name of fed.filter(n=>n==='Ekko'||n==='Brand')) assert.ok(r.items[4].reason.includes(name+' (FED)'),label);
+    assert.ok(r.spareItems.some(x=>x.item==='Guardian Angel'),label+' physical alternative');
+    assert.ok(r.spareItems.some(x=>x.item===flex),label+' AS alternative');
+   }
+   if(lane==='Jungle') assert.deepEqual(r.spellsObj.map(x=>[x.name,x.locked]),[['Flash',true],['Smite',true]]);
+   checks++;
+  }
+ }
+ console.log('Exact FED draft audit:',checks,'cases across',eligible.length,'On-Hit champion/lane pairs');
+});
+
+test('FED tie favours marked burst over ordinary sources, but sustained AP is not mislabeled burst',()=>{
+ const E=loadEngine(readDatabase()), H=E.CHAMPS(), s=E.state;
+ Object.assign(s,{myRole:'Dragon',myChamp:H.Xayah,loadoutModes:{'Xayah|Dragon':'onhit'},allyPartner:null});
+ // Use known three physical burst threats, with Ekko the sole marked burst source.
+ s.enemies=['Riven',"Kha'Zix",'Ekko','Nilah','Braum'].map(n=>H[n]);
+ s.fedEnemies=new Set(['Ekko']);
+ assert.equal(E.computeLocalAnalysis().items[4].item,'Maw of Malmortius');
+ s.enemies=['Kennen','Lillia','Aurelion Sol','Caitlyn','Braum'].map(n=>H[n]);s.fedEnemies=new Set(['Aurelion Sol']);
+ assert.equal(E.computeLocalAnalysis().items[4].item,flex,'sustained AP keeps MR and AS');
+});
+
+test('Xayah FED threat updates Base, Personalized and custom loadouts without editing their saved core',()=>{
+ const E=loadEngine(readDatabase()),H=E.CHAMPS(),s=E.state,c=H.Xayah,key='Xayah|Dragon';
+ const enemies=['Jayce','Hecarim','Ekko','Jhin','Brand'].map(n=>H[n]);
+ s.adcPlaystyle={enabled:true,attackSpeed:95,kiting:90,preferBlade:true,requireLifesteal:true};
+ const base=E.getBaseBuild(c,'primary','Dragon');
+ const custom={...structuredClone(base),name:'Fixed AS',core:[...fixed,flex]};
+ s.customBuilds[key]={slots:{'1':structuredClone(custom),'2':structuredClone(custom),'3':structuredClone(custom)}};
+ const original=structuredClone(s.customBuilds[key]);
+ Object.assign(s,{myRole:'Dragon',myChamp:c,enemies,allyPartner:null});
+ for(const mode of ['base','personalized','1','2','3']){
+  s.loadoutModes[key]=mode;
+  s.fedEnemies.clear();
+  const before=E.computeLocalAnalysis();
+  assert.ok(before.items.some(x=>x.item==='Guardian Angel'),mode);
+  s.fedEnemies.add('Ekko');
+  const after=E.computeLocalAnalysis();
+  assert.ok(after.items.some(x=>x.item==='Maw of Malmortius'),mode);
+  assert.ok(!after.items.some(x=>x.item==='Guardian Angel'),mode);
+  assert.deepEqual(after.items.slice(0,2).map(x=>x.item),before.items.slice(0,2).map(x=>x.item),mode);
+  assert.ok(!after.items.some((x,i)=>E.findWrfExclusiveConflict(x.item,after.items.map(x=>x.item),i,{includeAntiTags:true})),mode);
+ }
+ assert.deepEqual(s.customBuilds[key],original);
+});

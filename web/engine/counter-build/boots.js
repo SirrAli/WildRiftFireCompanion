@@ -60,8 +60,8 @@ function chooseBoots(ctx) {
       };
       const marked = {
         cc: draftManual.has('cc'),
-        ap: draftManual.has('ap') || (draftManual.has('burst') && f.magic>f.physical && f.magic>0),
-        ad: draftManual.has('crit') || (draftManual.has('burst') && !(f.magic>f.physical && f.magic>0))
+        ap: draftManual.has('ap') || (draftManual.has('burst') && f.magicLeads && f.magic>0),
+        ad: draftManual.has('crit') || (draftManual.has('burst') && !(f.magicLeads && f.magic>0))
       };
       // What the player marked comes first. Then crowd control, even with more physical damage in the team:
       // whoever cannot walk away dies with armor too. Between magic and physical the larger decides.
