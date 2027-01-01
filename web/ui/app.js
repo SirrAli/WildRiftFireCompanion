@@ -1124,13 +1124,7 @@ async function initApp() {
       dismissKeyboard();
     } else if (action === 'picker-done') {
       e.stopPropagation();
-      const wasEnemyPick = state.pickerTarget?.type === 'enemy';
-      const pickedCnt = state.enemies.filter(Boolean).length;
-      closePicker(pickedCnt > 0, () => {
-        if (wasEnemyPick && pickedCnt > 0) {
-          runAnalysis({ scroll: true, scrollTarget: 'top' });
-        }
-      });
+      closePicker();
     } else if (action === 'back-picker') {
       backFromPicker();
     } else if (action === 'hud-build-lane') {
