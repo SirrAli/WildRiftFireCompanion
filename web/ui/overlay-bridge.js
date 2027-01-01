@@ -45,7 +45,7 @@ function buildAndroidOverlayPayload(payload) {
       isWr: !urls.primary,
       isBoot: false,
       isSwapped: sw,
-      rushTip: ''
+      rushTip: typeof entry === 'object' ? (entry?.reason || '') : ''
     };
   };
   const makeSpellSlot = (entry) => {
@@ -128,7 +128,7 @@ function buildOverlayPayloadFromAnalysis(res) {
   const inventory = state.inGameFocus && typeof inventoryForResult==='function' ? inventoryForResult(res).plan : null;
   const nextText = inventory?.owned.length ? (inventory.next ? 'Next: '+inventory.next : 'Review owned items') : '';
   const runeList = [
-    { name: res.keystone, swapped: false },
+    { name: res.keystone, swapped: Boolean(res.keystoneDecision?.swapped), reason: res.keystoneDecision?.reason || '' },
     ...(res.primaryRunesObj || (res.primaryRunes || []).map(n => ({ name: n, swapped: false }))),
     res.secondaryRuneObj || { name: res.secondaryRune, swapped: false }
   ].filter(x => x && x.name);
@@ -147,7 +147,7 @@ function buildOverlayPayloadFromAnalysis(res) {
     runes: runeList,
     spells: res.spellsObj || [],
     skillOrder: bObj?.skillOrder || res.champ.build.skillOrder || '',
-    activeLane: res.activeLane || state.myRole || (res.champ.lanes?.[0] || ''),
+    activeLane: res.activeLane || res.draftLane || state.myRole || (res.champ.lanes?.[0] || ''),
     availableLanes: Array.isArray(res.availableLanes) ? res.availableLanes : (res.champ.lanes || []),
     preferFullLoadout: Boolean(res.preferFullLoadout)
   };

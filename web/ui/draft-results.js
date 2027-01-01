@@ -474,8 +474,9 @@ function renderAnalyzerOutput(res, opts = {}) {
             </div>
           ` : ''}
           <div class="why-line${res.runeWhy.losing ? ' why-against' : ''}">${sourceTag(res.runeWhy.source)}<span class="why-text">${escapeHtml(res.runeWhy.text)}</span></div>
+          ${res.keystoneDecision?.reason ? `<div data-keystone-decision class="text-[11px] text-slate-300 leading-snug"><strong class="text-hexGold">Keystone · ${escapeHtml(res.draftLane || state.myRole)}:</strong> ${escapeHtml(res.keystoneDecision.reason)}</div>` : ''}
           <div class="rune-row">
-            ${renderRuneCircleTile(res.keystone, { isKeystone: true })}
+            ${renderRuneCircleTile(res.keystone, { isKeystone: true, swapped: res.keystoneDecision?.swapped, oldRune: res.keystoneDecision?.oldRune, reason: res.keystoneDecision?.reason })}
             ${res.primaryRunesObj.map(ro => renderRuneCircleTile(ro.name, { swapped: ro.swapped, oldRune: ro.orig, reason: ro.reason })).join('')}
             ${renderRuneCircleTile(res.secondaryRuneObj.name, { swapped: res.secondaryRuneObj.swapped, oldRune: res.secondaryRuneObj.orig, reason: res.secondaryRuneObj.reason })}
           </div>
