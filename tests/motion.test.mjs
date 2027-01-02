@@ -5,7 +5,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const code=fs.readFileSync(path.join(__dirname,'../web/ui/motion.js'),'utf8');
-function fixture({overlay=false,reduced=false,stored={},animated=false}={}){
+function fixture({overlay=false,reduced=false,stored={},animated=false,pointer=false}={}){
  const events=new Map(), globals=new Map(), data=new Map(Object.entries(stored)), animations=[];
  let now=100;
  const style=()=>({setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}});
@@ -27,24 +27,29 @@ function fixture({overlay=false,reduced=false,stored={},animated=false}={}){
  globals.set('view-guides',guides);globals.set('view-draft',draft);globals.set('view-tiers',tiers);
  const root=node('HTML'),undo=node('BUTTON'),redo=node('BUTTON');
  undo.dataset.motionHistory='undo';redo.dataset.motionHistory='redo';undo.disabled=true;redo.disabled=true;
- let active='guides',picks=[],computes=0,haptics=0;
+ let active='guides',picks=[],computes=0,haptics=0,clearedPresses=0;
  const doc={documentElement:root,activeElement:null,hidden:false,addEventListener:(k,f)=>{const a=events.get(k)||[];a.push(f);events.set(k,a);},
   querySelectorAll:s=>s==='[data-motion-history]'?[undo,redo]:[],getElementById:k=>globals.get(k)};
  const win={addEventListener:()=>{}};
  const sandbox={document:doc,window:win,innerWidth:360,innerHeight:800,performance:{now:()=>now},localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},matchMedia:()=>({matches:reduced,addEventListener(){}}),getComputedStyle:n=>({display:n.classList.contains('hidden')?'none':'block',overflowX:n.overflowX||'visible'}),requestAnimationFrame:f=>f(),console};
+ if(pointer)sandbox.PointerEvent=function(){};
  const motion=vm.runInNewContext(code+'\nMotion;',sandbox);
  motion.init({tabs:['guides','draft','tiers'],active:()=>active,overlay:()=>overlay,ready:()=>true,nav:()=>nav,navIndex:t=>['guides','draft','tiers'].indexOf(t),
   prepare:()=>{},scroll:()=>0,switch:t=>{globals.get('view-'+active).classList.add('hidden');active=t;globals.get('view-'+active).classList.remove('hidden');},
-  haptic:()=>haptics++,modalIds:['modal'],inGame:()=>false,history:{capture:()=>picks,restore:p=>{picks=p;}}});
+  haptic:()=>haptics++,cancelPress:()=>clearedPresses++,modalIds:['modal'],inGame:()=>false,history:{capture:()=>picks,restore:p=>{picks=p;}}});
  const dispatch=(type,payload)=>{for(const fn of events.get(type)||[]){fn(payload);if(payload.stopped)break;}};
  const touch=(type,x,y,target=globals.get('view-'+active),count=1)=>{
   const t={identifier:1,clientX:x,clientY:y};
-  const ev={target,touches:type==='touchend'||type==='touchcancel'?[]:Array.from({length:count},()=>t),cancelable:true,preventDefault(){this.prevented=true;}};
-  dispatch(type,ev);return ev;
+  const ev={target,touches:type==='touchend'||type==='touchcancel'?[]:Array.from({length:count},()=>t),changedTouches:[t],cancelable:true,preventDefault(){this.prevented=true;}};
+  if(pointer){
+    Object.assign(ev,{pointerType:'touch',pointerId:1,isPrimary:count===1,clientX:x,clientY:y,timeStamp:now});
+    dispatch({touchstart:'pointerdown',touchmove:'pointermove',touchend:'pointerup',touchcancel:'pointercancel'}[type],ev);
+  }else dispatch(type,ev);
+  return ev;
  };
  const swipe=(a,b,y=350)=>{touch('touchstart',a,y);touch('touchmove',b,y);touch('touchend',b,y);};
  const pref=(key,value)=>{const target={dataset:{motionPref:key},type:typeof value==='boolean'?'checkbox':'select-one',checked:value,value};dispatch('change',{target});};
- return {motion,root,guides,draft,tiers,nav,undo,redo,touch,swipe,pref,active:()=>active,picks:()=>picks,setPicks:x=>{picks=x;motion.captureDraft();},computes:()=>computes,haptics:()=>haptics,data,dispatch,globals,node,animations,advance:ms=>{now+=ms;}};
+ return {motion,root,guides,draft,tiers,nav,undo,redo,touch,swipe,pref,active:()=>active,picks:()=>picks,setPicks:x=>{picks=x;motion.captureDraft();},computes:()=>computes,haptics:()=>haptics,clearedPresses:()=>clearedPresses,data,dispatch,globals,node,animations,focus:n=>{doc.activeElement=n;},advance:ms=>{now+=ms;}};
 }
 test('finger-tracked preview and cancellation release all temporary styles and never change tab',()=>{
  const f=fixture();f.touch('touchstart',285,350);assert.equal(f.touch('touchmove',135,350).prevented,true);
@@ -119,4 +124,40 @@ test('release settles the nav and both pages, commits once, and springs back at 
  const edge=fixture({animated:true});edge.touch('touchstart',80,350);edge.touch('touchmove',260,350);edge.touch('touchend',260,350);
  assert.equal(edge.animations.length,1);assert.equal(edge.animations[0].frames.at(-1).transform,'translate3d(0px,0,0)');
  edge.animations[0].finish();await new Promise(r=>setImmediate(r));assert.equal(edge.active(),'guides');assert.equal(edge.root.classList.contains('motion-paging'),false);
+});
+
+test('pointer driver claims the first small horizontal sample and tolerates diagonal start',()=>{
+ const f=fixture({pointer:true});
+ f.touch('touchstart',180,350);
+ f.advance(8);
+ f.touch('touchmove',176,356);
+ assert.equal(f.guides.style.transform,undefined,'diagonal sample not locked');
+ f.advance(8);
+ f.touch('touchmove',169,357);
+ assert.equal(f.guides.style.transform,'translate3d(-11px,0,0)');
+ assert.equal(f.draft.classList.contains('motion-preview'),true);
+ assert.equal(f.clearedPresses(),1);
+ f.touch('touchcancel',169,357);
+ assert.equal(f.guides.style.transform,undefined);
+ assert.equal(f.root.classList.contains('motion-paging'),false);
+});
+test('release coordinate recovers a fast flick even when no intermediate move was delivered',()=>{
+ const f=fixture({pointer:true,reduced:true});
+ f.touch('touchstart',180,350);f.advance(40);f.touch('touchend',140,350);
+ assert.equal(f.active(),'draft');assert.equal(f.haptics(),1);
+ f.touch('touchstart',180,350);f.advance(50);f.touch('touchend',183,351);
+ assert.equal(f.active(),'draft');
+});
+test('slow short swipe commits without needing a quarter-screen drag; quick settle is bounded',async()=>{
+ const f=fixture({pointer:true,animated:true});
+ f.touch('touchstart',200,350);f.advance(380);f.touch('touchmove',132,350);f.advance(140);f.touch('touchend',132,350);
+ assert.equal(f.animations.length,2);
+ assert.ok(f.animations.every(a=>a.options.duration<=145));
+ f.animations.forEach(a=>a.finish());await new Promise(r=>setImmediate(r));
+ assert.equal(f.active(),'draft');assert.equal(f.haptics(),1);
+});
+test('touch on any reading surface is accepted while a search box retains focus',()=>{
+ const f=fixture({pointer:true,reduced:true});f.focus({matches:()=>true});
+ f.touch('touchstart',200,350);f.advance(60);f.touch('touchmove',125,350);f.touch('touchend',125,350);
+ assert.equal(f.active(),'draft');
 });

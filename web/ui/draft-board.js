@@ -725,13 +725,16 @@ const actionUnder = (target) => {
   const el = target.closest('[data-action]');
   return el ? JSON.stringify(el.dataset) : '';
 };
+function resetPickerPressGuard() { _pressStartedAt = 0; _pressedOn = ''; }
 document.addEventListener('pointerdown', (e) => { _pressStartedAt = Date.now(); _pressedOn = actionUnder(e.target); }, true);
+document.addEventListener('pointercancel', resetPickerPressGuard, true);
 document.addEventListener('click', (e) => {
-  const startedAt = _pressStartedAt;
-  _pressStartedAt = 0;
-  if (!startedAt) return; // a click without a press, as from a screen reader
+  const startedAt = _pressStartedAt, pressedOn = _pressedOn;
+  resetPickerPressGuard();
+  // A keyboard, screen-reader or programmatic click is not paired with a touch press.
+  if (!startedAt || e.detail === 0) return;
   const opening = startedAt < _pickerOpenedAt + PICKER_SETTLE_MS && e.target.closest('#picker-modal');
-  if (opening || (_pressedOn && _pressedOn !== actionUnder(e.target))) {
+  if (opening || (pressedOn && pressedOn !== actionUnder(e.target))) {
     e.preventDefault();
     e.stopPropagation();
   }
