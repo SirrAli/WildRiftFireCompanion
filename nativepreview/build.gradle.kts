@@ -10,8 +10,8 @@ android {
         applicationId = "com.wildriftfire.companion.preview"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "5.0.0-alpha.4"
+        versionCode = 5
+        versionName = "5.0.0-alpha.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -32,6 +32,7 @@ val preparePreviewAssets by tasks.registering(Sync::class) {
     // CI stages only the two versioned item icons referenced by the existing
     // catalog. Local builds can run offline with the labelled missing-icon fallback.
     from(layout.buildDirectory.dir("downloadedPreviewAssets")) { include("icons/ddragon_3036.png", "icons/ddragon_2501.png") }
+    from(rootProject.file("tests/ability-texts.json"))
     into(layout.buildDirectory.dir("generated/previewAssets"))
 }
 tasks.named("preBuild").configure { dependsOn(preparePreviewAssets) }

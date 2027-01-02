@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,18 +151,6 @@ class PreviewActivity : ComponentActivity() {
     }
 }
 
-private val draftSaver = listSaver<Draft, String>(
-    save = { listOf(it.ownLane, it.self.orEmpty()) + lanes.map { lane -> it.allies[lane].orEmpty() } + lanes.map { lane -> it.enemies[lane].orEmpty() } },
-    restore = { values ->
-        Draft(
-            ownLane = values[0],
-            self = values[1].ifBlank { null },
-            allies = lanes.mapIndexedNotNull { i, lane -> values[i + 2].takeIf(String::isNotBlank)?.let { lane to it } }.toMap(),
-            enemies = lanes.mapIndexedNotNull { i, lane -> values[i + 7].takeIf(String::isNotBlank)?.let { lane to it } }.toMap()
-        )
-    }
-)
-
 @Composable
 private fun Preview(initialCatalog: Catalog) {
     var catalog by remember(initialCatalog) { mutableStateOf(initialCatalog) }
@@ -188,7 +175,8 @@ private fun Preview(initialCatalog: Catalog) {
     }
     val pager = rememberPagerState(pageCount = { tabNames.size })
     val scope = rememberCoroutineScope()
-    var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(Draft()) }
+    val session by remember(ctx) { NativeDraftStore.observe(ctx) }.collectAsState()
+    val draft = session.draft
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var detailLane by rememberSaveable { mutableStateOf<String?>(null) }
     var pickerTeam by rememberSaveable { mutableStateOf<String?>(null) }
@@ -233,15 +221,15 @@ private fun Preview(initialCatalog: Catalog) {
                             detailLane = guideFilter?.takeIf { it in champ.roles } ?: champ.roles.firstOrNull()
                             detail = champ.id
                         }
-                        1 -> DraftScreen(catalog, draft, { draft = draft.withLane(it) }, { pickingSelf = true },
+                        1 -> DraftScreen(catalog, session, { lane -> NativeDraftStore.setDraft(ctx) { it.withLane(lane) } }, { pickingSelf = true },
                             { team, lane ->
                                 pickerTeam = team.name
                                 pickerLane = lane
                                 if (team == Team.ALLY) lastAlly = lane else lastEnemy = lane
                             },
-                            { team, a, b -> draft = draft.swap(team, a, b)
+                            { team, a, b -> NativeDraftStore.setDraft(ctx) { it.swap(team, a, b) }
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                            { resetConfirm = true }, { id -> draft = draft.pickSelf(id) })
+                            { resetConfirm = true }, { id -> NativeDraftStore.setDraft(ctx) { it.pickSelf(id) } }, { NativeDraftStore.setDraft(ctx) { it.copy(self = null) } })
                         2 -> Tiers(catalog) { champ -> detailLane = champ.roles.firstOrNull(); detail = champ.id }
                         3 -> ItemsPage(catalog)
                         4 -> RunesPage(catalog)
@@ -259,7 +247,9 @@ private fun Preview(initialCatalog: Catalog) {
     if (detail != null) {
         val champion = detail?.let(catalog.byId::get)
         if (champion != null) FullScreenPanel(onDismiss = { detail = null }) {
-            GuideDetail(catalog, champion, detailLane, { detailLane = it }, { detail = null })
+            GuideDetail(catalog, champion, detailLane, { detailLane = it }, { detail = null }) { id ->
+                detail = id; detailLane = catalog.byId[id]?.roles?.firstOrNull()
+            }
         }
     }
     val team = pickerTeam?.let { Team.valueOf(it) }
@@ -277,20 +267,20 @@ private fun Preview(initialCatalog: Catalog) {
             },
             onPick = { id ->
                 if (pickingSelf) {
-                    draft = draft.pickSelf(id)
+                    NativeDraftStore.setDraft(ctx) { it.pickSelf(id) }
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pickingSelf = false
                 } else if (team != null) {
                     val next = draft.pick(team, pickerLane, id)
                     if (next != draft) {
-                        draft = next
+                        NativeDraftStore.setDraft(ctx) { it.pick(team, pickerLane, id) }
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         pickerLane = Picker(team, pickerLane).advance(next).lane
                         if (team == Team.ALLY) lastAlly = pickerLane else lastEnemy = pickerLane
                     }
                 }
             },
-            onClear = { if (team != null) draft = draft.clear(team, pickerLane) },
+            onClear = { if (team != null) NativeDraftStore.setDraft(ctx) { it.clear(team, pickerLane) } },
             onDone = { pickerTeam = null; pickingSelf = false }
         )
     }
@@ -298,7 +288,7 @@ private fun Preview(initialCatalog: Catalog) {
         onDismissRequest = { resetConfirm = false },
         title = { Text("Start a new draft?") },
         text = { Text("This clears your current preview picks.") },
-        confirmButton = { TextButton(onClick = { draft = Draft(ownLane = draft.ownLane); resetConfirm = false; lastAlly = null; lastEnemy = null }) { Text("Reset") } },
+        confirmButton = { TextButton(onClick = { NativeDraftStore.reset(ctx, draft.ownLane); resetConfirm = false; lastAlly = null; lastEnemy = null }) { Text("Reset") } },
         dismissButton = { TextButton(onClick = { resetConfirm = false }) { Text("Cancel") } }
     )
 }
@@ -327,8 +317,9 @@ private fun BrandHeader(patch: String, syncing: Boolean, syncStatus: String, syn
             Text(playStatus.ifBlank { syncStatus.ifBlank { "Patch $patch · Native preview" } }, color = Muted, fontSize = 11.sp, maxLines = 2)
         }
         TextButton(onClick = { playStatus = if (HudActions.play(context)) "" else "Wild Rift not installed" }) { Text("Play", color = Mint) }
+        TextButton(onClick = { playStatus = HudActions.draft(context) }) { Text("HUD", color = Gold) }
         IconButton(onClick = sync, enabled = !syncing) { if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, "Live Sync", tint = Gold) }
-        Text("5.0 α4", color = Mint, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+        Text("5.0 α5", color = Mint, fontWeight = FontWeight.Bold, fontSize = 11.sp,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Mint.copy(alpha = .10f))
                 .padding(horizontal = 10.dp, vertical = 7.dp))
     }
@@ -498,7 +489,7 @@ private fun ChampionCard(catalog: Catalog, champion: Champion, lane: String?, fa
 }
 
 @Composable
-private fun GuideDetail(catalog: Catalog, champion: Champion, lane: String?, onLane: (String?) -> Unit, onClose: () -> Unit) {
+private fun GuideDetail(catalog: Catalog, champion: Champion, lane: String?, onLane: (String?) -> Unit, onClose: () -> Unit, onOpen: (String) -> Unit) {
     val guide = champion.guide(lane)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
@@ -526,7 +517,7 @@ private fun GuideDetail(catalog: Catalog, champion: Champion, lane: String?, onL
             champion.roles.forEach { role -> FilterChip(selected = role == lane, onClick = { onLane(role) }, label = { Text(role) }) }
         } }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            LoadoutPanel(catalog, champion, lane ?: champion.roles.first(), guide)
+            LoadoutPanel(catalog, champion, lane ?: champion.roles.first(), guide, onOpen)
         }
         item {
             Section("Base build") {
@@ -547,6 +538,7 @@ private fun GuideDetail(catalog: Catalog, champion: Champion, lane: String?, onL
                 }
             }
         } }
+        item { AbilitiesPanel(champion) }
         item { Section("Spells & skills") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 guide.spells.forEach { spell ->
@@ -598,8 +590,9 @@ private fun Tiers(catalog: Catalog, onOpen: (Champion) -> Unit) {
 }
 
 @Composable
-private fun DraftScreen(catalog: Catalog, draft: Draft, onLane: (String) -> Unit, onSelf: () -> Unit,
-                        onPicker: (Team, String) -> Unit, onSwap: (Team, String, String) -> Unit, onReset: () -> Unit, onRecommended: (String) -> Unit) {
+internal fun DraftScreen(catalog: Catalog, session: DraftSession, onLane: (String) -> Unit, onSelf: () -> Unit,
+                        onPicker: (Team, String) -> Unit, onSwap: (Team, String, String) -> Unit, onReset: () -> Unit, onRecommended: (String) -> Unit, onAuto: () -> Unit) {
+    val draft = session.draft
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp && maxWidth > maxHeight
         LazyColumn(Modifier.fillMaxSize().testTag("draftScroll"), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -614,6 +607,7 @@ private fun DraftScreen(catalog: Catalog, draft: Draft, onLane: (String) -> Unit
             }
             item {
                 Section("Your pick", Mint) {
+                    if (draft.self != null) TextButton(onClick = onAuto) { Text("Clear own pick · Auto counter") }
                     LaneSelector(draft.ownLane, { if (it != null) onLane(it) }, false)
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(PanelLight)
                         .clickable(onClick = onSelf).padding(if (wide) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -639,7 +633,7 @@ private fun DraftScreen(catalog: Catalog, draft: Draft, onLane: (String) -> Unit
                 item { TeamPanel(catalog, draft, Team.ENEMY, onPicker, onSwap) }
             }
             item {
-                DraftAnalysisPanel(catalog, draft, onSelect = { id -> onRecommended(id) })
+                DraftAnalysisPanel(catalog, session, onSelect = { id -> onRecommended(id) })
             }
         }
     }
@@ -728,7 +722,7 @@ private fun TeamPanel(catalog: Catalog, draft: Draft, team: Team, onPicker: (Tea
 }
 
 @Composable
-private fun ChampionPicker(catalog: Catalog, draft: Draft, team: Team?, lane: String, self: Boolean,
+internal fun ChampionPicker(catalog: Catalog, draft: Draft, team: Team?, lane: String, self: Boolean,
                            onTeam: (Team) -> Unit, onLane: (String) -> Unit, onPick: (String) -> Unit,
                            onClear: () -> Unit, onDone: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }

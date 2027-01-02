@@ -11,15 +11,18 @@ return function computeNativeDraft(database, request) {
   state.teamAllies = {};
   const duo = allyDuoLane(q.lane);
   state.allyPartner = duo ? hero(q.allies[duo]) : null;
-  state.allyPartnerSpell = null;
+  state.allyPartnerSpell = duo && getAllyPartnerSpellChoices(q.lane).includes(q.allySpell) ? q.allySpell : null;
   for (const l of ALL_ROLES) {
     if (l !== q.lane && l !== duo && hero(q.allies[l])) state.teamAllies[l] = hero(q.allies[l]).name;
   }
   state.fedEnemies = new Set(q.fed.map(hero).filter(h => h && state.enemies.includes(h)).map(h => h.name));
   state.manualThreats = new Set(q.threats.filter(t => THREAT_DEFS.some(d => d.id === t)));
-  state.excludedCounters = new Set();
-  state.favorites = new Set();
-  state.poolOnly = false;
+  const names = ids => (Array.isArray(ids) ? ids : []).map(hero).filter(Boolean).map(h => h.name);
+  state.excludedCounters = new Set(names(q.excluded));
+  state.favorites = new Set(names(q.favorites));
+  state.poolOnly = q.poolOnly === true;
+  state.teamFitNeed = normalizeTeamFitNeed(q.teamNeed);
+  if (q.operation === 'purchase') return JSON.stringify(purchasePlan(q.planned, q.owned));
   state.adcPlaystyle = q.mode === 'personalized' ? {...DEFAULT_ADC_PLAYSTYLE, ...q.profile, enabled: true} : null;
   state.loadoutModes = {};
   state.customBuilds = q.customBuilds || {};
@@ -40,21 +43,31 @@ return function computeNativeDraft(database, request) {
     if (!state.myChamp) throw new Error('Unknown champion');
     const c = state.myChamp, lane = state.myRole;
     const role = lane === c.lanes[0] ? 'primary' : lane;
+    const matchups = getChampMatchups(c,lane);
+    const guideDetails = {
+      matchups: Object.fromEntries(Object.entries(matchups).map(([k,v]) => [k,v.map(h=>({name:h.name,id:h.slug}))])),
+      situationalRunes: computeSituationalRuneCards(c,role)
+    };
     const allowed = ['base', ...(canPersonalizeLane(c,lane) ? ['personalized'] : []),
       ...(canUseOnHitLane(c,lane) ? ['onhit'] : []), ...Object.keys(getCustomSlotsFor(c.name,lane))];
     const mode = allowed.includes(q.mode) ? q.mode : 'base';
     if (mode === 'base') {
       const b = getBaseBuild(c,role,lane);
-      return JSON.stringify({allowed,mode,items:b.core,boot:b.bootT2,upgrade:b.bootT3,
+      return JSON.stringify({...guideDetails,allowed,mode,items:b.core,boot:b.bootT2,upgrade:b.bootT3,
         runes:[b.runes.keystone,...b.runes.primary,b.runes.secondary],spells:b.spells,
         skill:b.skillOrder,source:b.source});
     }
     const r = previewCounterBuild(c,'base',role,mode);
-    return JSON.stringify({allowed,mode,items:r.items.map(x=>x.item),boot:r.bootT2,upgrade:r.bootT3,
+    return JSON.stringify({...guideDetails,allowed,mode,items:r.items.map(x=>x.item),boot:r.bootT2,upgrade:r.bootT3,
       runes:[r.keystone,...r.primaryRunes,r.secondaryRune],spells:r.spellsObj.map(x=>x.name),
       skill:r.activeBuildObj?.skillOrder || '',source:r.activeBuildObj?.source || ''});
   }
   const result = computeLocalAnalysis();
+  const enemies = state.enemies.filter(Boolean);
+  const split = computeEnemyDamageSplit(enemies);
+  const banned = computeSmartBans(q.lane, state.myChamp, [...enemies,
+    ...Object.values(q.allies || {}).map(hero).filter(Boolean)]);
+  const planned = (result.items || []).map(x => x.item);
   const picks = result.top4.map(p => ({
     id: p.champ.slug, name: p.champ.name, score: p.score,
     confidence: p.confidence, basis: p.basis, reasons: p.reasons
@@ -64,7 +77,15 @@ return function computeNativeDraft(database, request) {
     unavailableReason: result.unavailableReason || '',
     mode: result.activeBuildObj?.loadoutMode || 'base',
     threats: result.threats || [], picks,
-    partners: (result.bestPartners || []).map(p => ({name:p.champ.name, id:p.champ.slug})),
+    bans: banned.map(p => ({name:p.champ.name,id:p.champ.slug,tag:p.tag})),
+    damageSplit: split,
+    gameplan: result.champ ? buildOfflineGameplan(result.champ,result,enemies,state.fedEnemies,
+      new Set(result.threats),split,{myRole:q.lane,directLaneOpp:result.directLaneOpp,botPartnerOpp:result.botPartnerOpp}) : [],
+    allySpell: result.allyPartnerSpell || '',
+    purchase: purchasePlan(planned,q.owned),
+    purchaseHints: Object.fromEntries([...planned,result.bootT2,result.bootT3].filter(Boolean).map(n=>[n,getShopItemHint(n)])),
+    runeSwaps: result.runeSwaps || [],
+    partners: (result.bestPartners || []).map(p => ({name:p.champ.name, id:p.champ.slug, reason:p.reason, tag:p.shortTag})),
     items: result.items || [], boot: result.bootT2 || '', upgrade: result.bootT3 || '',
     bootReason: result.bootReason || '',
     runes: [result.keystone, ...(result.primaryRunes || []), result.secondaryRune].filter(Boolean),

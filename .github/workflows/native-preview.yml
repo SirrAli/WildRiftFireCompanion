@@ -40,7 +40,7 @@ jobs:
       - name: Upload side-by-side installable preview
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: WRF-5.0-alpha.4-Native-Preview
+          name: WRF-5.0-alpha.5-Native-Preview
           path: nativepreview/build/outputs/apk/debug/nativepreview-debug.apk
           if-no-files-found: error
           retention-days: 30

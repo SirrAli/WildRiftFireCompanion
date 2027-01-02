@@ -1,5 +1,6 @@
 package com.wildriftfire.preview
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -92,8 +95,12 @@ internal fun StatsPage(catalog: Catalog, onOpen: (Champion, String) -> Unit) {
     var lane by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var rank by rememberSaveable { mutableStateOf("1") }
+    var sort by rememberSaveable { mutableStateOf("win") }
+    var descending by rememberSaveable { mutableStateOf(true) }
+    var comparisons by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var metric by rememberSaveable { mutableIntStateOf(0) }
     val ranks = listOf("1" to "Diamond+", "2" to "Master+", "3" to "Challenger", "4" to "Legendary")
-    val rows = remember(catalog, lane, query, rank) {
+    val rows = remember(catalog, lane, query, rank, sort, descending) {
         catalog.root.optJSONArray("champions").rows().flatMap { entry ->
             val c = catalog.byId[entry.optString("slug")] ?: return@flatMap emptyList()
             if (!c.name.contains(query, true)) return@flatMap emptyList()
@@ -103,7 +110,16 @@ internal fun StatsPage(catalog: Catalog, onOpen: (Champion, String) -> Unit) {
                 val wr = a.optDouble(0)
                 if (!wr.isFinite() || wr !in 0.0..100.0) null else StatRow(c, l, wr, a.optDouble(1), a.optDouble(2))
             }
-        }.sortedByDescending { it.win }
+        }.let { list ->
+            val ordered = when(sort) {
+                "name" -> list.sortedBy { it.champ.name }
+                "role" -> list.sortedBy { it.lane }
+                "pick" -> list.sortedBy { it.pick }
+                "ban" -> list.sortedBy { it.ban }
+                else -> list.sortedBy { it.win }
+            }
+            if(descending) ordered.reversed() else ordered
+        }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         item {
@@ -114,6 +130,14 @@ internal fun StatsPage(catalog: Catalog, onOpen: (Champion, String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ranks.forEach { (id, name) -> FilterChip(selected = rank == id, onClick = { rank = id }, label = { Text(name, fontSize = 10.sp) }, modifier = Modifier.weight(1f)) }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("win" to "Win", "pick" to "Pick", "ban" to "Ban", "name" to "Name", "role" to "Lane").forEach { (id,label) ->
+                    FilterChip(sort == id, { if (sort == id) descending = !descending else { sort = id; descending = id !in listOf("name","role") } },
+                        { Text(label + if (sort == id) (if(descending) " ↓" else " ↑") else "", fontSize = 10.sp) }, modifier = Modifier.weight(1f))
+                }
+            }
+            Text("Tap + beside a champion to compare up to six.", color = Muted, fontSize = 12.sp)
+            if (comparisons.isNotEmpty()) StatsComparison(catalog, comparisons, metric, { metric = it }, { id -> comparisons = ArrayList(comparisons - id) })
         }
         items(rows, key = { it.champ.id + "/" + it.lane }) { row ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
@@ -127,6 +151,67 @@ internal fun StatsPage(catalog: Catalog, onOpen: (Champion, String) -> Unit) {
                     Text("Win ${percent(row.win)}", color = Mint, fontWeight = FontWeight.Bold)
                     Text("Pick ${percent(row.pick)} · Ban ${percent(row.ban)}", color = Muted, fontSize = 11.sp)
                 }
+                val id = row.champ.id + "/" + row.lane
+                TextButton(onClick = { comparisons = ArrayList(if (id in comparisons) comparisons - id else (comparisons + id).take(6)) },
+                    enabled = id in comparisons || comparisons.size < 6) { Text(if (id in comparisons) "−" else "+") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsComparison(catalog: Catalog, selected: List<String>, metric: Int, onMetric: (Int) -> Unit, onRemove: (String) -> Unit) {
+    val history = remember(catalog) { catalog.root.optJSONArray("statsHistory").rows().filter { it.optString("date").isNotBlank() }.distinctBy { it.optString("date") }.sortedBy { it.optString("date") } }
+    val byDate = history.size >= 2
+    val labels = if (byDate) history.map { it.optString("date").takeLast(5) } else listOf("Diamond+","Master+","Challenger","Legendary")
+    val colors = listOf(Mint, Gold, Rose, Color(0xFF8DA6FF), Color(0xFFE1A2F8), Color(0xFFFF9E66))
+    val series = remember(catalog,selected,metric) {
+        selected.mapNotNull { id ->
+            val (hero,lane) = id.split("/",limit=2).takeIf { it.size == 2 } ?: return@mapNotNull null
+            val champ = catalog.byId[hero] ?: return@mapNotNull null
+            val raw = catalog.root.optJSONArray("champions").rows().firstOrNull { it.optString("slug") == hero }
+            val arrays = if (byDate) history.map { it.optJSONObject("data")?.optJSONObject(champ.name)?.optJSONArray(lane) }
+                else (1..4).map { raw?.optJSONObject("rankStats")?.optJSONObject(it.toString())?.optJSONArray(lane) }
+            Triple(id, "${champ.name} · $lane", arrays.map { a -> a?.optDouble(metric)?.takeIf { it.isFinite() && it in 0.0..100.0 } })
+        }
+    }
+    Section(if (byDate) "Daily recorded history" else "Rank bracket comparison", Mint) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("Win","Pick","Ban").forEachIndexed { i,label -> FilterChip(metric == i, { onMetric(i) }, { Text(label) }) }
+        }
+        val values = series.flatMap { it.third }.filterNotNull()
+        if (values.isNotEmpty()) {
+            val lo = (values.minOrNull()!! - 1).coerceAtLeast(0.0)
+            val hi = (values.maxOrNull()!! + 1).coerceAtMost(100.0)
+            Canvas(Modifier.fillMaxWidth().height(154.dp)) {
+                val pad = 7.dp.toPx()
+                val w = (size.width - 2*pad).coerceAtLeast(1f)
+                val h = (size.height - 2*pad).coerceAtLeast(1f)
+                repeat(4) { i -> val y = pad+h*i/3; drawLine(Edge, Offset(pad,y), Offset(pad+w,y), 1f) }
+                series.forEachIndexed { i, row ->
+                    var last: Offset? = null
+                    row.third.forEachIndexed { k, v ->
+                        if (v == null) last = null else {
+                            val point = Offset(pad + w*k/(labels.size-1).coerceAtLeast(1),pad+h*(1-(v-lo)/(hi-lo).coerceAtLeast(.01)).toFloat())
+                            last?.let { drawLine(colors[i], it, point, 2.dp.toPx()) }
+                            drawCircle(colors[i], 3.dp.toPx(), point); last = point
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(labels.first(), color = Muted, fontSize = 10.sp)
+                Text("${percent(lo)} – ${percent(hi)}", color = Muted, fontSize = 10.sp)
+                Text(labels.last(), color = Muted, fontSize = 10.sp)
+            }
+        } else Text("No recorded values for this comparison.", color = Muted)
+        series.forEachIndexed { i,row ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(row.second, color = colors[i], fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(labels.zip(row.third).joinToString(" · ") { (label,v) -> "$label ${v?.let(::percent) ?: "—"}" }, color = Muted, fontSize = 10.sp)
+                }
+                TextButton(onClick = { onRemove(row.first) }) { Text("×") }
             }
         }
     }
@@ -155,38 +240,73 @@ internal fun PatchPage(catalog: Catalog, syncing: Boolean, status: String, sync:
 }
 
 @Composable
-internal fun DraftAnalysisPanel(catalog: Catalog, draft: Draft, onSelect: (String) -> Unit) {
+internal fun DraftAnalysisPanel(catalog: Catalog, session: DraftSession, onSelect: (String) -> Unit) {
     val context = LocalContext.current
-    var mode by rememberSaveable { mutableStateOf("base") }
-    var fed by remember(draft) { mutableStateOf(emptySet<String>()) }
-    var threats by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var busy by remember(draft, mode, fed, threats) { mutableStateOf(false) }
-    var resultText by rememberSaveable(draft, mode, fed, threats, catalog.patch) { mutableStateOf<String?>(null) }
-    var error by remember(draft, mode, fed, threats) { mutableStateOf<String?>(null) }
-    // A request is bound to the exact inputs that started it. Discard late
-    // results after changing a pick, mode or threat via the keyed subtree.
-    key(draft, mode, fed, threats, catalog) {
+    val draft = session.draft
+    val options = session.options
+    val settings = options.copy(owned = emptyList())
+    val scopeKey = session.copy(options = settings)
+    var busy by remember(scopeKey, catalog) { mutableStateOf(false) }
+    var resultText by rememberSaveable(scopeKey, catalog.raw) { mutableStateOf<String?>(null) }
+    var error by remember(scopeKey, catalog) { mutableStateOf<String?>(null) }
+    var exclusionsOpen by rememberSaveable { mutableStateOf(false) }
+    var exclusionQuery by rememberSaveable { mutableStateOf("") }
+    val change: ((DraftOptions) -> DraftOptions) -> Unit = { NativeDraftStore.setOptions(context, it) }
+    key(scopeKey, catalog) {
         val jobScope = rememberCoroutineScope()
         Section("Counter analysis", Mint) {
             if (draft.self != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("base" to "Base", "personalized" to "Personalized", "onhit" to "On-Hit").forEach { (id, name) ->
-                        if (id != "personalized" || draft.ownLane == "Dragon") FilterChip(selected = mode == id, onClick = { mode = id }, label = { Text(name, fontSize = 11.sp) })
+                        if (id != "personalized" || draft.ownLane == "Dragon")
+                            FilterChip(selected = options.mode == id, onClick = { change { it.copy(mode = id) } }, label = { Text(name, fontSize = 11.sp) })
                     }
                 }
-            }
-            if (draft.self != null) {
                 val picked = catalog.byId[draft.self]
                 if (picked != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (id in listOf("1","2","3")) if (NativePreferences.record(context, picked.name, draft.ownLane, id) != null)
-                        FilterChip(selected = mode == id, onClick = { mode = id }, label = { Text("Custom $id") })
+                        FilterChip(selected = options.mode == id, onClick = { change { it.copy(mode = id) } }, label = { Text("Custom $id") })
+                }
+            }
+            Text("Team needs", color = Muted, fontSize = 12.sp)
+            listOf("auto" to "Auto", "magic" to "AP", "physical" to "AD", "frontline" to "Frontline", "balanced" to "Balance").chunked(3).forEach { choices ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    choices.forEach { (id,label) -> FilterChip(options.teamNeed == id, { change { it.copy(teamNeed = id) } }, { Text(label) }) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(options.poolOnly, { value -> change { it.copy(poolOnly = value) } })
+                Text("Favorites pool only", modifier = Modifier.padding(start = 9.dp), color = Ink)
+            }
+            OutlinedButton(onClick = { exclusionsOpen = !exclusionsOpen }, modifier = Modifier.fillMaxWidth()) {
+                Text("Excluded / banned champions · ${options.excluded.size}")
+            }
+            if (exclusionsOpen) {
+                SearchField(exclusionQuery, { exclusionQuery = it }, "Search to exclude")
+                options.excluded.sorted().forEach { id ->
+                    TextButton(onClick = { change { it.copy(excluded = it.excluded - id) } }) { Text("Remove ${catalog.byId[id]?.name ?: id}", color = Rose) }
+                }
+                if (exclusionQuery.isNotBlank()) catalog.search(exclusionQuery).filter { it.id !in draft.picked && it.id !in options.excluded }.take(8).forEach { c ->
+                    TextButton(onClick = { change { it.copy(excluded = it.excluded + c.id) }; exclusionQuery = "" }) { Text("+ ${c.name}") }
+                }
+            }
+            val allyLane = when (draft.ownLane) { "Dragon" -> "Support"; "Support" -> "Dragon"; else -> null }
+            if (allyLane != null && draft.allies[allyLane] != null) {
+                Text("Ally spell", color = Muted, fontSize = 12.sp)
+                val spells = if (draft.ownLane == "Support") listOf("Barrier","Cleanse","Heal","Ghost") else listOf("Ignite","Exhaust","Heal","Barrier")
+                (listOf("Auto") + spells).chunked(3).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        group.forEach { spell ->
+                            FilterChip((options.allySpell ?: "Auto") == spell, { change { it.copy(allySpell = spell.takeUnless { it == "Auto" }) } }, { Text(spell, fontSize = 11.sp) })
+                        }
+                    }
                 }
             }
             if (draft.enemies.isNotEmpty()) {
                 Text("Fed enemies", color = Muted, fontSize = 12.sp)
                 draft.enemies.values.forEach { id ->
-                    Row(Modifier.fillMaxWidth().clickable { fed = if (id in fed) fed - id else fed + id }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(id in fed, { checked -> fed = if (checked) fed + id else fed - id })
+                    Row(Modifier.fillMaxWidth().clickable { change { it.copy(fed = if (id in it.fed) it.fed - id else it.fed + id) } }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(id in options.fed, { checked -> change { it.copy(fed = if (checked) it.fed + id else it.fed - id) } })
                         Text(catalog.byId[id]?.name.orEmpty(), color = Ink)
                     }
                 }
@@ -195,7 +315,7 @@ internal fun DraftAnalysisPanel(catalog: Catalog, draft: Draft, onSelect: (Strin
             listOf("healing", "shields", "tanks", "burst", "cc", "ap", "poke", "crit").chunked(4).forEach { group ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     group.forEach { t ->
-                        FilterChip(selected = t in threats, onClick = { threats = ArrayList(if (t in threats) threats - t else threats + t) },
+                        FilterChip(selected = t in options.threats, onClick = { change { it.copy(threats = if (t in it.threats) it.threats - t else it.threats + t) } },
                             label = { Text(t.uppercase(), fontSize = 10.sp) }, modifier = Modifier.weight(1f))
                     }
                 }
@@ -203,7 +323,7 @@ internal fun DraftAnalysisPanel(catalog: Catalog, draft: Draft, onSelect: (Strin
             Button(enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("computeCounter"), onClick = {
                 busy = true; error = null; resultText = null
                 jobScope.launch {
-                    try { resultText = NativeEngine.analyze(context, catalog.raw, draft, mode, fed, threats.toSet()).toString() }
+                    try { resultText = NativeEngine.execute(context, catalog.raw, NativeEngine.request(session)).toString() }
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) { error = "Counter engine unavailable. Check Android System WebView is up to date and retry." }
                     finally { busy = false }
@@ -212,13 +332,21 @@ internal fun DraftAnalysisPanel(catalog: Catalog, draft: Draft, onSelect: (Strin
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)
             error?.let { Text(it, color = Rose) }
             val data = resultText?.let { remember(it) { JSONObject(it) } }
-            if (data != null) CounterResult(catalog, data, onSelect)
+            if (data != null) CounterResult(catalog, session, data, onSelect)
         }
     }
 }
 
 @Composable
-private fun CounterResult(catalog: Catalog, data: JSONObject, onSelect: (String) -> Unit) {
+private fun CounterResult(catalog: Catalog, session: DraftSession, data: JSONObject, onSelect: (String) -> Unit) {
+    val bans = data.optJSONArray("bans").rows()
+    if (bans.isNotEmpty()) {
+        Text("Smart bans", color = Gold, fontWeight = FontWeight.Bold)
+        bans.forEach { b -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            catalog.byId[b.optString("id")]?.let { Portrait(it, Modifier.size(35.dp)) }
+            Column { Text(b.optString("name"), color = Ink); Text(b.optString("tag"), color = Rose, fontSize = 11.sp) }
+        } }
+    }
     if (data.isNull("id")) { Text(data.optString("unavailableReason"), color = Muted); return }
     val context = LocalContext.current
     var hudStatus by remember { mutableStateOf("") }
@@ -241,6 +369,12 @@ private fun CounterResult(catalog: Catalog, data: JSONObject, onSelect: (String)
             Column(Modifier.weight(1f)) { Text(name, color = Ink, fontWeight = FontWeight.Bold); Text(row.optString("reason").ifBlank { row.optJSONObject("why")?.optJSONObject("basis")?.optString("text").orEmpty() }, color = Muted, fontSize = 12.sp) }
         }
     }
+    PurchaseTracker(catalog, session, data)
+    data.optJSONObject("damageSplit")?.let { split ->
+        Text("Enemy damage · ${split.optString("label")}", fontWeight = FontWeight.Bold, color = Mint)
+        Text("${split.optInt("adPct")}% AD / ${split.optInt("apPct")}% AP · composition estimate", color = Muted, fontSize = 12.sp)
+        LinearProgressIndicator(progress = split.optInt("adPct").coerceIn(0,100) / 100f, modifier = Modifier.fillMaxWidth(), color = Rose, trackColor = Mint)
+    }
     Text("Runes", color = Gold, fontWeight = FontWeight.Bold)
     data.optJSONArray("runes").texts().forEach { name ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { AssetIcon(Catalog.runeIcon(name), name, Modifier.size(32.dp), 8); Text(name, color = Ink) }
@@ -251,11 +385,111 @@ private fun CounterResult(catalog: Catalog, data: JSONObject, onSelect: (String)
     if (notes.isNotEmpty()) { Text("Reasons", color = Mint); notes.forEach { Text(it, color = Muted, fontSize = 12.sp) } }
     val spares = data.optJSONArray("spares").rows()
     if (spares.isNotEmpty()) { Text("Situational items", color = Gold); spares.forEach { Text(it.optString("item") + " · " + it.optString("reason"), color = Ink, fontSize = 12.sp) } }
+    data.optJSONArray("runeSwaps").rows().forEach { r ->
+        Text("${r.optString("oldRune")} → ${r.optString("newRune")} · ${r.optString("reason")}", color = Muted, fontSize = 12.sp)
+    }
+    val plan = data.optJSONArray("gameplan").texts()
+    if (plan.isNotEmpty()) { Text("Tactical gameplan", color = Gold, fontWeight = FontWeight.Bold); plan.forEach { Text(it, color = Ink, fontSize = 12.sp) } }
+    val partners = data.optJSONArray("partners").rows()
+    if (partners.isNotEmpty()) {
+        Text("Best bot partners", color = Gold)
+        for (p in partners) {
+            val id = p.optString("id")
+            val lane = if (session.draft.ownLane == "Dragon") "Support" else "Dragon"
+            val canPick = session.draft.available(id, Team.ALLY, lane)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                catalog.byId[id]?.let { Portrait(it, Modifier.size(39.dp)) }
+                Column(Modifier.weight(1f)) { Text(p.optString("name"), color = Ink); Text(p.optString("reason"), color = Muted, fontSize = 11.sp) }
+                TextButton(onClick = { NativeDraftStore.setDraft(context) { it.pick(Team.ALLY,lane,id) } }, enabled = canPick) { Text("Pick") }
+            }
+        }
+        data.optString("allySpell").takeIf(String::isNotBlank)?.let { Text("Ally spell · $it", color = Mint) }
+    }
     Text("Counter heroes", color = Gold, fontWeight = FontWeight.Bold)
     for (p in data.optJSONArray("picks").rows()) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PanelLight).clickable { onSelect(p.optString("id")) }.padding(9.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
             catalog.byId[p.optString("id")]?.let { Portrait(it, Modifier.size(42.dp)) }
             Column { Text(p.optString("name"), color = Ink, fontWeight = FontWeight.Bold); Text(p.optString("basis"), color = Muted, fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+private fun PurchaseTracker(catalog: Catalog, session: DraftSession, data: JSONObject) {
+    // The stable engine canonicalizes upgrades and checks item exclusivity.
+    // Match inventory belongs to the locked champion and a complete enemy team.
+    if (session.draft.self == null || session.draft.enemies.size != 5) {
+        Text("Lock your pick and all five enemies to track purchases.", color = Muted, fontSize = 11.sp)
+        return
+    }
+    val context = LocalContext.current
+    val owned = session.options.owned
+    val planned = remember(data) { data.optJSONArray("items").rows().map { it.optString("item") } }
+    val result by produceState<Result<JSONObject>?>(null, catalog.raw, planned, owned) {
+        value = null
+        try {
+            value = Result.success(NativeEngine.execute(context, catalog.raw, NativeEngine.request(session)
+                .put("operation","purchase").put("planned",JSONArray(planned))))
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { value = Result.failure(e) }
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    Text("Purchase plan", color = Gold, fontWeight = FontWeight.Bold)
+    val info = result?.getOrNull()
+    if (info != null) {
+        Text("Next · ${if (info.isNull("next")) "—" else info.optString("next")}", color = Mint, fontWeight = FontWeight.Bold)
+        Text("${info.optInt("free")} free item slots", color = Muted, fontSize = 12.sp)
+        info.optJSONArray("blocked").texts().takeIf { it.isNotEmpty() }?.let { Text("Blocked by owned items: ${it.joinToString()}", color = Rose) }
+        info.optJSONArray("offPlan").texts().takeIf { it.isNotEmpty() }?.let { Text("Off plan: ${it.joinToString()}", color = Gold) }
+        val candidates = info.optJSONArray("desired").texts()
+        candidates.filter { it !in owned }.forEach { name ->
+            TextButton(enabled = owned.size < 5, onClick = { NativeDraftStore.setOptions(context) { it.copy(owned = (it.owned + name).distinct().take(5)) } }) { Text("Bought · $name") }
+        }
+    } else if (result?.isFailure == true) Text("Purchase plan unavailable · retry Compute", color = Rose)
+    else Text("Updating purchase plan…", color = Muted, fontSize = 12.sp)
+    owned.forEach { name ->
+        TextButton(onClick = { NativeDraftStore.setOptions(context) { it.copy(owned = it.owned - name) } }) { Text("Remove purchased · $name", color = Mint) }
+    }
+    SearchField(query, { query = it }, "Enter other purchased item")
+    if (query.isNotBlank() && owned.size < 5) catalog.root.optJSONArray("items").rows()
+        .filter { it.optString("name").contains(query,true) && it.optString("category") != "Boots" && it.optInt("cost") > 0 && it.optString("name") !in owned }.take(6)
+        .forEach { item ->
+            TextButton(onClick = { val name = item.optString("name"); NativeDraftStore.setOptions(context) { it.copy(owned = (it.owned + name).distinct().take(5)) }; query = "" }) { Text("+ ${item.optString("name")}") }
+        }
+    if (owned.isNotEmpty()) TextButton(onClick = { NativeDraftStore.setOptions(context) { it.copy(owned = emptyList()) } }) { Text("Clear purchases", color = Rose) }
+    val hints = data.optJSONObject("purchaseHints")
+    if (hints != null) hints.keys().asSequence().map { hints.optString(it) }.filter(String::isNotBlank).distinct().forEach {
+        Text(it, color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+internal fun AbilitiesPanel(champion: Champion) {
+    val context = LocalContext.current
+    val entries by produceState<List<JSONArray>?>(null, champion.name) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val raw = context.assets.open("ability-texts.json").bufferedReader().use { it.readText() }
+                val rows = JSONObject(raw).optJSONArray(champion.name)
+                (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONArray(it) }
+            }.getOrDefault(emptyList())
+        }
+    }
+    var index by rememberSaveable(champion.id) { mutableIntStateOf(0) }
+    Section("Abilities") {
+        val data = entries
+        if (data == null) Text("Loading abilities…", color = Muted)
+        else if (data.isEmpty()) Text("No bundled ability text available for this champion.", color = Muted)
+        else {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                data.forEachIndexed { i, row ->
+                    FilterChip(index == i, { index = i }, { Text(when (row.optString(0)) { "P" -> "P"; "1" -> "Q"; "2" -> "W"; "3" -> "E"; "4" -> "R"; else -> row.optString(0) }) }, modifier = Modifier.weight(1f))
+                }
+            }
+            val selected = data.getOrNull(index) ?: data.first()
+            Text(selected.optString(1), color = Gold, fontWeight = FontWeight.Bold)
+            Text(selected.optString(2), color = Ink, fontSize = 13.sp)
+            Text("Bundled ability reference", color = Muted, fontSize = 10.sp)
         }
     }
 }

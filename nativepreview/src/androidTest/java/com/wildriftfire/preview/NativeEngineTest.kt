@@ -27,6 +27,17 @@ class NativeEngineTest {
         assertEquals(expected.getJSONArray("runes").toString(), result.getJSONArray("runes").toString())
         assertEquals(expected.getString("boot"), result.getString("boot"))
         assertEquals(expected.getJSONArray("picks").toString(), org.json.JSONArray(result.getJSONArray("picks").rows().map { it.getString("id") }).toString())
+        assertEquals(3,result.getJSONArray("bans").length())
+        assertTrue(result.getJSONArray("gameplan").length() >= 3)
+        val split=result.getJSONObject("damageSplit")
+        assertEquals(100,split.getInt("adPct")+split.getInt("apPct"))
+        val req=NativeEngine.request(DraftSession(draft,DraftOptions(allySpell="Exhaust", excluded=setOf("ashe"))))
+        val advanced=NativeEngine.execute(context,db,req)
+        assertEquals("Exhaust",advanced.getString("allySpell"))
+        assertFalse(advanced.getJSONArray("picks").rows().any { it.optString("id")=="ashe" })
+        val purchase=NativeEngine.execute(context,db,req.put("operation","purchase").put("planned",org.json.JSONArray(listOf("Infinity Edge","Bloodthirster"))).put("owned",org.json.JSONArray(listOf("Infinity Edge"))))
+        assertEquals(4,purchase.getInt("free"))
+        assertEquals("Bloodthirster",purchase.getString("next"))
     }
 
     @Test fun nativeGuideModesAndCustomValidation() = runBlocking {
@@ -38,6 +49,7 @@ class NativeEngineTest {
         assertTrue(guide.getJSONArray("runes").toString().contains("Legend: Alacrity"))
         assertTrue(guide.getJSONArray("items").toString().contains("Blade of the Ruined King"))
         val normal = NativeEngine.execute(context,db,NativeEngine.request(Draft("Dragon","caitlyn"),"base",emptySet(),emptySet()).put("operation","guide"))
+        assertTrue(normal.getJSONObject("matchups").getJSONArray("weak").length() > 0)
         val runes = normal.getJSONArray("runes")
         val record = org.json.JSONObject().put("core",normal.getJSONArray("items"))
             .put("bootT2",normal.getString("boot")).put("bootT3",normal.getString("upgrade"))

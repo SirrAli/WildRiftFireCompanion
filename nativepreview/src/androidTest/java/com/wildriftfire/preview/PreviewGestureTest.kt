@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.BitmapFactory
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +17,11 @@ import org.junit.runner.RunWith
 @OptIn(ExperimentalTestApi::class)
 class PreviewGestureTest {
     @get:Rule val rule = createAndroidComposeRule<PreviewActivity>()
+
+    @Before fun freshDraft() {
+        rule.activityRule.scenario.onActivity { NativeDraftStore.reset(it) }
+        rule.waitForIdle()
+    }
 
     @Test fun screenFollowsSwipeFromInsideChampionListAndBack() {
         rule.waitUntil(20000) { rule.onAllNodesWithText("Champion library").fetchSemanticsNodes().isNotEmpty() }
@@ -171,5 +177,30 @@ class PreviewGestureTest {
         rule.onNodeWithText("1/4 selected").assertIsDisplayed()
         rule.onNodeWithText("Done").performClick()
         rule.onNodeWithContentDescription("ally Baron Aatrox").assertIsDisplayed()
+    }
+
+    @Test fun foregroundDraftHudCreatesNativeWindowAndCloses() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        fun shell(cmd: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(cmd)).bufferedReader().use { it.readText() }
+        try {
+            shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+            assertTrue(android.provider.Settings.canDrawOverlays(context))
+            rule.activityRule.scenario.onActivity {
+                NativeDraftStore.setDraft(it) { d -> d.pickSelf("caitlyn") }
+                assertEquals("HUD started", HudActions.draft(it))
+            }
+            rule.waitUntil(15000) { shell("dumpsys window windows").contains("WRF Draft HUD") }
+            // Give the native Compose view a chance to attach and render; a
+            // foreground-service crash must not be mistaken for a pass.
+            rule.waitUntil(15000) {
+                instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Caitlyn")?.isNotEmpty() == true
+            }
+        } finally {
+            context.stopService(android.content.Intent(context,NativeHudService::class.java))
+            rule.waitUntil(10000) { !shell("dumpsys window windows").contains("WRF Draft HUD") }
+            shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW default")
+        }
     }
 }

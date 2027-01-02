@@ -25,7 +25,7 @@
             </intent-filter>
         </activity>
         <service android:name=".NativeHudService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-pinned Wild Rift build reference" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started Wild Rift draft and build reference" />
         </service>
     </application>
 </manifest>

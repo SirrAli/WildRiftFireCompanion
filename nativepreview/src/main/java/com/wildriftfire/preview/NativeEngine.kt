@@ -21,6 +21,11 @@ internal object NativeEngine {
             .put("allies", JSONObject(draft.allies)).put("enemies", JSONObject(draft.enemies))
             .put("mode", mode).put("fed", JSONArray(fed.toList())).put("threats", JSONArray(threats.toList()))
 
+    internal fun request(session: DraftSession) = request(session.draft, session.options.mode, session.options.fed, session.options.threats)
+        .put("excluded", JSONArray(session.options.excluded.toList())).put("poolOnly", session.options.poolOnly)
+        .put("teamNeed", session.options.teamNeed).put("allySpell", session.options.allySpell ?: JSONObject.NULL)
+        .put("owned", JSONArray(session.options.owned))
+
     suspend fun analyze(context: Context, rawCatalog: String, draft: Draft, mode: String = "base",
                         fed: Set<String> = emptySet(), threats: Set<String> = emptySet()): JSONObject =
         execute(context, rawCatalog, request(draft, mode, fed, threats))
@@ -52,6 +57,7 @@ internal object NativeEngine {
                         stage("wrfData", rawCatalog)
                         input.put("customBuilds", NativePreferences.customBuilds(context))
                         input.put("profile", NativePreferences.profile(context))
+                        input.put("favorites", JSONArray(NativePreferences.favorites(context).toList()))
                         val q = JSONObject.quote(input.toString())
                         JSONObject(eval("globalThis.wrfCompute(globalThis.wrfData.join(''), $q)"))
                     }

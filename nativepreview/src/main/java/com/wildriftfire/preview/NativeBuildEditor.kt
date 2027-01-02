@@ -18,7 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-internal fun LoadoutPanel(catalog: Catalog, champion: Champion, lane: String, base: BuildGuide) {
+internal fun LoadoutPanel(catalog: Catalog, champion: Champion, lane: String, base: BuildGuide, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mode by rememberSaveable(champion.id, lane) { mutableStateOf("base") }
@@ -65,6 +65,35 @@ internal fun LoadoutPanel(catalog: Catalog, champion: Champion, lane: String, ba
                     r?.optJSONArray("runes")?.texts() ?: base.runes, r?.optJSONArray("spells")?.texts() ?: base.spells)
             }, modifier = Modifier.fillMaxWidth()) { Text("Pin HUD") }
         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp)
+    }
+    if (result != null) {
+        val matchups = result.optJSONObject("matchups")
+        for ((key,title) in listOf("strong" to "Strong against", "weak" to "Weak against")) {
+            val heroes = matchups?.optJSONArray(key).rows()
+            if (heroes.isNotEmpty()) Section(title, if (key == "strong") Mint else Rose) {
+                heroes.chunked(3).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        group.forEach { row ->
+                            catalog.byId[row.optString("id")]?.let { c ->
+                                Column(Modifier.weight(1f).clickable { onOpen(c.id) }.padding(4.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                    Portrait(c, Modifier.size(46.dp))
+                                    Text(c.name, color = Ink, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        repeat(3-group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        val situational = result.optJSONArray("situationalRunes").rows()
+        if (situational.isNotEmpty()) Section("Situational runes") {
+            situational.forEach { r ->
+                Text(r.optString("label"), color = Gold, fontWeight = FontWeight.Bold)
+                Text("${r.optString("oldRune")} → ${r.optString("newRune")}", color = Ink)
+                Text(r.optString("reason"), color = Muted, fontSize = 12.sp)
+            }
+        }
     }
     if (editor) FullScreenPanel(onDismiss = { editor = false; revision++ }) {
         CustomEditor(catalog, champion, lane, base) { editor = false; revision++ }
