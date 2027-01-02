@@ -6,7 +6,16 @@ test -e /dev/kvm || { echo 'No hardware virtualization on this runner'; exit 1; 
 if [ ! -w /dev/kvm ]; then
   sudo chown "$(id -u):$(id -g)" /dev/kvm
 fi
-sdkmanager --install "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
+export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+tools_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+if [ ! -x "$tools_bin/sdkmanager" ]; then
+  sdk_manager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
+  test -n "$sdk_manager" || { echo "Android command-line tools missing in $ANDROID_HOME"; exit 1; }
+  tools_bin=$(dirname "$sdk_manager")
+fi
+export PATH="$tools_bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+sdkmanager --sdk_root="$ANDROID_HOME" --install "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
 echo no | avdmanager create avd --force --name wrf_preview --package "system-images;android-34;google_apis;x86_64"
 emulator -avd wrf_preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "${RUNNER_TEMP:-/tmp}/wrf-preview-emulator.log" 2>&1 &
 pid=$!
