@@ -99,6 +99,11 @@ class PreviewGestureTest {
                 rule.onNodeWithTag("pick-${name.lowercase()}").performClick()
             }
             rule.onNodeWithText("4/4 selected").assertIsDisplayed()
+            rule.onNodeWithTag("pickerSearch").assert(
+                SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText,
+                    androidx.compose.ui.text.AnnotatedString(""))
+            )
+            rule.onNodeWithTag("picker-slot-Support").assertIsDisplayed()
             val filled = rule.onNodeWithTag("pickerGrid").fetchSemanticsNode().boundsInRoot
             assertEquals(initial.height, filled.height, 2f)
             // The file lives under the emulator shell, not the app sandbox,
@@ -111,6 +116,7 @@ class PreviewGestureTest {
             ).use { it.readBytes() }
             rule.onNodeWithText("Enemy Team", substring = false).performClick()
             rule.onNodeWithText("0/5 selected").assertIsDisplayed()
+            rule.onNodeWithTag("picker-slot-Support").assertIsDisplayed()
             rule.onNodeWithText("Ally Team", substring = false).performClick()
             rule.onNodeWithText("4/4 selected").assertIsDisplayed()
             rule.onNodeWithText("Done").performClick()

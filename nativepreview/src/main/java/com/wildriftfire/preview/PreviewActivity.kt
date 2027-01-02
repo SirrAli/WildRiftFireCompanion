@@ -652,7 +652,7 @@ private fun TeamPanel(catalog: Catalog, draft: Draft, team: Team, onPicker: (Tea
                 ) {
                     // The outer slot remains fixed as portraits change, keeping
                     // swipe hit areas and neighbouring slots stationary.
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                    Box(Modifier.widthIn(max = 58.dp).fillMaxWidth().aspectRatio(1f)) {
                         AnimatedContent(targetState = c, transitionSpec = {
                             (fadeIn(tween(140)) + scaleIn(tween(180), initialScale = .84f))
                                 .togetherWith(fadeOut(tween(90)) + scaleOut(tween(90), targetScale = .94f))
@@ -661,8 +661,8 @@ private fun TeamPanel(catalog: Catalog, draft: Draft, team: Team, onPicker: (Tea
                             else EmptyPortrait(Modifier.fillMaxSize(), tint)
                         }
                     }
-                    Text(c?.name ?: "Pick", fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (c != null) Ink else Muted)
-                    Text(lane, fontSize = 9.sp, color = tint, maxLines = 1)
+                    Text(c?.name ?: "Pick", fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (c != null) Ink else Muted)
+                    Text(lane, fontSize = 9.sp, lineHeight = 12.sp, color = tint, maxLines = 1)
                 }
             }
         }
@@ -690,6 +690,7 @@ private fun ChampionPicker(catalog: Catalog, draft: Draft, team: Team?, lane: St
     val choose: (String) -> Unit = { id ->
         focusManager.clearFocus()
         onPick(id)
+        query = ""
     }
     LaunchedEffect(role, team, roleOnly, query) { gridState.scrollToItem(0) }
     BoxWithConstraints(Modifier.fillMaxSize().background(
@@ -700,27 +701,28 @@ private fun ChampionPicker(catalog: Catalog, draft: Draft, team: Team?, lane: St
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 Column(Modifier.width(192.dp).fillMaxHeight().clip(Shape).background(Panel)
                     .border(1.dp, Edge, Shape).padding(8.dp)) {
-                    TeamSwitch(team, onTeam)
+                    TeamSwitch(team, onTeam, compact = true)
                     Text("${draft.picks(team).size}/${draft.allowed(team).size} selected", color = tint,
-                        fontSize = 11.sp, modifier = Modifier.padding(vertical = 5.dp))
+                        fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.padding(vertical = 3.dp))
                     // A scrollable side panel handles very short landscape displays
                     // and font scaling without consuming any champion grid space.
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         items(draft.allowed(team), key = { it }) { l ->
                             val picked = draft.picks(team)[l]?.let(catalog.byId::get)
-                            Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(9.dp))
+                            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).testTag("picker-slot-$l").clip(RoundedCornerShape(9.dp))
                                 .background(if (l == lane) tint.copy(alpha = .12f) else PanelLight.copy(alpha = .45f))
                                 .border(1.dp, if (l == lane) tint else Edge.copy(alpha = .4f), RoundedCornerShape(9.dp))
-                                .clickable { onLane(l) }.padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (picked != null) Portrait(picked, Modifier.size(31.dp), 7)
-                                else EmptyPortrait(Modifier.size(31.dp), tint)
-                                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                                    Text(l, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    Text(picked?.name ?: "Pick", color = Ink, fontSize = 11.sp,
+                                .clickable { onLane(l) }.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (picked != null) Portrait(picked, Modifier.size(27.dp), 7)
+                                else EmptyPortrait(Modifier.size(27.dp), tint)
+                                Column(Modifier.weight(1f).padding(horizontal = 5.dp)) {
+                                    Text(l, color = tint, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(picked?.name ?: "Pick", color = Ink, fontSize = 11.sp, lineHeight = 13.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                if (l == lane && picked != null) IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                                    Icon(Icons.Default.Close, "Clear $lane pick", tint = tint, modifier = Modifier.size(18.dp))
+                                if (l == lane && picked != null) Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onClear).semantics { contentDescription = "Clear $lane pick" }, contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Close, null, tint = tint, modifier = Modifier.size(17.dp))
                                 }
                             }
                         }
@@ -782,13 +784,13 @@ private fun PickerHeading(title: String, tint: Color, onDone: () -> Unit) {
 }
 
 @Composable
-private fun TeamSwitch(team: Team, onTeam: (Team) -> Unit) {
+private fun TeamSwitch(team: Team, onTeam: (Team) -> Unit, compact: Boolean = false) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Night).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Team.entries.forEach { t ->
             val c = if (t == Team.ALLY) Mint else Rose
             val bg by animateColorAsState(if (t == team) c else Panel, label = "team")
-            Box(Modifier.weight(1f).height(45.dp).clip(RoundedCornerShape(9.dp))
+            Box(Modifier.weight(1f).height(if (compact) 37.dp else 45.dp).clip(RoundedCornerShape(9.dp))
                 .background(bg).semantics { selected = t == team }.clickable { onTeam(t) }, contentAlignment = Alignment.Center) {
                 Text(if (t == Team.ALLY) "Ally Team" else "Enemy Team", fontWeight = FontWeight.Bold,
                     fontSize = 11.sp, color = if (t == team) Night else Ink, maxLines = 1)
@@ -832,7 +834,7 @@ private fun PickerGrid(draft: Draft, team: Team?, lane: String, self: Boolean,
                     if (active) Icon(Icons.Default.Check, "Selected", tint = Night,
                         modifier = Modifier.align(Alignment.TopEnd).size(18.dp).clip(RoundedCornerShape(5.dp)).background(tint))
                 }
-                Text(champ.name, fontSize = 10.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(champ.name, fontSize = 10.sp, lineHeight = 13.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -867,7 +869,7 @@ private fun SearchField(value: String, onValue: (String) -> Unit, placeholder: S
 private fun Section(title: String, tint: Color = Gold, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).border(1.dp, tint.copy(alpha = .38f), Shape).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Black, color = tint)
+        Text(title, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Black, color = tint)
         content()
     }
 }
