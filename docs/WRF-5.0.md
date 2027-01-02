@@ -63,3 +63,11 @@ The app does not claim these features or simulate recommendations.
   show a labelled unavailable icon instead of an unrelated image.
 - The alpha is still an isolated preview, pending hardware confirmation and
   engine/HUD/personalization/Live Sync feature parity. Stable WRF is unaffected.
+
+## Alpha 3 — light swipes
+- Slow horizontal drags use the smaller of 6% of the pager width and 18 dp
+  after Android touch slop. The landscape rail is excluded from the width.
+  The existing native pager still handles velocity, direction and settling.
+- Exercise 32 dp slow swipes both ways, a 36 dp flick, a 14 dp slow nudge,
+  diagonal list scrolling, and a 32 dp landscape swipe into the draft.
+  Keep the long-press swap and picker checks. No changes to stable WRF.

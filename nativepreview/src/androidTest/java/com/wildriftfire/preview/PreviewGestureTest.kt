@@ -31,22 +31,41 @@ class PreviewGestureTest {
         rule.onNodeWithText("Champion library").assertIsDisplayed()
     }
 
-    @Test fun deliberateShortSwipeCommitsAndSmallSlowDragCancels() {
+    private fun dragFromCenter(dp: Int, duration: Long = 650) {
+        val distance = dp * rule.activity.resources.displayMetrics.density
+        rule.onNodeWithTag("nativePager").performTouchInput {
+            swipe(center, center + Offset(distance, 0f), durationMillis = duration)
+        }
+    }
+
+    @Test fun lightSlowSwipesAdvanceOnePageInBothDirections() {
         rule.waitUntil(20000) { rule.onAllNodesWithTag("nativePager").fetchSemanticsNodes().isNotEmpty() }
-        // Deliberate slow 37%-width drag, beginning inside the champion cards.
-        rule.onNodeWithTag("nativePager").performTouchInput {
-            swipeLeft(startX = width * .72f, endX = width * .35f, durationMillis = 700)
-        }
+        dragFromCenter(-32)
         rule.onNodeWithText("Draft arena").assertIsDisplayed()
-        // A very small, slow reverse gesture should return, not accidentally navigate.
-        rule.onNodeWithTag("nativePager").performTouchInput {
-            swipeRight(startX = width * .40f, endX = width * .50f, durationMillis = 650)
-        }
-        rule.onNodeWithText("Draft arena").assertIsDisplayed()
-        rule.onNodeWithTag("nativePager").performTouchInput {
-            swipeLeft(startX = width * .75f, endX = width * .42f, durationMillis = 100)
-        }
+        dragFromCenter(-32)
         rule.onNodeWithText("Tier list").assertIsDisplayed()
+        dragFromCenter(32)
+        rule.onNodeWithText("Draft arena").assertIsDisplayed()
+        dragFromCenter(32)
+        rule.onNodeWithText("Champion library").assertIsDisplayed()
+    }
+
+    @Test fun shortFlickCommitsButSlowNudgeCancels() {
+        rule.waitUntil(20000) { rule.onAllNodesWithTag("nativePager").fetchSemanticsNodes().isNotEmpty() }
+        dragFromCenter(-36, 90)
+        rule.onNodeWithText("Draft arena").assertIsDisplayed()
+        dragFromCenter(14)
+        rule.onNodeWithText("Draft").assertIsSelected()
+        rule.onNodeWithText("Draft arena").assertIsDisplayed()
+    }
+
+    @Test fun diagonalVerticalScrollStaysInGuides() {
+        rule.waitUntil(20000) { rule.onAllNodesWithText("Champion library").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("nativePager").performTouchInput {
+            swipe(Offset(width * .60f, height * .77f), Offset(width * .46f, height * .23f), 420)
+        }
+        rule.onNodeWithText("Guides").assertIsSelected()
+        rule.onNodeWithText("Champion library").assertIsNotDisplayed()
     }
 
     @Test fun holdAndDragSwapsAnAllySlotWithoutNavigating() {
@@ -89,7 +108,9 @@ class PreviewGestureTest {
                 rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         }
         try {
-            rule.onNodeWithText("Draft", substring = false).performClick()
+            // Same short drag in the much wider landscape pager.
+            dragFromCenter(-32)
+            rule.onNodeWithText("Draft").assertIsSelected()
             rule.onNodeWithTag("draftScroll").performScrollToNode(hasContentDescription("ally Baron empty"))
             rule.onNodeWithContentDescription("ally Baron empty").performClick()
             val initial = rule.onNodeWithTag("pickerGrid").fetchSemanticsNode().boundsInRoot

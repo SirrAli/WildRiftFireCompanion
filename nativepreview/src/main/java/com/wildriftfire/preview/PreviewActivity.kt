@@ -176,19 +176,20 @@ private fun Preview(catalog: Catalog) {
     var search by rememberSaveable { mutableStateOf("") }
     var resetConfirm by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
-    val fling = PagerDefaults.flingBehavior(
-        state = pager,
-        // A deliberate slow drag need only travel 24% of a page. Fast flicks
-        // are handled by native velocity tracking and can advance one page.
-        snapPositionalThreshold = .24f,
-        snapAnimationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium)
-    )
     BoxWithConstraints(Modifier.fillMaxSize().background(
         Brush.verticalGradient(listOf(Color(0xFF14313D), Night, Night))
     )) {
         val wide = maxWidth >= 600.dp && maxWidth > maxHeight
         val compactHeight = maxHeight < 420.dp
+        // This is the distance after the system touch slop, not a second
+        // gesture detector. Keep the same light reach on larger screens.
+        val pageWidth = if (wide) maxWidth - RailWidth else maxWidth
+        val fling = PagerDefaults.flingBehavior(
+            state = pager,
+            snapPositionalThreshold = minOf(.06f, 18f / pageWidth.value),
+            snapAnimationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium)
+        )
         Column(Modifier.fillMaxSize()) {
             if (!compactHeight) BrandHeader(catalog.patch)
             Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -295,7 +296,7 @@ private fun BrandHeader(patch: String) {
             Text("WRF COMPANION", color = Gold, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = .6.sp)
             Text("Patch $patch · Offline preview", color = Muted, fontSize = 11.sp)
         }
-        Text("5.0 α2", color = Mint, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+        Text("5.0 α3", color = Mint, fontWeight = FontWeight.Bold, fontSize = 11.sp,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Mint.copy(alpha = .10f))
                 .padding(horizontal = 10.dp, vertical = 7.dp))
     }
@@ -329,10 +330,12 @@ private fun NavigationBarContent(pager: PagerState, navigate: (Int) -> Unit) {
     }
 }
 
+private val RailWidth = 74.dp
+
 @Composable
 private fun NavigationRailContent(pager: PagerState, navigate: (Int) -> Unit) {
     // The rail replaces the bottom bar in landscape to reserve vertical space.
-    Column(Modifier.width(74.dp).fillMaxHeight().background(Panel).padding(5.dp),
+    Column(Modifier.width(RailWidth).fillMaxHeight().background(Panel).padding(5.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         tabNames.forEachIndexed { index, name ->
             val active = pager.currentPage == index
