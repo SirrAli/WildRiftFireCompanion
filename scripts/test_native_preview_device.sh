@@ -49,16 +49,40 @@ adb shell settings put global transition_animation_scale 1
 adb shell settings put global animator_duration_scale 1
 gradle :nativepreview:connectedDebugAndroidTest --stacktrace
 mkdir -p nativepreview/build/device-qa
+# connectedDebugAndroidTest uninstalls the application and its test APK when
+# finished. Reinstall the verified build before taking visual QA screenshots.
+adb pull /data/local/tmp/wrf-landscape-picker.png nativepreview/build/device-qa/landscape-picker.png
+adb install -r nativepreview/build/outputs/apk/debug/nativepreview-debug.apk | tee /tmp/wrf-preview-install.log
+grep -Fx Success /tmp/wrf-preview-install.log
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
+adb shell wm size 1080x2400
+adb shell wm density 420
 adb shell am force-stop com.wildriftfire.companion.preview
-adb shell am start -W -n com.wildriftfire.companion.preview/com.wildriftfire.preview.PreviewActivity
-sleep 4
-adb exec-out screencap -p > nativepreview/build/device-qa/guides.png
-# Touch starts well inside screen bounds and away from the Android back edge.
-size=$(adb shell wm size | tail -1 | tr -d '\r' | awk '{print $NF}')
-width=${size%x*}; height=${size#*x}
-adb shell input swipe "$((width*80/100))" "$((height*54/100))" "$((width*15/100))" "$((height*54/100))" 320
-sleep 2
-adb exec-out screencap -p > nativepreview/build/device-qa/draft.png
-adb shell input swipe "$((width*80/100))" "$((height*54/100))" "$((width*15/100))" "$((height*54/100))" 320
-sleep 2
-adb exec-out screencap -p > nativepreview/build/device-qa/tiers.png
+adb shell am start -W -n com.wildriftfire.companion.preview/com.wildriftfire.preview.PreviewActivity | tee /tmp/wrf-preview-start.log
+grep -F 'Status: ok' /tmp/wrf-preview-start.log
+snapshot() {
+  local name="$1" expected="$2"
+  # Confirm the expected screen is really foregrounded before any screenshot.
+  # A launcher screenshot, crash or failed swipe must make the job fail.
+  for _ in $(seq 1 8); do
+    if adb shell uiautomator dump /data/local/tmp/wrf-qa.xml >/dev/null 2>&1 &&
+       adb shell cat /data/local/tmp/wrf-qa.xml | grep -F "$expected" >/dev/null; then
+      adb exec-out screencap -p > "nativepreview/build/device-qa/$name.png"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Expected screen not visible: $expected"
+  adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' || true
+  return 1
+}
+sleep 3
+snapshot guides 'Champion library'
+# Touch starts inside the champion content and away from the system back edge.
+adb shell input swipe 864 1296 162 1296 320
+sleep 1
+snapshot draft 'Draft arena'
+adb shell input swipe 864 1296 162 1296 320
+sleep 1
+snapshot tiers 'Tier list'

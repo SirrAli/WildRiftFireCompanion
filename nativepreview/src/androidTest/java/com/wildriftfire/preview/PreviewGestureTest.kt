@@ -1,6 +1,7 @@
 package com.wildriftfire.preview
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.pm.ActivityInfo
@@ -48,6 +49,27 @@ class PreviewGestureTest {
         rule.onNodeWithText("Tier list").assertIsDisplayed()
     }
 
+    @Test fun holdAndDragSwapsAnAllySlotWithoutNavigating() {
+        rule.waitUntil(20000) { rule.onAllNodesWithTag("nativePager").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Draft", substring = false).performClick()
+        rule.onNodeWithTag("draftScroll").performScrollToNode(hasContentDescription("ally Baron empty"))
+        rule.onNodeWithContentDescription("ally Baron empty").performClick()
+        rule.onNodeWithTag("pickerSearch").performTextReplacement("Aatrox")
+        rule.onNodeWithTag("pick-aatrox").performClick()
+        rule.onNodeWithText("Done").performClick()
+        val row = rule.onNodeWithTag("slots-ALLY")
+        row.performTouchInput {
+            down(Offset(width * .125f, height * .35f))
+            advanceEventTime(850)
+            moveTo(Offset(width * .375f, height * .35f), delayMillis = 150)
+            up()
+        }
+        rule.onNodeWithContentDescription("ally Jungle Aatrox").assertIsDisplayed()
+        rule.onNodeWithContentDescription("ally Baron empty").assertIsDisplayed()
+        // The hold gesture must not advance the horizontal pager.
+        rule.onNodeWithTag("draftScroll").assertIsDisplayed()
+    }
+
     @Test fun preparedRemoteItemAssetsDecodeOffline() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         for (file in listOf("ddragon_3036.png", "ddragon_2501.png")) {
@@ -79,6 +101,14 @@ class PreviewGestureTest {
             rule.onNodeWithText("4/4 selected").assertIsDisplayed()
             val filled = rule.onNodeWithTag("pickerGrid").fetchSemanticsNode().boundsInRoot
             assertEquals(initial.height, filled.height, 2f)
+            // The file lives under the emulator shell, not the app sandbox,
+            // so AGP's post-test uninstall cannot erase the visual evidence.
+            rule.waitForIdle()
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                    "screencap -p /data/local/tmp/wrf-landscape-picker.png"
+                )
+            ).use { it.readBytes() }
             rule.onNodeWithText("Enemy Team", substring = false).performClick()
             rule.onNodeWithText("0/5 selected").assertIsDisplayed()
             rule.onNodeWithText("Ally Team", substring = false).performClick()
