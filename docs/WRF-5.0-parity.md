@@ -8,11 +8,11 @@ The action inventory below is a regression checklist, not a claim of completion.
 | Area | Alpha 5 implementation | Still to verify / migrate |
 |---|---|---|
 | Native navigation | unchanged alpha 4 pager and thresholds | keep all gesture regressions; real device frame timings |
-| Guides | lane filters, favorites, base/personalized/on-hit/custom slots, ability reference, engine matchup cards & situational rune advice | exact source/ability coverage, contextual item swap previews, guide source links, verified-only and all sorting choices, persistent per-lane modes |
+| Guides | lane filters, favorites, verified filter, tier/win/name sorting, base/personalized/on-hit/custom slots, ability reference, engine matchup cards & situational rune advice | exact source/ability coverage, contextual item swap previews, guide source links, remaining sorting choices, persistent per-lane modes |
 | Draft | shared session, both teams, picker switching and explicit Done, long-hold swapping, own Auto, manual threats, fed enemies, pool-only, exclusions, team needs, partner spell, same engine, bans/damage/gameplan/rune explanations, inventory recommendations | remaining picker sort/history, clear-team, match/strategy locks, manual spare swaps and core order editing, focus mode, full UI regression against stable |
 | HUD | user-started reference and interactive shared-session native Draft HUD | real-game overlay keyboard/orientation/drag, quick settings tile, all stable minimized/expanded/layout/pin behavior |
 | Stats | brackets, roles, search, sort win/pick/ban/name/lane, multi-champion comparison and recorded history | complete daily/live history merge and all edge cases |
-| Items / Runes / Tiers / Patch | offline lookup, tier and lane views, notes | category/tier modes, detailed descriptions and Damage Lab, patch filter controls |
+| Items / Runes / Tiers / Patch | offline lookup, tier/category modes, descriptions, tier search and lane views, notes, engine Damage Lab | full item and rune inspector actions, patch filter controls, lab custom-core editing |
 | Sync | validated manual HTTPS data-only sync, atomic local cache | auto-sync schedule and live stats, offline retention and recovery, signed update contract |
 | Upgrade | isolated debug preview; stable unaffected | migrate existing local preferences, signature/release process, backup/rollback, security and performance review |
 

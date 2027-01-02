@@ -23,6 +23,12 @@ return function computeNativeDraft(database, request) {
   state.poolOnly = q.poolOnly === true;
   state.teamFitNeed = normalizeTeamFitNeed(q.teamNeed);
   if (q.operation === 'purchase') return JSON.stringify(purchasePlan(q.planned, q.owned));
+  if (q.operation === 'lab') {
+    const count = Math.max(1,Math.min(5,Number(q.count)||3));
+    const paths = Array.isArray(q.paths) ? q.paths.slice(0,5) : [];
+    return JSON.stringify({rows:paths.map(([label,ids])=>({label,
+      result:Array.isArray(ids)&&ids.length>=count?labSimulate(ids.slice(0,count),q.values||{}):null}))});
+  }
   state.adcPlaystyle = q.mode === 'personalized' ? {...DEFAULT_ADC_PLAYSTYLE, ...q.profile, enabled: true} : null;
   state.loadoutModes = {};
   state.customBuilds = q.customBuilds || {};
@@ -83,6 +89,7 @@ return function computeNativeDraft(database, request) {
       new Set(result.threats),split,{myRole:q.lane,directLaneOpp:result.directLaneOpp,botPartnerOpp:result.botPartnerOpp}) : [],
     allySpell: result.allyPartnerSpell || '',
     purchase: purchasePlan(planned,q.owned),
+    labPaths:result.champ?labPaths(result):[], labFields:LAB_FIELDS,
     purchaseHints: Object.fromEntries([...planned,result.bootT2,result.bootT3].filter(Boolean).map(n=>[n,getShopItemHint(n)])),
     runeSwaps: result.runeSwaps || [],
     partners: (result.bestPartners || []).map(p => ({name:p.champ.name, id:p.champ.slug, reason:p.reason, tag:p.shortTag})),

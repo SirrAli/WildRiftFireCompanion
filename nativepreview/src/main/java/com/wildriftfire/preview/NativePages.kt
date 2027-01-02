@@ -37,49 +37,103 @@ private fun Heading(title: String, subtitle: String) {
 @Composable
 internal fun ItemsPage(catalog: Catalog) {
     var query by rememberSaveable { mutableStateOf("") }
-    val data = remember(catalog, query) { catalog.root.optJSONArray("items").rows()
-        .filter { listOf(it.optString("name"), it.optString("category"), it.optString("stats")).any { t -> t.contains(query.trim(), true) } }
-        .sortedBy { it.optString("name") } }
+    var tierMode by rememberSaveable { mutableStateOf(false) }
+    var category by rememberSaveable { mutableStateOf("All") }
+    val categories = if (tierMode) listOf("All","Fighter","Assassin","Marksman","Magic","Defense","Support","Boots")
+        else listOf("All","Marksman","Physical","Magic","Defense","Support","Boots","Active")
+    val data = remember(catalog, query, tierMode, category) { catalog.root.optJSONArray("items").rows()
+        .filter { it ->
+            val matches = listOf(it.optString("name"), it.optString("category"), it.optString("stats"),it.optString("passive")).any { t -> t.contains(query.trim(), true) }
+            val categoryMatch = category == "All" || if (tierMode) category in it.optJSONArray("wrfCats").texts()
+                else if(category=="Active") it.optBoolean("active") else it.optString("category")==category
+            matches && categoryMatch && (!tierMode || it.optString("tier").isNotBlank())
+        }.sortedBy { it.optString("name") }.let { if(tierMode) it.sortedBy { i -> listOf("S","A","B","C","D").indexOf(i.optString("tier")) } else it } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        item { Heading("Items library", "${data.size} items · Patch ${catalog.patch}"); SearchField(query, { query = it }, "Search items", "itemSearch") }
-        items(data, key = { it.getString("name") }) { row ->
-            val name = row.getString("name")
-            Section(name) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AssetIcon(catalog.itemIcons[name].orEmpty(), name, Modifier.size(52.dp), 10)
-                    Column(Modifier.weight(1f)) {
-                        Text(listOf(row.optString("category"), row.optString("tier").takeIf { it.isNotBlank() }?.let { "$it tier" }, "${row.optInt("cost")} gold").filterNotNull().joinToString(" · "), fontSize = 12.sp, color = Gold)
-                        Text(row.optString("stats"), color = Ink)
+        item {
+            Heading("Items library", "${data.size} items · Patch ${catalog.patch}")
+            SearchField(query, { query = it }, "Search items", "itemSearch")
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                FilterChip(!tierMode,{ tierMode=false;category="All" },{ Text("Encyclopedia") })
+                FilterChip(tierMode,{ tierMode=true;category="All" },{ Text("Tier list") })
+            }
+            categories.chunked(3).forEach { group -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                group.forEach { c -> FilterChip(category==c,{category=c},{Text(c,fontSize=11.sp)}) }
+            } }
+        }
+        if(data.isEmpty()) item { Text("No matching items",color=Muted) }
+        val groups = if (tierMode) data.groupBy { it.optString("tier") } else mapOf("" to data)
+        groups.forEach { (tier,rows) ->
+            if(tier.isNotBlank()) item {
+                Text("$tier tier",color=Gold,fontWeight=FontWeight.Bold)
+                Text(catalog.root.optJSONObject("itemTierInfo")?.optString(tier).orEmpty(),color=Muted,fontSize=12.sp)
+            }
+            items(rows, key = { it.getString("name") }) { row ->
+                val name = row.getString("name")
+                Section(name) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AssetIcon(catalog.itemIcons[name].orEmpty(), name, Modifier.size(52.dp), 10)
+                        Column(Modifier.weight(1f)) {
+                            Text(listOf(row.optString("category"), row.optString("tier").takeIf { it.isNotBlank() }?.let { "$it tier" }, "${row.optInt("cost")} gold").filterNotNull().joinToString(" · "), fontSize = 12.sp, color = Gold)
+                            Text(row.optString("stats"), color = Ink)
+                        }
                     }
+                    Text(row.optString("passive"), color = Muted, fontSize = 13.sp)
                 }
-                Text(row.optString("passive"), color = Muted, fontSize = 13.sp)
             }
         }
     }
 }
 
+private data class RuneEntry(val name:String,val tree:String,val description:String,val cooldown:String,val tier:String)
+
 @Composable
 internal fun RunesPage(catalog: Catalog) {
     var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("All") }
     val runes = catalog.root.optJSONObject("runes")
     val trees = runes?.optJSONObject("trees")
     val treeNames = remember(catalog) { trees?.keys()?.asSequence()?.toList().orEmpty() }
+    val entries = remember(catalog) {
+        val tiers = catalog.root.optJSONObject("runeTiers")
+        val tierMap = tiers?.keys()?.asSequence()?.flatMap { key -> tiers?.optJSONArray(key).texts().asSequence().map { it to key } }?.toMap().orEmpty()
+        val keystones = runes?.optJSONArray("keystones").rows().map { r ->
+            val n=r.optString("name")
+            RuneEntry(n,"Keystone",r.optString("desc"),r.optString("cd"),tierMap[n]?:"B")
+        }
+        val minors = treeNames.flatMap { tree ->
+            val array=trees?.optJSONArray(tree)
+            (0 until (array?.length() ?: 0)).flatMap { array?.optJSONArray(it).texts() }.map { entry ->
+                val name=entry.substringBefore(" (").trim()
+                RuneEntry(name,tree,entry.substringAfter("(",entry).removeSuffix(")"),"",tierMap[name]?:"B")
+            }
+        }
+        (keystones+minors).distinctBy { it.name }.sortedBy { it.name }
+    }
+    val filtered = entries.filter { r ->
+        (category=="All" || category==r.tree || (category=="Minor" && r.tree!="Keystone")) &&
+            listOf(r.name,r.tree,r.description).any { it.contains(query,true) }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        item { Heading("Runes & spells", "Patch ${catalog.patch}"); SearchField(query, { query = it }, "Search runes or spells", "runeSearch") }
-        items(runes?.optJSONArray("keystones").rows().filter { it.toString().contains(query, true) }) { row ->
-            Section(row.optString("name")) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AssetIcon(Catalog.runeIcon(row.optString("name")), row.optString("name"), Modifier.size(46.dp), 10)
-                    Column { Text(row.optString("cd"), color = Gold); Text(row.optString("desc"), color = Ink, fontSize = 13.sp) }
+        item {
+            Heading("Runes & spells", "Patch ${catalog.patch}")
+            SearchField(query, { query = it }, "Search runes or spells", "runeSearch")
+            (listOf("All","Keystone","Minor")+treeNames+listOf("Spells")).chunked(3).forEach { group ->
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) { group.forEach { c -> FilterChip(category==c,{category=c},{Text(c,fontSize=11.sp)}) } }
+            }
+        }
+        if(category!="Spells") listOf("S","A","B","C","D").forEach { tier ->
+            val group=filtered.filter { it.tier==tier }
+            if(group.isNotEmpty()) item { Text("$tier Tier runes",color=Gold,fontWeight=FontWeight.Bold); Text(catalog.root.optJSONObject("runeTierInfo")?.optString(tier).orEmpty(),color=Muted,fontSize=12.sp) }
+            items(group, key={it.name}) { r ->
+                Section(r.name) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
+                        AssetIcon(Catalog.runeIcon(r.name),r.name,Modifier.size(44.dp),10)
+                        Column { Text(listOf(r.tree,r.cooldown).filter(String::isNotBlank).joinToString(" · "),color=Gold,fontSize=12.sp); Text(r.description,color=Ink,fontSize=13.sp) }
+                    }
                 }
             }
         }
-        treeNames.forEach { tree ->
-            val array = trees?.optJSONArray(tree)
-            val entries = (0 until (array?.length() ?: 0)).flatMap { array?.optJSONArray(it).texts() }.filter { it.contains(query, true) || tree.contains(query, true) }
-            if (entries.isNotEmpty()) item { Section(tree) { entries.forEach { Text(it, color = Ink, fontSize = 13.sp) } } }
-        }
-        items(catalog.root.optJSONArray("spells").rows().filter { it.toString().contains(query, true) }) { row ->
+        if(category=="All" || category=="Spells") items(catalog.root.optJSONArray("spells").rows().filter { it.toString().contains(query, true) }) { row ->
             Section(row.optString("name"), Mint) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     AssetIcon(Catalog.spellIcon(row.optString("name")), row.optString("name"), Modifier.size(46.dp), 10)
@@ -390,6 +444,7 @@ private fun CounterResult(catalog: Catalog, session: DraftSession, data: JSONObj
     }
     val plan = data.optJSONArray("gameplan").texts()
     if (plan.isNotEmpty()) { Text("Tactical gameplan", color = Gold, fontWeight = FontWeight.Bold); plan.forEach { Text(it, color = Ink, fontSize = 12.sp) } }
+    DamageLab(catalog, session, data)
     val partners = data.optJSONArray("partners").rows()
     if (partners.isNotEmpty()) {
         Text("Best bot partners", color = Gold)
@@ -490,6 +545,61 @@ internal fun AbilitiesPanel(champion: Champion) {
             Text(selected.optString(1), color = Gold, fontWeight = FontWeight.Bold)
             Text(selected.optString(2), color = Ink, fontSize = 13.sp)
             Text("Bundled ability reference", color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun DamageLab(catalog: Catalog, session: DraftSession, data: JSONObject) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val context=LocalContext.current
+    OutlinedButton(onClick={open=!open},modifier=Modifier.fillMaxWidth()) { Text(if(open) "Close Damage Lab" else "Damage Lab") }
+    if(!open) return
+    val fields=remember(data) { data.optJSONArray("labFields")?.let { a -> (0 until a.length()).mapNotNull(a::optJSONArray) }.orEmpty() }
+    var count by rememberSaveable { mutableIntStateOf(3) }
+    var melee by rememberSaveable { mutableStateOf(false) }
+    var values by remember(data) { mutableStateOf(fields.associate { it.optString(0) to it.optString(2) }) }
+    var result by remember(data,count,melee,values) { mutableStateOf<JSONObject?>(null) }
+    var busy by remember(data,count,melee,values) { mutableStateOf(false) }
+    var error by remember(data,count,melee,values) { mutableStateOf(false) }
+    Text("Training model · single target, not a live game result.",color=Muted,fontSize=12.sp)
+    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        (1..5).forEach { n -> FilterChip(count==n,{count=n},{Text("$n")},modifier=Modifier.weight(1f)) }
+    }
+    Row(verticalAlignment=Alignment.CenterVertically) { Switch(melee,{melee=it}); Text("Melee model",color=Ink,modifier=Modifier.padding(start=8.dp)) }
+    fields.chunked(2).forEach { group -> Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        group.forEach { field ->
+            val id=field.optString(0)
+            OutlinedTextField(value=values[id].orEmpty(),onValueChange={ v -> if(v.length<=10) values=values+(id to v) },
+                label={Text(field.optString(1),fontSize=11.sp)},singleLine=true,modifier=Modifier.weight(1f),
+                keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Decimal))
+        }
+    } }
+    key(data,count,melee,values) {
+        val scope=rememberCoroutineScope()
+        Button(enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={
+            busy=true;error=false
+            scope.launch {
+                try {
+                    val q=NativeEngine.request(session).put("operation","lab").put("count",count)
+                        .put("paths",data.optJSONArray("labPaths")).put("values",JSONObject(values).put("melee",melee))
+                    result=NativeEngine.execute(context,catalog.raw,q)
+                } catch(e:CancellationException){throw e}
+                catch(e:Exception){error=true}
+                finally{busy=false}
+            }
+        }) { Text(if(busy) "Modeling…" else "Compare damage") }
+    }
+    if(error) Text("Damage Lab unavailable.",color=Rose)
+    result?.optJSONArray("rows").rows().forEach { row ->
+        Text(row.optString("label"),color=Gold,fontWeight=FontWeight.Bold)
+        val r=row.optJSONObject("result")
+        if(r==null) Text("Not enough compatible items for this model.",color=Muted,fontSize=12.sp)
+        else {
+            if(r.optBoolean("stale")) Text("Patch changed · affected passives disabled.",color=Rose,fontSize=11.sp)
+            Text(r.optJSONArray("names").texts().joinToString(" · "),color=Muted,fontSize=11.sp)
+            Text("Damage ${r.optDouble("damage").toInt()} · DPS ${r.optDouble("dps").toInt()} · ${r.optInt("hits")} hits · ${r.optInt("cost")}g",color=Ink,fontSize=12.sp)
+            Text("Physical EHP ${r.optDouble("physicalEhp").toInt()} · Magic EHP ${r.optDouble("magicEhp").toInt()}",color=Muted,fontSize=12.sp)
         }
     }
 }

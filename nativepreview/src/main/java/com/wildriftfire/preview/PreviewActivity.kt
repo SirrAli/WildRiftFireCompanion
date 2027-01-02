@@ -393,8 +393,11 @@ private fun Guides(catalog: Catalog, query: String, lane: String?, onQuery: (Str
     var favorites by remember { mutableStateOf(NativePreferences.favorites(context)) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var verifiedOnly by rememberSaveable { mutableStateOf(false) }
-    val champions = remember(catalog, query, lane, favorites, favoritesOnly, verifiedOnly) {
-        catalog.search(query, lane).filter { (!favoritesOnly || it.id in favorites) && (!verifiedOnly || it.verified) }
+    var sort by rememberSaveable { mutableStateOf("tier") }
+    val champions = remember(catalog, query, lane, favorites, favoritesOnly, verifiedOnly,sort) {
+        catalog.search(query, lane).filter { (!favoritesOnly || it.id in favorites) && (!verifiedOnly || it.verified) }.let { list ->
+            when(sort) { "name" -> list.sortedBy { it.name }; "win" -> list.sortedByDescending { it.winRates[lane ?: it.roles.first()] ?: -1.0 }; else -> list }
+        }
     }
     val scroll = rememberLazyGridState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -412,6 +415,9 @@ private fun Guides(catalog: Catalog, query: String, lane: String?, onQuery: (Str
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text("Favorites (${favorites.size})") })
                         FilterChip(selected = verifiedOnly, onClick = { verifiedOnly = !verifiedOnly }, label = { Text("Verified only") })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("tier" to "Tier","win" to "Win rate","name" to "Name").forEach { (id,label) -> FilterChip(sort==id,{sort=id},{Text(label)}) }
                     }
                 }
             }
@@ -558,7 +564,8 @@ private fun GuideDetail(catalog: Catalog, champion: Champion, lane: String?, onL
 @Composable
 private fun Tiers(catalog: Catalog, onOpen: (Champion) -> Unit) {
     var lane by rememberSaveable { mutableStateOf<String?>(null) }
-    val sorted = remember(catalog, lane) { catalog.search("", lane) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val sorted = remember(catalog, lane, query) { catalog.search(query, lane) }
     LazyVerticalGrid(columns = GridCells.Adaptive(76.dp), modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -566,6 +573,7 @@ private fun Tiers(catalog: Catalog, onOpen: (Champion) -> Unit) {
             Column {
                 Text("Tier list", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Ink)
                 Text("Patch ${catalog.patch} · Bundled rankings", color = Muted, fontSize = 12.sp)
+                SearchField(query,{query=it},"Search tier list")
                 LaneSelector(lane, { lane = it }, true)
             }
         }

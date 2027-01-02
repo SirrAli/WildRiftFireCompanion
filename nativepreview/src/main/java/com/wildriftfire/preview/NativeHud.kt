@@ -158,7 +158,7 @@ class NativeHudService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             PixelFormat.TRANSLUCENT).apply {
                 gravity = Gravity.TOP or Gravity.START; x = dp(8); y = dp(30)
                 softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                title = if (showingDraft) "WRF Draft HUD" else "WRF Reference HUD"
+                setTitle(if (showingDraft) "WRF Draft HUD" else "WRF Reference HUD")
             }
         toggle.setOnClickListener {
             expanded = !expanded
