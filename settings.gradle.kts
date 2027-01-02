@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "WildRiftFireCompanion"
 include(":app")
 include(":overlay")
+include(":nativepreview")
