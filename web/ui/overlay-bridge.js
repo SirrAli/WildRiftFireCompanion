@@ -257,8 +257,7 @@ window.onLiveRankStatsSynced = function (success, payloadOrMsg, silent) {
       }
       syncFlexLanesFromRankStats(parsed.byHeroId);
       renderChampionGrid();
-      if (state.activeTab === 'tierlist') renderChampionTierListTab();
-      if (state.activeTab === 'stats') renderStatsTab();
+      markTabsDirty('tierlist','stats');
       const gm = document.getElementById('guide-modal');
       if (gm && !gm.classList.contains('hidden') && state.activeModalChamp) {
         state._preserveGuideScroll = true;

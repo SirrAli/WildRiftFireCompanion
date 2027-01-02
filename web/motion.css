@@ -101,3 +101,31 @@ html[data-motion-swipe=on] body:not(.overlay-compact) main .tier-cells > button,
 html[data-motion-swipe=on] body:not(.overlay-compact) main #tier-list-body [data-action="open-guide"] {
   touch-action:pan-y pinch-zoom;
 }
+
+/* Mobile screen host. Long lists keep a native vertical scroll surface.
+   The active and adjacent screens already own compositor layers before input. */
+html.motion-shell body:not(.overlay-compact) {overflow:hidden; height:100dvh; padding-bottom:0!important;}
+html.motion-shell body:not(.overlay-compact) main {
+  position:fixed; inset:var(--shell-top,60px) 0 calc(var(--nav-h) + env(safe-area-inset-bottom,0px));
+  padding:0!important; margin:0!important; max-width:none; overflow:hidden; isolation:isolate;
+}
+html.motion-shell body:has(#app-header ~ main input[type="text"]:focus) main {bottom:0;}
+html.motion-shell main > section {
+  position:absolute; inset:0; width:100%; margin:0!important;
+  padding:14px 12px 32px!important; overflow-x:hidden; overflow-y:auto;
+  overscroll-behavior:contain; scrollbar-width:none; contain:layout paint;
+  background:#091322; transform-origin:center;
+}
+html.motion-shell[data-motion-swipe=on] main > section {touch-action:pan-y pinch-zoom;}
+html.motion-shell main > section::-webkit-scrollbar {display:none;}
+html.motion-shell main > #view-analyzer {padding-bottom:88px!important;}
+html.motion-shell main > section:not(.hidden),
+html.motion-shell main > section.motion-standby {will-change:transform;}
+html.motion-shell main > :is(.motion-dragging,.motion-preview,.motion-standby) {
+  position:absolute!important; inset:0!important; width:100%!important;
+  overflow-x:hidden!important; overflow-y:auto!important; visibility:visible!important;
+  background:#091322;
+}
+html.motion-shell main > .motion-standby {pointer-events:none!important;}
+html.motion-shell .motion-dragging,html.motion-shell .motion-preview {overscroll-behavior:none;}
+html.motion-shell #db-loading {margin:14px 12px;}

@@ -97,7 +97,7 @@ window.enterInGameFocusFromOverlay = function () {
     renderAnalyzerOutput(state.lastAnalysis, { scroll: false });
   }
   requestAnimationFrame(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    pageScrollTo({ top: 0, behavior: 'auto' });
   });
 };
 
@@ -121,14 +121,14 @@ function getDraftNavSections() {
     'draft-gameplan-section'
   ];
   const hdrOffset = getDraftHeaderOffset();
-  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const maxScroll = Math.max(0, pageMaxScroll());
   const raw = [];
   ids.forEach(id => {
     const el = document.getElementById(id);
     if (!el || el.offsetParent === null) return;
     const rect = el.getBoundingClientRect();
     if (rect.height < 12) return;
-    const absTop = rect.top + window.scrollY;
+    const absTop = rect.top + pageScrollY();
     const rawY = Math.max(0, Math.round(absTop - hdrOffset));
     const targetY = Math.min(maxScroll, rawY);
     raw.push({ id, el, absTop, rawY, targetY });
@@ -164,8 +164,8 @@ function syncDraftQuickNavState() {
   const upBtn = document.getElementById('btn-draft-nav-up');
   const dnBtn = document.getElementById('btn-draft-nav-down');
   const sections = getDraftNavSections();
-  const curY = window.scrollY;
-  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const curY = pageScrollY();
+  const maxScroll = Math.max(0, pageMaxScroll());
   const firstY = sections.length ? sections[0].targetY : 0;
   const lastY = sections.length ? Math.min(maxScroll, sections[sections.length - 1].targetY) : maxScroll;
   const atTop = curY <= firstY + 14;
@@ -196,13 +196,13 @@ function updateDraftQuickNavVisibility() {
 
 function scrollToDraftElement(targetEl) {
   if (!targetEl) {
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    pageScrollTo({ top: 0, behavior: 'auto' });
     return;
   }
   const hdrOffset = getDraftHeaderOffset();
-  const rectTop = targetEl.getBoundingClientRect().top + window.scrollY;
+  const rectTop = targetEl.getBoundingClientRect().top + pageScrollY();
   const destY = Math.max(0, Math.round(rectTop - hdrOffset));
-  window.scrollTo({ top: destY, behavior: 'auto' });
+  pageScrollTo({ top: destY, behavior: 'auto' });
   flashDraftSection(targetEl);
 }
 
@@ -210,10 +210,10 @@ function stepDraftSection(dir) {
   if (state.activeTab !== 'analyzer') switchTab('analyzer');
   const sections = getDraftNavSections();
   if (!sections.length) {
-    window.scrollTo({ top: dir < 0 ? 0 : document.documentElement.scrollHeight, behavior: 'auto' });
+    pageScrollTo({ top: dir < 0 ? 0 : pageMaxScroll(), behavior: 'auto' });
     return;
   }
-  const curY = Math.round(window.scrollY);
+  const curY = Math.round(pageScrollY());
   const tol = 14;
   let chosen = null;
   if (dir > 0) {
@@ -227,10 +227,10 @@ function stepDraftSection(dir) {
     }
   }
   if (chosen) {
-    window.scrollTo({ top: chosen.targetY, behavior: 'auto' });
+    pageScrollTo({ top: chosen.targetY, behavior: 'auto' });
     flashDraftSection(chosen.el);
   } else if (dir < 0 && curY > 4) {
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    pageScrollTo({ top: 0, behavior: 'auto' });
   }
   syncDraftQuickNavState();
 }
@@ -240,13 +240,13 @@ function jumpDraftBoundary(toBottom) {
   triggerHaptic('medium');
   const sections = getDraftNavSections();
   if (!toBottom) {
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    pageScrollTo({ top: 0, behavior: 'auto' });
     if (sections[0]) flashDraftSection(sections[0].el);
     showToast('▲ Top', 1000);
   } else {
     const last = sections.length ? sections[sections.length - 1] : null;
-    const destY = last ? last.targetY : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    window.scrollTo({ top: destY, behavior: 'auto' });
+    const destY = last ? last.targetY : Math.max(0, pageMaxScroll());
+    pageScrollTo({ top: destY, behavior: 'auto' });
     if (last) flashDraftSection(last.el);
     showToast('▼ Bottom', 1000);
   }
@@ -284,13 +284,14 @@ function bindDraftQuickNavStepper() {
   bindHold('btn-draft-nav-down', true);
 
   let scrollRaf = null;
-  window.addEventListener('scroll', () => {
+  document.addEventListener('scroll', e => {
+    if (pagePane() && e.target !== pagePane()) return;
     if (scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = null;
       syncDraftQuickNavState();
     });
-  }, { passive: true });
+  }, { passive: true, capture: true });
   window.addEventListener('resize', () => {
     updateDraftQuickNavVisibility();
   }, { passive: true });
@@ -769,9 +770,9 @@ function renderAnalyzerOutput(res, opts = {}) {
           : (scrollTarget === 'gameplan'
               ? (document.getElementById('draft-gameplan-section') || out)
               : out);
-        const rectTop = targetEl.getBoundingClientRect().top + window.scrollY;
+        const rectTop = targetEl.getBoundingClientRect().top + pageScrollY();
         const gap = hdrH > 0 ? 12 : 8;
-        window.scrollTo({ top: Math.max(0, Math.round(rectTop - hdrH - gap)), behavior: 'smooth' });
+        pageScrollTo({ top: Math.max(0, Math.round(rectTop - hdrH - gap)), behavior: 'smooth' });
       });
     });
   }

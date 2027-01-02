@@ -601,6 +601,7 @@ window.onWrfChampGuideSynced = function (ok, slug, payloadOrErr, silent) {
       window.AndroidBridge.saveLiveChampBuild(champ.slug, JSON.stringify(liveBuild));
     }
     renderChampionGrid();
+    markTabsDirty('tierlist');
     if (state.activeModalChamp && state.activeModalChamp.name === champ.name) {
       state._preserveGuideScroll = true;
       renderGuideModal();
@@ -755,6 +756,7 @@ window.onWrfBatchGuideProgress = function (done, total, batchJson, finished, sil
 
     if (uiChanged) {
       renderChampionGrid();
+      markTabsDirty('tierlist');
       if (modalTouched) {
         state._preserveGuideScroll = true;
         renderGuideModal();
@@ -832,11 +834,7 @@ window.onWrfLiveSynced = function (ok, payloadOrErr, silent) {
       }
       localStorage.setItem('wrf_live_overlay_last', String(Date.now()));
       renderChampionGrid();
-      if (state.activeTab === 'tierlist') renderChampionTierListTab();
-      if (state.activeTab === 'items') renderItemsSection();
-      if (state.activeTab === 'runes') renderRuneTierListTab();
-      if (state.activeTab === 'stats') renderStatsTab();
-      if (state.activeTab === 'meta') renderMetaTab();
+      markTabsDirty('tierlist','items','runes','stats','meta');
       if (state.lastAnalysis) refreshLiveAnalysisIfOpen();
       if (!silent) {
         const parts = [];

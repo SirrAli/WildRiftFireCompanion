@@ -18,7 +18,7 @@ async function initApp() {
         state.excludedCounters=new Set(d.excluded);state.poolOnly=d.poolOnly;
         renderDraftBoard();refreshLiveAnalysisIfOpen();
       }
-    }, prepare:()=>{}, scroll:tab=>tabScroll[tab]||0,
+    }, prepare:prepareTab, scroll:tab=>tabScroll[tab]||0,
     switch:(tab,swiped)=>switchTab(tab,swiped), haptic:()=>triggerHaptic(),
     modalIds:['app-splash','guide-modal','picker-modal','build-editor-modal','item-modal','link-drawer','choice-picker-modal']
   });
@@ -766,7 +766,7 @@ async function initApp() {
         setTimeout(closeAgain, 1450);
       }
     } else if (action === 'switch-tab') {
-      if (el.dataset.tab === state.activeTab) window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (el.dataset.tab === state.activeTab) pageScrollTo({ top: 0, behavior: 'smooth' });
       else switchTab(el.dataset.tab);
     } else if (action === 'set-lane-filter') {
       state.laneFilter = el.dataset.lane;

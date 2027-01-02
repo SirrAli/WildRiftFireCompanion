@@ -1,5 +1,7 @@
 function renderDraftBoard() {
   normalizeDraftAllies();
+  const progress=document.getElementById('draft-pick-progress');
+  if(progress) progress.textContent=state.enemies.filter(Boolean).length+' / 5 enemies';
   const roleBox = document.getElementById('my-role-selector');
   if (roleBox) {
     roleBox.innerHTML = ALL_ROLES.map(r => {

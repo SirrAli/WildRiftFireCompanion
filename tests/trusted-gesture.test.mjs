@@ -37,11 +37,12 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
   const [guide,draft,tiers]=isWrf?['guides','analyzer','tierlist']:['builds','draft','hero-tiers'];
   const dbName=isWrf?'master_wr_7.3g.json':'master_mlbb.json',db=fs.readFileSync(path.join(assets,dbName),'utf8');
   const page=fs.readFileSync(path.join(assets,isWrf?'wrf_companion.html':'mlbb_companion.html'),'utf8');
-  const offline='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\'; style-src \'unsafe-inline\'; img-src data:; font-src data:"><script>window.fetch=async url=>String(url).startsWith('+JSON.stringify(dbName)+')?{ok:true,json:async()=>('+db.replace(/</g,'\\u003c')+')}:{ok:false,status:404};</script>';
+  const offline='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\'; style-src \'unsafe-inline\'; img-src file: data:; font-src data:"><script>window.fetch=async url=>String(url).startsWith('+JSON.stringify(dbName)+')?{ok:true,json:async()=>('+db.replace(/</g,'\\u003c')+')}:{ok:false,status:404};</script>';
   const timing='<script>window.__touchFrames=[];window.addEventListener("pointermove",e=>{const started=performance.now(),ts=e.timeStamp;requestAnimationFrame(()=>{if(document.querySelector(".motion-dragging"))window.__touchFrames.push({handlerToFrame:Math.max(0,performance.now()-started),inputToFrame:Math.max(0,performance.now()-ts)});});},{capture:true,passive:true});</script>';
-  const exportTest='window.__gestureQA={switchTab,active:()=>'+(isWrf?'state.activeTab':'state.tab')+',computed:()=>!!state.lastAnalysis};';
+  const exportTest='window.__gestureQA={switchTab,active:()=>'+(isWrf?'state.activeTab':'state.tab')+',computed:()=>!!state.lastAnalysis,scrollY:()=>pageScrollY(),scrollTo:(y)=>pageScrollTo(0,y),pane:()=>Motion.paneMode()};';
   const end=page.lastIndexOf('})();');assert.ok(end>0);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'trusted-gesture-')),file=path.join(dir,'test.html');
+  fs.symlinkSync(path.join(assets,'icons'),path.join(dir,'icons'),'dir');
   fs.writeFileSync(file,(page.slice(0,end)+exportTest+page.slice(end)).replace('<head>',()=>'<head>'+offline+timing));
   let child;
   try{
@@ -62,9 +63,19 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
     };
     for(let i=0;i<100;i++){if(await evaluate('!!window.appStarted && !!window.__gestureQA'))break;await sleep(100);}
     assert.equal(await evaluate('!!window.appStarted && !!window.__gestureQA'),true);
-    await evaluate("document.getElementById('app-splash').style.display='none';__gestureQA.switchTab('"+tiers+"');scrollTo(0,0)");
+    await evaluate("document.getElementById('app-splash').style.display='none';__gestureQA.switchTab('"+tiers+"');__gestureQA.scrollTo(0)");
     await sleep(600);
     assert.equal(await evaluate('typeof PointerEvent'), 'function');
+    assert.equal(await evaluate('__gestureQA.pane()'),true,'persistent native scroll panes active');
+    assert.ok(await evaluate("getComputedStyle(document.getElementById('view-tierlist')).position==='absolute' && getComputedStyle(document.getElementById('view-tierlist')).overflowY==='auto'"));
+    const screenshot=async name=>{
+      if(!process.env.WRf_QA_SCREENSHOTS)return;
+      const dir=process.env.WRf_QA_SCREENSHOTS;
+      fs.mkdirSync(dir,{recursive:true});
+      const shot=await c('Page.captureScreenshot',{format:'png',fromSurface:true});
+      fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(shot.data,'base64'));
+    };
+    await screenshot('tiers');
     assert.ok(await evaluate("document.querySelectorAll('.motion-standby[aria-hidden=true]').length>=1"),'adjacent tab layout prewarmed');
     const active=()=>evaluate('__gestureQA.active()');
     const inspect=()=>evaluate("(()=>{const n=document.querySelector('.motion-preview');const current=document.getElementById('view-'+__gestureQA.active());return {preview:n?.id||'',inert:!!n?.inert,current:current.style.transform,next:n?.style.transform||'',active:__gestureQA.active()}})()");
@@ -72,6 +83,8 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
     // Start on a visible hero tile with space to swipe right to Draft.
     const tile=await evaluate("(()=>{const a=[...document.querySelectorAll('#view-"+tiers+" [data-action=\"open-guide\"]')].map(n=>n.getBoundingClientRect()).find(r=>(r.left+r.right)/2>28&&(r.left+r.right)/2<210&&r.top>150&&r.bottom<650&&r.width>25);if(!a)return null;return {x:(a.left+a.right)/2,y:(a.top+a.bottom)/2}})()");
     assert.ok(tile,'visible tier hero card');
+    // Keep an actual target node to prove we reuse the rendered DOM on landing.
+    await evaluate("window.__draftFirst=document.querySelector('#view-analyzer #my-role-selector button')");
     await touch('touchStart',tile.x,tile.y);
     await touch('touchMove',tile.x+10,tile.y);await sleep(35);
     const initial=await inspect();
@@ -82,8 +95,14 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
     await touch('touchMove',tile.x+115,tile.y);await sleep(70);
     const mid=await inspect();
     assert.equal(mid.preview,'view-'+draft);assert.equal(mid.inert,true);assert.ok(mid.current.includes('translate3d(')&&mid.next.includes('translate3d('));assert.equal(mid.active,tiers);
-    await touch('touchEnd');await sleep(230);assert.equal(await active(),draft);assert.equal(await evaluate('__gestureQA.computed()'),false);assert.equal((await inspect()).preview,'');
-    await evaluate("__gestureQA.switchTab('"+guide+"');scrollTo(0,0)");await sleep(400);
+    await screenshot('interactive-swiping');
+    await touch('touchEnd');await sleep(280);assert.equal(await active(),draft);
+    assert.ok(await evaluate("window.__draftFirst===document.querySelector('#view-analyzer #my-role-selector button')"),'draft not rebuilt on swipe');
+    await screenshot('draft');assert.equal(await evaluate('__gestureQA.computed()'),false);assert.equal((await inspect()).preview,'');
+    await evaluate("__gestureQA.switchTab('"+guide+"');__gestureQA.scrollTo(0)");await sleep(400);
+    const dimensions=await evaluate("(()=>{const c=document.querySelector('.champ-card'),tray=c.querySelector('.showcase-item-tray'),r=c.getBoundingClientRect();return {width:r.width,height:r.height,items:tray.children.length,overflow:tray.scrollWidth>tray.clientWidth+1,head:!!document.querySelector('.library-heading h2'),cta:!!c.querySelector('.showcase-guide')}})()");
+    assert.ok(dimensions.head&&dimensions.cta&&dimensions.width>300&&dimensions.height>200&&dimensions.items===6&&!dimensions.overflow,'new guide card, actions, six build slots fit phone');
+    await screenshot('guides');
     const card=await evaluate("(()=>{const r=document.querySelector('#view-"+guide+" .champ-card,#view-"+guide+" .hero-card').getBoundingClientRect();return {x:Math.min(300,r.right-24),y:Math.min(640,(r.top+r.bottom)/2)}})()");
     await touch('touchStart',card.x,card.y);await touch('touchMove',card.x-35,card.y);await touch('touchMove',card.x-165,card.y);await sleep(70);
     assert.equal((await inspect()).preview,'view-'+draft);
@@ -91,28 +110,34 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
     // Vertical pan must scroll but must not navigate or activate the card.
     await touch('touchStart',card.x,card.y);await touch('touchMove',card.x,card.y-30);await sleep(40);
     await touch('touchMove',card.x,card.y-170);await touch('touchEnd');await sleep(250);
-    assert.equal(await active(),guide);assert.ok(await evaluate('scrollY>0'),'ordinary vertical scrolling works');assert.equal(await evaluate("getComputedStyle(document.getElementById('guide-modal')).display==='none'"),true);
+    assert.equal(await active(),guide);assert.ok(await evaluate('__gestureQA.scrollY()>0'),'ordinary vertical scrolling works');assert.equal(await evaluate("getComputedStyle(document.getElementById('guide-modal')).display==='none'"),true);
     // A center-screen swipe after a vertical pan must be recognized and retain the original scroll.
     await sleep(300);
     await touch('touchStart',180,410);
-    const beforeY=await evaluate('scrollY');
+    const beforeY=await evaluate('__gestureQA.scrollY()');
     await touch('touchMove',168,410);await sleep(35);
     assert.equal((await inspect()).preview,'view-'+draft,'deep-scrolled center swipe');
-    assert.ok(Math.abs(await evaluate('scrollY')-beforeY)<=2,'document scroll retained while dragging');
+    assert.ok(Math.abs(await evaluate('__gestureQA.scrollY()')-beforeY)<=2,'document scroll retained while dragging');
     await touch('touchCancel');await sleep(120);
-    assert.ok(Math.abs(await evaluate('scrollY')-beforeY)<=2,'cancel restores deep scroll');
+    assert.ok(Math.abs(await evaluate('__gestureQA.scrollY()')-beforeY)<=2,'cancel restores deep scroll');
+    await touch('touchStart',240,410);await touch('touchMove',219,410);await touch('touchMove',100,410);await touch('touchEnd');await sleep(300);
+    assert.equal(await active(),draft);
+    await touch('touchStart',100,410);await touch('touchMove',120,410);await touch('touchMove',245,410);await touch('touchEnd');await sleep(300);
+    assert.equal(await active(),guide);
+    assert.ok(Math.abs(await evaluate('__gestureQA.scrollY()')-beforeY)<=3,'returning to Guides retains exact vertical position');
     // Rapid consecutive full swipes, no artificial wait for the previous fixed 260 ms timer.
-    await evaluate("scrollTo(0,0)");
+    await evaluate("__gestureQA.scrollTo(0)");
     for(const expected of [draft,tiers, 'items']){
       // Use the center of the main page, away from the filter strip and draft drag slots.
       const hit=await evaluate("(()=>{for(const y of [410,490,570,330,610]){const n=document.elementFromPoint(260,y);if(n?.closest('main')&&!n.closest('input,textarea,select,#enemy-slots,[data-ally-lane],[data-team-lane],[data-motion-ignore],.overflow-x-auto'))return y;}return null;})()");
       assert.ok(hit,'safe central swipe surface');
       await touch('touchStart',260,hit);await touch('touchMove',245,hit);
-      await touch('touchMove',125,hit);await touch('touchEnd');await sleep(230);
+      await touch('touchMove',125,hit);await touch('touchEnd');await sleep(280);
       assert.equal(await active(),expected,'rapid successive swipe');
     }
+    await screenshot('items');
     // Nested horizontal scrolling must remain native, even with pan-y on main.
-    await evaluate("__gestureQA.switchTab('"+guide+"');scrollTo(0,0);const f=document.querySelector('#lane-filters');f.lastElementChild.style.minWidth='550px';f.scrollLeft=0;");
+    await evaluate("__gestureQA.switchTab('"+guide+"');__gestureQA.scrollTo(0);const f=document.querySelector('#lane-filters');f.lastElementChild.style.minWidth='550px';f.scrollLeft=0;");
     await sleep(420);
     const filter=await evaluate("(()=>{const r=document.querySelector('#lane-filters').getBoundingClientRect();return {x:250,y:(r.top+r.bottom)/2}})()");
     await touch('touchStart',filter.x,filter.y);await touch('touchMove',filter.x-25,filter.y);await sleep(35);
