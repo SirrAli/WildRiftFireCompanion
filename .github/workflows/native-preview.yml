@@ -12,6 +12,9 @@ on:
       - 'build.gradle.kts'
       - 'scripts/test_native_preview_device.sh'
       - 'scripts/prepare_native_icons.py'
+      - 'scripts/native_engine_parity.mjs'
+      - 'scripts/load_engine.mjs'
+      - 'scripts/build_page.mjs'
   workflow_dispatch:
 permissions:
   contents: read

@@ -74,3 +74,18 @@ val prepareNativeEngine by tasks.registering {
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/nativeEngine"))
 tasks.named("preBuild").configure { dependsOn(prepareNativeEngine) }
+
+// Compare the Android runtime to the precise stable source/database included
+// in the current checkout, even after an independently merged Daily Sync.
+val prepareNativeParity by tasks.registering(Exec::class) {
+    val out = layout.buildDirectory.file("generated/nativeParity/wrf_engine_runtime_expected.json")
+    inputs.dir(rootProject.file("web/engine"))
+    inputs.file(rootProject.file("web/page.html"))
+    inputs.file(rootProject.file("app/src/main/assets/master_wr_7.3g.json"))
+    inputs.files(rootProject.file("scripts/native_engine_parity.mjs"), rootProject.file("scripts/load_engine.mjs"), rootProject.file("scripts/build_page.mjs"))
+    outputs.file(out)
+    workingDir(rootProject.projectDir)
+    commandLine("node", "scripts/native_engine_parity.mjs", out.get().asFile.absolutePath)
+}
+android.sourceSets["androidTest"].assets.srcDir(layout.buildDirectory.dir("generated/nativeParity"))
+tasks.named("preBuild").configure { dependsOn(prepareNativeParity) }

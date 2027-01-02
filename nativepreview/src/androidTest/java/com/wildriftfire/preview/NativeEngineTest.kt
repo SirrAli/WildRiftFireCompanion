@@ -21,10 +21,31 @@ class NativeEngineTest {
         assertEquals(2, result.getJSONArray("spellDetails").length())
         assertTrue(result.getJSONArray("threats").toString().contains("healing"))
         assertTrue(result.getJSONArray("picks").length() >= 3)
-        val expected = context.assets.open("wrf_engine_expected.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        val expected = InstrumentationRegistry.getInstrumentation().context.assets.open("wrf_engine_runtime_expected.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        assertEquals(org.json.JSONObject(db).getString("syncedAt"), expected.getString("syncedAt"))
         assertEquals(expected.getJSONArray("items").toString(), org.json.JSONArray(result.getJSONArray("items").rows().map { it.getString("item") }).toString())
         assertEquals(expected.getJSONArray("runes").toString(), result.getJSONArray("runes").toString())
         assertEquals(expected.getString("boot"), result.getString("boot"))
         assertEquals(expected.getJSONArray("picks").toString(), org.json.JSONArray(result.getJSONArray("picks").rows().map { it.getString("id") }).toString())
+    }
+
+    @Test fun nativeGuideModesAndCustomValidation() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = context.assets.open("master_wr_7.3g.json").bufferedReader().use { it.readText() }
+        val draft = Draft("Jungle", "kindred")
+        val guide = NativeEngine.execute(context,db,NativeEngine.request(draft,"onhit",emptySet(),emptySet()).put("operation","guide"))
+        assertEquals("onhit", guide.getString("mode"))
+        assertTrue(guide.getJSONArray("runes").toString().contains("Legend: Alacrity"))
+        assertTrue(guide.getJSONArray("items").toString().contains("Blade of the Ruined King"))
+        val normal = NativeEngine.execute(context,db,NativeEngine.request(Draft("Dragon","caitlyn"),"base",emptySet(),emptySet()).put("operation","guide"))
+        val runes = normal.getJSONArray("runes")
+        val record = org.json.JSONObject().put("core",normal.getJSONArray("items"))
+            .put("bootT2",normal.getString("boot")).put("bootT3",normal.getString("upgrade"))
+            .put("spells",normal.getJSONArray("spells")).put("skillOrder",normal.getString("skill"))
+            .put("runes",org.json.JSONObject().put("keystone",runes.getString(0)).put("primary",org.json.JSONArray(runes.texts().subList(1,4))).put("secondary",runes.getString(4)))
+        val req = NativeEngine.request(Draft("Dragon","caitlyn"),"base",emptySet(),emptySet()).put("operation","validateCustom").put("record",record)
+        assertTrue(NativeEngine.execute(context,db,req).getBoolean("valid"))
+        record.put("core",org.json.JSONArray(List(5){ "Infinity Edge" }))
+        assertFalse(NativeEngine.execute(context,db,req).getBoolean("valid"))
     }
 }
