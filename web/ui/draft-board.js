@@ -401,6 +401,7 @@ function renderDraftBoard() {
 
   syncInGameFocusBtn();
   saveOverlayDraft();
+  if (typeof Motion !== 'undefined') { Motion.draftPicks("enemy-slots"); Motion.draftPicks("team-fit-fields"); Motion.captureDraft(); }
 }
 
 function syncInGameFocusBtn() {

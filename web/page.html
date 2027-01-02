@@ -35,6 +35,7 @@
   <style>
     /* @include lab.css */
     /* @include choice-picker.css */
+    /* @include motion.css */
   </style>
 </head>
 <body class="font-sans antialiased selection:bg-hexCyan/30 selection:text-champagne pb-24">
@@ -203,7 +204,8 @@
     <!-- Loading Skeleton -->
     <div id="db-loading" class="hex-card rounded-2xl p-8 text-center space-y-2">
       <div class="w-8 h-8 border-2 border-hexCyan border-t-transparent rounded-full animate-spin mx-auto"></div>
-      <div class="text-sm font-bold text-champagne">Loading Master Database...</div>
+      <div class="text-sm font-bold text-champagne" role="status">Loading Master Database...</div>
+      <div class="motion-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
     </div>
 
     <!-- ==================== TAB 1: ALL-LANE GUIDES (144 CHAMPIONS) ==================== -->
@@ -329,6 +331,10 @@
 
             <div id="enemy-slots" class="grid grid-cols-5 gap-2 sm:gap-3"></div>
 
+            <div class="motion-history" data-motion-ignore aria-label="Draft pick history">
+              <button type="button" data-motion-history="undo" disabled>↶ Undo picks</button>
+              <button type="button" data-motion-history="redo" disabled>↷ Redo picks</button>
+            </div>
             <div id="draft-compute-wrap" class="flex flex-col sm:flex-row gap-2.5">
               <button type="button" data-action="run-analysis" class="btn-hex-shimmer flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-hexCyan to-teal-400 text-obsidian font-black text-xs sm:text-sm hover:brightness-110 transition shadow-cyanGlow flex items-center justify-center gap-2">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -482,6 +488,14 @@
 
     <!-- ==================== TAB 4: PATCH 7.3g META, BOOTS, RUNES, SPELLS & OTA ==================== -->
     <section id="view-meta" class="hidden space-y-6">
+      <div class="motion-settings" data-motion-ignore>
+        <h3>Motion &amp; Effects</h3>
+        <label>Motion quality <select data-motion-pref="profile" aria-label="Motion quality"><option value="ultra">Ultra</option><option value="balanced">Balanced</option><option value="light">Light</option></select></label>
+        <label>Swipe between pages <input type="checkbox" data-motion-pref="swipe" checked></label>
+        <label>Haptic feedback <input type="checkbox" data-motion-pref="haptic" checked></label>
+        <label>Dynamic visual effects <input type="checkbox" data-motion-pref="effects" checked></label>
+        <small>Swipe from the content area, away from the screen edges. Android reduced-motion preferences are respected.</small>
+      </div>
       <!-- Removed Mechanics Red Alert -->
       <div class="rounded-2xl p-5 bg-threatRed/10 border border-threatRed/45 shadow-redGlow">
         <div class="flex items-start gap-3.5">
@@ -835,6 +849,7 @@
 
       /* @include ui/overlay-bridge.js */
 
+      /* @include ui/motion.js */
       /* @include ui/app.js */
 
       document.addEventListener('DOMContentLoaded', initApp);

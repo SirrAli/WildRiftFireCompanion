@@ -21,6 +21,7 @@ document.addEventListener('error', (e) => {
 }, true);
 
 function triggerHaptic(style = 'light') {
+  if (typeof Motion !== 'undefined' && !Motion.haptic()) return;
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.haptic === 'function') {
       window.AndroidBridge.haptic(style);
