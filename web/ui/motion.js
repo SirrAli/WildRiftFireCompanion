@@ -204,7 +204,7 @@ const Motion = (() => {
     const generation=warmGeneration;
     const prepare=() => {
       warmTimer=0;
-      if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden || config.modalIds.some(id=>visible(el(id)))) return;
+      if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden || (!shell && config.modalIds.some(id=>visible(el(id))))) return;
       const tab=config.active(), index=config.tabs.indexOf(tab), g=shell?null:geometry(tab,null,false);
       if(index<0||(!shell&&(!g||!g.rect.width)))return;
       for(const dir of [-1,1]) {

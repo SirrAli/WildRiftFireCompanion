@@ -100,7 +100,7 @@ function renderChampionGrid() {
           <div class="showcase-status">
             <button type="button" data-action="toggle-favorite" data-champ="${escapeHtml(c.name)}" aria-pressed="${state.favorites.has(c.name)}" aria-label="${state.favorites.has(c.name) ? 'Remove from Favorites' : 'Add to Favorites'}" class="showcase-favorite ${state.favorites.has(c.name) ? 'is-saved' : ''}">${state.favorites.has(c.name) ? '★' : '☆'}</button>
             <strong class="${hasRank && Number(rank.win)>=51?'text-sustainGreen':hasRank&&Number(rank.win)<49?'text-rose-300':'text-champagne'}">${winText}</strong>
-            <span title="Diamond+ • ${escapeHtml(displayLane)}">Win · Dia+</span>
+            <span title="Diamond+ • ${escapeHtml(displayLane)}">Win · Dia+</span><span>${escapeHtml(displayLane)}</span>
           </div>
         </div>
 
@@ -122,7 +122,7 @@ function renderChampionGrid() {
         <div class="showcase-actions">
           <button type="button" data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-loadout="${escapeHtml(mode)}" class="showcase-guide">Open guide <span aria-hidden="true">→</span></button>
           <button type="button" data-action="pin-card-hud" data-champ="${escapeHtml(c.name)}" class="showcase-hud">📌 HUD</button>
-          <button type="button" data-action="open-wrf" data-url="${wrfUrl}" data-label="${escapeHtml(c.name)}" aria-label="Open WildRiftFire guide for ${escapeHtml(c.name)}" title="WildRiftFire" class="showcase-source">↗</button>
+          <button type="button" data-action="open-wrf" data-url="${wrfUrl}" data-label="${escapeHtml(c.name)}" aria-label="Open WildRiftFire guide for ${escapeHtml(c.name)}" title="WildRiftFire" class="showcase-source">WRF ↗</button>
         </div>
       </div>
     `;

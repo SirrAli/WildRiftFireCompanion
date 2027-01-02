@@ -799,6 +799,8 @@ async function initApp() {
       closeItemModal();
     } else if (action === 'close-item-backdrop') {
       if (e.target === el) closeItemModal();
+    } else if (action === 'jump-to-enemy-board') {
+      scrollToDraftElement(document.getElementById('draft-enemy-col'));
     } else if (action === 'open-guide') {
       openGuideModal(el.dataset.champ);
     } else if (action === 'close-guide') {

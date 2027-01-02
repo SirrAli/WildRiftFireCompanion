@@ -1260,18 +1260,18 @@
     .showcase-item {width:100%;height:auto;aspect-ratio:1;max-width:60px;border-width:1px;border-style:solid;border-radius:10px;background:#0d1a2b;overflow:hidden;justify-self:center;}
     .showcase-item img {display:block;width:100%;height:100%;object-fit:cover;}
     .showcase-rune {display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:10px;background:#0b2330;border:1px solid #24645d;color:#b9eee4;font-size:11px;font-weight:650;min-width:0;}
-    .showcase-actions {display:grid;grid-template-columns:minmax(0,1fr) auto 38px;align-items:stretch;gap:7px;}
+    .showcase-actions {display:grid;grid-template-columns:minmax(0,1fr) auto 55px;align-items:stretch;gap:7px;}
     .showcase-actions button {min-height:38px;border-radius:11px;font-weight:850;font-size:12px;border:1px solid #385269;}
     .showcase-guide {display:flex;align-items:center;justify-content:space-between;padding:0 11px;background:linear-gradient(135deg,#ffe0a5,#e7b75d);color:#1b2028;border-color:#ffe2a8!important;}
     .showcase-guide span {font-size:18px;line-height:1;}
     .showcase-hud {padding:0 11px;color:#7aefdf;background:#103a42;border-color:#347f7a!important;}
-    .showcase-source {background:#0c1828;color:#c2d3e6;font-size:19px!important;}
+    .showcase-source {background:#0c1828;color:#c2d3e6;font-size:11px!important;}
     body:not(.overlay-compact) .draft-heading {align-items:center;}
     .draft-progress {font-size:11px;color:#ffc4cd;border:1px solid #a95164;background:#401f30;border-radius:20px;padding:6px 9px;white-space:nowrap;}
     .overlay-compact .draft-heading {display:none;}
     body:not(.overlay-compact) #draft-setup-card {border-top:3px solid #4ee0ce;background:linear-gradient(145deg,#12313d,#101c2f 54%);}
     body:not(.overlay-compact) #draft-setup-title,body:not(.overlay-compact) #draft-enemy-col h2 {font-size:15px;letter-spacing:-.015em;text-transform:none;}
-    body:not(.overlay-compact) #my-role-selector button {min-height:56px;border-radius:13px;}
+    body:not(.overlay-compact) #my-role-selector button {min-height:49px;border-radius:13px;}
     body:not(.overlay-compact) #my-role-selector .bg-hexCyan {background:linear-gradient(155deg,#78f9dc,#24cbb9);color:#071920;box-shadow:0 3px 12px #0bd6c433;}
     body:not(.overlay-compact) #draft-setup-body [data-picker-type="myChamp"] {padding:12px;background:linear-gradient(100deg,#0d2730,#091522);border-color:#2c7778;border-radius:14px;}
     body:not(.overlay-compact) #draft-enemy-col {border-top:3px solid #f37887;background:linear-gradient(145deg,#342335,#111c2e 53%);}
@@ -1513,7 +1513,7 @@
 
     <!-- ==================== TAB 2: iTERO 5-LANE DRAFT & COUNTER ANALYZER ==================== -->
     <section id="view-analyzer" class="hidden space-y-3 pb-16">
-      <div class="library-heading draft-heading"><h2>Draft arena</h2><span class="draft-progress" id="draft-pick-progress" role="status">0 / 5 enemies</span></div>
+      <div class="library-heading draft-heading"><h2>Draft arena</h2><button type="button" class="draft-progress" data-action="jump-to-enemy-board" title="Jump to enemy picks"><span id="draft-pick-progress" aria-live="polite">0 / 5 enemies</span> <span aria-hidden="true">↓</span></button></div>
       <div id="draft-top-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <!-- Left: Collapsible Pre-Game Setup (Your Lane, Champion, Ally Partner & Smart Bans) -->
         <div id="draft-setup-col" class="lg:col-span-5 space-y-4">
@@ -8948,7 +8948,7 @@
                 <div class="showcase-status">
                   <button type="button" data-action="toggle-favorite" data-champ="${escapeHtml(c.name)}" aria-pressed="${state.favorites.has(c.name)}" aria-label="${state.favorites.has(c.name) ? 'Remove from Favorites' : 'Add to Favorites'}" class="showcase-favorite ${state.favorites.has(c.name) ? 'is-saved' : ''}">${state.favorites.has(c.name) ? '★' : '☆'}</button>
                   <strong class="${hasRank && Number(rank.win)>=51?'text-sustainGreen':hasRank&&Number(rank.win)<49?'text-rose-300':'text-champagne'}">${winText}</strong>
-                  <span title="Diamond+ • ${escapeHtml(displayLane)}">Win · Dia+</span>
+                  <span title="Diamond+ • ${escapeHtml(displayLane)}">Win · Dia+</span><span>${escapeHtml(displayLane)}</span>
                 </div>
               </div>
 
@@ -8970,7 +8970,7 @@
               <div class="showcase-actions">
                 <button type="button" data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-loadout="${escapeHtml(mode)}" class="showcase-guide">Open guide <span aria-hidden="true">→</span></button>
                 <button type="button" data-action="pin-card-hud" data-champ="${escapeHtml(c.name)}" class="showcase-hud">📌 HUD</button>
-                <button type="button" data-action="open-wrf" data-url="${wrfUrl}" data-label="${escapeHtml(c.name)}" aria-label="Open WildRiftFire guide for ${escapeHtml(c.name)}" title="WildRiftFire" class="showcase-source">↗</button>
+                <button type="button" data-action="open-wrf" data-url="${wrfUrl}" data-label="${escapeHtml(c.name)}" aria-label="Open WildRiftFire guide for ${escapeHtml(c.name)}" title="WildRiftFire" class="showcase-source">WRF ↗</button>
               </div>
             </div>
           `;
@@ -14660,7 +14660,7 @@
           const generation=warmGeneration;
           const prepare=() => {
             warmTimer=0;
-            if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden || config.modalIds.some(id=>visible(el(id)))) return;
+            if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden || (!shell && config.modalIds.some(id=>visible(el(id))))) return;
             const tab=config.active(), index=config.tabs.indexOf(tab), g=shell?null:geometry(tab,null,false);
             if(index<0||(!shell&&(!g||!g.rect.width)))return;
             for(const dir of [-1,1]) {
@@ -15805,6 +15805,8 @@
             closeItemModal();
           } else if (action === 'close-item-backdrop') {
             if (e.target === el) closeItemModal();
+          } else if (action === 'jump-to-enemy-board') {
+            scrollToDraftElement(document.getElementById('draft-enemy-col'));
           } else if (action === 'open-guide') {
             openGuideModal(el.dataset.champ);
           } else if (action === 'close-guide') {

@@ -242,7 +242,7 @@
 
     <!-- ==================== TAB 2: iTERO 5-LANE DRAFT & COUNTER ANALYZER ==================== -->
     <section id="view-analyzer" class="hidden space-y-3 pb-16">
-      <div class="library-heading draft-heading"><h2>Draft arena</h2><span class="draft-progress" id="draft-pick-progress" role="status">0 / 5 enemies</span></div>
+      <div class="library-heading draft-heading"><h2>Draft arena</h2><button type="button" class="draft-progress" data-action="jump-to-enemy-board" title="Jump to enemy picks"><span id="draft-pick-progress" aria-live="polite">0 / 5 enemies</span> <span aria-hidden="true">↓</span></button></div>
       <div id="draft-top-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <!-- Left: Collapsible Pre-Game Setup (Your Lane, Champion, Ally Partner & Smart Bans) -->
         <div id="draft-setup-col" class="lg:col-span-5 space-y-4">

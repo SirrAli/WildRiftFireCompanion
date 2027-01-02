@@ -46,7 +46,7 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
   fs.writeFileSync(file,(page.slice(0,end)+exportTest+page.slice(end)).replace('<head>',()=>'<head>'+offline+timing));
   let child;
   try{
-    child=spawn(chrome,['--headless','--disable-gpu','--disable-background-networking','--disable-extensions','--no-first-run','--user-data-dir='+dir+'/profile','--remote-debugging-pipe','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
+    child=spawn(chrome,['--headless','--allow-file-access-from-files','--disable-gpu','--disable-background-networking','--disable-extensions','--no-first-run','--user-data-dir='+dir+'/profile','--remote-debugging-pipe','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
     const send=connect(child);
     const {targetId}=await send('Target.createTarget',{url:'about:blank'});
     const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
@@ -63,6 +63,7 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
     };
     for(let i=0;i<100;i++){if(await evaluate('!!window.appStarted && !!window.__gestureQA'))break;await sleep(100);}
     assert.equal(await evaluate('!!window.appStarted && !!window.__gestureQA'),true);
+    assert.ok(await evaluate("!!document.querySelector('#view-analyzer.motion-standby[aria-hidden=true]')"),'first adjacent screen prewarmed before splash dismissal');
     await evaluate("document.getElementById('app-splash').style.display='none';__gestureQA.switchTab('"+tiers+"');__gestureQA.scrollTo(0)");
     await sleep(600);
     assert.equal(await evaluate('typeof PointerEvent'), 'function');
@@ -98,7 +99,11 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
     await screenshot('interactive-swiping');
     await touch('touchEnd');await sleep(280);assert.equal(await active(),draft);
     assert.ok(await evaluate("window.__draftFirst===document.querySelector('#view-analyzer #my-role-selector button')"),'draft not rebuilt on swipe');
-    await screenshot('draft');assert.equal(await evaluate('__gestureQA.computed()'),false);assert.equal((await inspect()).preview,'');
+    await screenshot('draft');
+    await evaluate("document.querySelector('[data-action=jump-to-enemy-board]').click()");
+    assert.ok(await evaluate("__gestureQA.scrollY()>0 && document.getElementById('draft-enemy-col').getBoundingClientRect().top<innerHeight*.65"),'Draft jump reaches enemy team');
+    await evaluate("__gestureQA.scrollTo(0)");
+    assert.equal(await evaluate('__gestureQA.computed()'),false);assert.equal((await inspect()).preview,'');
     await evaluate("__gestureQA.switchTab('"+guide+"');__gestureQA.scrollTo(0)");await sleep(400);
     const dimensions=await evaluate("(()=>{const c=document.querySelector('.champ-card'),tray=c.querySelector('.showcase-item-tray'),r=c.getBoundingClientRect();return {width:r.width,height:r.height,items:tray.children.length,overflow:tray.scrollWidth>tray.clientWidth+1,head:!!document.querySelector('.library-heading h2'),cta:!!c.querySelector('.showcase-guide')}})()");
     assert.ok(dimensions.head&&dimensions.cta&&dimensions.width>300&&dimensions.height>200&&dimensions.items===6&&!dimensions.overflow,'new guide card, actions, six build slots fit phone');
