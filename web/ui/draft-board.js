@@ -704,6 +704,11 @@ function renderPickerAllyChain(bar) {
 }
 function updatePickerHeaderTitle() {
   const type = state.pickerTarget?.type || 'myChamp';
+  const switcher=document.getElementById('picker-team-switch');
+  if(switcher){
+    switcher.classList.toggle('hidden',!['allyTeam','enemy'].includes(type));
+    switcher.querySelectorAll('[data-team]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.team===type)));
+  }
   const partnerLabel = state.myRole === 'Dragon' ? 'Ally Support' : 'Ally ADC';
   const enemySlotLane = ENEMY_SLOT_LANES[state.pickerTarget?.slotIndex || 0] || '#1';
   document.getElementById('picker-title').textContent =
@@ -742,9 +747,27 @@ document.addEventListener('click', (e) => {
   }
 }, true);
 
-function openPicker(type, slotIndex) {
+const pickerTeamSlots = {enemy:null,allyTeam:null};
+function switchPickerTeam(type) {
+  const current=state.pickerTarget?.type;
+  const modal=document.getElementById('picker-modal');
+  if(!['enemy','allyTeam'].includes(type)||!['enemy','allyTeam'].includes(current)||type===current||!modal||modal.matches('.hidden, .modal-backdrop-closing'))return;
+  pickerTeamSlots[current]=state.pickerTarget.slotIndex;
+  const slots=type==='allyTeam'?allyPickerLanes().map(lane=>ALL_ROLES.indexOf(lane)):ENEMY_SLOT_LANES.map((_,i)=>i);
+  const at=i=>type==='allyTeam'?draftAllyAt(ALL_ROLES[i]):state.enemies[i];
+  const previous=pickerTeamSlots[type];
+  const slot=slots.includes(previous)&&!at(previous)?previous:
+    slots.find(i=>!at(i))??(slots.includes(previous)?previous:slots[0]);
+  if(slot===undefined)return;
+  openPicker(type,slot,{keepOpen:true});
+}
+
+function openPicker(type, slotIndex, {keepOpen=false}={}) {
   if (type==='allyTeam' && !allyPickerLanes().includes(ALL_ROLES[Number(slotIndex)])) return;
-  if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) _pickerOpenedAt = Date.now();
+  if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) {
+    _pickerOpenedAt = Date.now();
+    pickerTeamSlots.enemy=null;pickerTeamSlots.allyTeam=null;
+  }
   document.getElementById('picker-modal').classList.remove('choosing-build');
   state.pickerTarget = { type, slotIndex: Number(slotIndex || 0) };
   state.pickerSwapMode = false;
@@ -756,7 +779,7 @@ function openPicker(type, slotIndex) {
   } else if (type === 'baseBuild') {
     state.pickerRoleFilter = state.favorites.size > 0 ? 'Favorites' : 'All';
   } else {
-    state.pickerRoleFilter = ENEMY_SLOT_LANES[state.pickerTarget.slotIndex] || 'All';
+    state.pickerRoleFilter = (type==='allyTeam'?ALL_ROLES:ENEMY_SLOT_LANES)[state.pickerTarget.slotIndex] || 'All';
   }
   updatePickerHeaderTitle();
   document.getElementById('picker-modal').classList.toggle('enemy-mode', type === 'enemy' || type === 'allyTeam');
@@ -767,7 +790,7 @@ function openPicker(type, slotIndex) {
   syncPickerSortBtn();
   renderPickerEnemyChain();
   renderPickerGrid();
-  animateModalOpen(document.getElementById('picker-modal'));
+  if(!keepOpen) animateModalOpen(document.getElementById('picker-modal'));
   document.body.style.overflow = 'hidden';
   autoScrollPickerActiveLanes(true);
   const pickerGridEl = document.getElementById('picker-grid');
@@ -959,7 +982,7 @@ function applyPickerSelection(name, opts = {}) {
     refreshLiveAnalysisIfOpen();
     const order=allyPickerLanes(), i=order.indexOf(lane);
     const next=[...order.slice(i+1),...order.slice(0,i)].find(r=>!draftAllyAt(r));
-    if(next) jumpAllyPicker(next); else closePicker(true);
+    jumpAllyPicker(next || lane);
     return;
   }
   if (targetType === 'allyPartner') {
@@ -1010,8 +1033,13 @@ function applyPickerSelection(name, opts = {}) {
       const pg = document.getElementById('picker-grid');
       if (pg) pg.scrollTop = 0;
     } else {
-      // Return to the draft for ally picks; a new analysis is started by Compute.
-      closePicker(true);
+      // Keep a complete team open. The user can switch to Allies or explicitly press Done.
+      setPickerSearchOpen(false);
+      updatePickerHeaderTitle();
+      renderPickerEnemyChain();
+      renderPickerGrid();
+      const pg = document.getElementById('picker-grid');
+      if (pg) pg.scrollTop = 0;
     }
   }
 }

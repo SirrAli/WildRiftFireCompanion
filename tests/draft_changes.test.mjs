@@ -25,7 +25,7 @@ test('the fed mark goes with the enemy who is replaced, and stays with one who o
   assert.deepEqual([state.enemies.map(e => e?.name), [...state.fedEnemies]], [['Jinx', undefined, undefined, 'Ahri', undefined], ['Ahri']]);
 });
 
-test('Done and the fifth enemy close without initiating a new analysis', () => {
+test('Done closes; a full team stays open without initiating a new analysis', () => {
   const ui = readFileSync(path.join(ROOT, 'web/ui/app.js'), 'utf8');
   const done = ui.match(/else if \(action === 'picker-done'\) \{([\s\S]*?)\n    \} else if/)[1];
   const calls = {close: 0, compute: 0, refresh: 0};
@@ -37,6 +37,7 @@ test('Done and the fifth enemy close without initiating a new analysis', () => {
     ENEMY_SLOT_LANES: ['Baron','Jungle','Mid','Dragon','Support'],
     e: {stopPropagation: noop}, recordChampPick: noop, renderDraftBoard: noop,
     refreshLiveAnalysisIfOpen: () => calls.refresh++,
+    setPickerSearchOpen:noop, updatePickerHeaderTitle:noop, renderPickerEnemyChain:noop, renderPickerGrid:noop, document:{getElementById:()=>null},
     closePicker: (picked, cb) => {calls.close++; if(cb)cb();},
     runAnalysis: () => calls.compute++,
   });
@@ -46,11 +47,11 @@ test('Done and the fifth enemy close without initiating a new analysis', () => {
   assert.equal(state.enemies.filter(Boolean).length,4);
   context.applyPickerSelection('Ashe');
   assert.equal(state.enemies[4].name,'Ashe');
-  assert.deepEqual(calls,{close:2,compute:0,refresh:1});
+  assert.deepEqual(calls,{close:1,compute:0,refresh:1});
   vm.runInContext(done, context);
   state.pickerTarget={type:'allyTeam'};
   vm.runInContext(done, context);
-  assert.deepEqual(calls,{close:4,compute:0,refresh:1});
+  assert.deepEqual(calls,{close:3,compute:0,refresh:1});
 });
 
 test('ally lane swaps preserve both heroes across duo and empty lanes, rejecting own lane', () => {
@@ -68,4 +69,22 @@ test('ally lane swaps preserve both heroes across duo and empty lanes, rejecting
   assert.equal(ctx.swapDraftAllies('Support','Mid'),false);
   assert.equal(ctx.swapDraftAllies('Mid','Mid'),false);
   assert.deepEqual(new Set(Object.values(state.teamAllies)),new Set(['Lux','Ahri','Garen']));
+});
+
+test('team switch chooses an eligible empty lane, remembers the previous cursor, and never changes picks',()=>{
+  const ui=readFileSync(path.join(ROOT,'web/ui/draft-board.js'),'utf8');
+  const code=ui.match(/^function switchPickerTeam[\s\S]*?^}/m)[0];
+  const roles=['Baron','Jungle','Mid','Dragon','Support'];
+  const state={myRole:'Dragon',enemies:[{name:'Garen'},null,null,null,null],pickerTarget:{type:'enemy',slotIndex:2}};
+  const allies={Baron:{name:'Ornn'}}, calls=[];
+  const ctx=vm.createContext({state,ALL_ROLES:roles,ENEMY_SLOT_LANES:roles,pickerTeamSlots:{enemy:null,allyTeam:null},document:{getElementById:()=>({matches:()=>false})},allyPickerLanes:()=>roles.filter(l=>l!==state.myRole),draftAllyAt:l=>allies[l],openPicker:(type,slotIndex,opts)=>{calls.push([type,slotIndex,opts.keepOpen]);state.pickerTarget={type,slotIndex};}});
+  vm.runInContext(code,ctx);
+  const initial=JSON.stringify({enemies:state.enemies,allies});
+  ctx.switchPickerTeam('allyTeam');assert.deepEqual(calls.at(-1),['allyTeam',1,true]);
+  state.pickerTarget.slotIndex=4;
+  ctx.switchPickerTeam('enemy');assert.deepEqual(calls.at(-1),['enemy',2,true]);
+  ctx.switchPickerTeam('allyTeam');assert.deepEqual(calls.at(-1),['allyTeam',4,true]);
+  ctx.switchPickerTeam('allyTeam');ctx.switchPickerTeam('myChamp');
+  assert.equal(calls.length,3);
+  assert.equal(JSON.stringify({enemies:state.enemies,allies}),initial);
 });

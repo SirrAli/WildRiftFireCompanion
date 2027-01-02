@@ -713,6 +713,9 @@ async function initApp() {
       }
     };
 
+    document.addEventListener('click', e => {
+      if(e.target.closest('[data-action="switch-picker-team"]'))finishChainDrag(null,false);
+    },true);
     window.addEventListener('pointerup', (e) => finishChainDrag(e, true));
     window.addEventListener('pointercancel', (e) => finishChainDrag(e, false));
     window.addEventListener('blur', () => finishChainDrag(null, false));
@@ -1168,6 +1171,8 @@ async function initApp() {
           state.pickerSwapMode=false;state.pickerSwapSourceIdx=null;renderPickerEnemyChain();
         } else commitPickerAllySwap(state.pickerSwapSourceIdx,idx);
       } else jumpAllyPicker(role);
+    } else if (action === 'switch-picker-team') {
+      switchPickerTeam(el.dataset.team);
     } else if (action === 'open-picker') {
       openPicker(el.dataset.pickerType, el.dataset.slotIndex);
     } else if (action === 'hide-keyboard') {

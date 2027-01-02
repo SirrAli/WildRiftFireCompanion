@@ -1308,6 +1308,17 @@
       .library-count {font-size:9px!important;}
     }
     @media(max-width:330px){.guide-lane-button {font-size:8px}.showcase-status>span {font-size:8px}.showcase-portrait {width:56px;height:71px}.showcase-identity h3{font-size:18px}.showcase-actions button {font-size:11px}}
+
+
+    /* One modal, two teams. Keep the switch visible even in compact draft HUD. */
+    #picker-team-switch {display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:5px 8px;background:#0b1626;border-bottom:1px solid #30485d;flex-shrink:0;}
+    #picker-team-switch.hidden {display:none!important;}
+    #picker-team-switch button {min-height:36px;border:1px solid #3a5267;background:#101f31;border-radius:11px;font-size:12px;font-weight:850;line-height:1;color:#bfccdc;transition:background-color .15s,border-color .15s,color .15s;}
+    #picker-team-switch button[data-team="allyTeam"][aria-pressed="true"] {background:#5ce2c2;color:#07251d;border-color:#9effde;}
+    #picker-team-switch button[data-team="enemy"][aria-pressed="true"] {background:#ff8397;color:#3d1120;border-color:#ffb1bf;}
+    #picker-team-switch button:focus-visible {outline:2px solid #f4d68f;outline-offset:1px;}
+    .overlay-compact #picker-team-switch {padding:3px 6px;gap:4px;}
+    .overlay-compact #picker-team-switch button {min-height:30px;font-size:11px;}
   </style>
 </head>
 <body class="font-sans antialiased selection:bg-hexCyan/30 selection:text-champagne pb-24">
@@ -1886,6 +1897,10 @@
         </button>
         <h3 id="picker-title" class="text-[11px] sm:text-xs font-black text-champagne uppercase tracking-wider truncate">Select Champion</h3>
         <button type="button" data-action="close-picker" class="w-[32px] h-[32px] rounded-xl bg-obsidian border border-slate-700 hover:border-threatRed text-slate-300 hover:text-white flex items-center justify-center font-black text-sm shrink-0">✕</button>
+      </div>
+      <div id="picker-team-switch" class="hidden" role="group" aria-label="Choose draft team">
+        <button type="button" data-action="switch-picker-team" data-team="allyTeam" aria-pressed="false">Ally Team</button>
+        <button type="button" data-action="switch-picker-team" data-team="enemy" aria-pressed="false">Enemy Team</button>
       </div>
       <div id="picker-enemy-chain" class="hidden shrink-0 px-2 sm:px-3 py-1.5 border-b border-slate-800 bg-obsidian/75 flex items-center gap-1.5 sm:gap-2"></div>
       <div class="picker-search-bar shrink-0 px-2 sm:px-3 py-1.5 border-b border-slate-800 space-y-1.5">
@@ -10668,6 +10683,11 @@
       }
       function updatePickerHeaderTitle() {
         const type = state.pickerTarget?.type || 'myChamp';
+        const switcher=document.getElementById('picker-team-switch');
+        if(switcher){
+          switcher.classList.toggle('hidden',!['allyTeam','enemy'].includes(type));
+          switcher.querySelectorAll('[data-team]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.team===type)));
+        }
         const partnerLabel = state.myRole === 'Dragon' ? 'Ally Support' : 'Ally ADC';
         const enemySlotLane = ENEMY_SLOT_LANES[state.pickerTarget?.slotIndex || 0] || '#1';
         document.getElementById('picker-title').textContent =
@@ -10706,9 +10726,27 @@
         }
       }, true);
 
-      function openPicker(type, slotIndex) {
+      const pickerTeamSlots = {enemy:null,allyTeam:null};
+      function switchPickerTeam(type) {
+        const current=state.pickerTarget?.type;
+        const modal=document.getElementById('picker-modal');
+        if(!['enemy','allyTeam'].includes(type)||!['enemy','allyTeam'].includes(current)||type===current||!modal||modal.matches('.hidden, .modal-backdrop-closing'))return;
+        pickerTeamSlots[current]=state.pickerTarget.slotIndex;
+        const slots=type==='allyTeam'?allyPickerLanes().map(lane=>ALL_ROLES.indexOf(lane)):ENEMY_SLOT_LANES.map((_,i)=>i);
+        const at=i=>type==='allyTeam'?draftAllyAt(ALL_ROLES[i]):state.enemies[i];
+        const previous=pickerTeamSlots[type];
+        const slot=slots.includes(previous)&&!at(previous)?previous:
+          slots.find(i=>!at(i))??(slots.includes(previous)?previous:slots[0]);
+        if(slot===undefined)return;
+        openPicker(type,slot,{keepOpen:true});
+      }
+
+      function openPicker(type, slotIndex, {keepOpen=false}={}) {
         if (type==='allyTeam' && !allyPickerLanes().includes(ALL_ROLES[Number(slotIndex)])) return;
-        if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) _pickerOpenedAt = Date.now();
+        if (document.getElementById('picker-modal').matches('.hidden, .modal-backdrop-closing')) {
+          _pickerOpenedAt = Date.now();
+          pickerTeamSlots.enemy=null;pickerTeamSlots.allyTeam=null;
+        }
         document.getElementById('picker-modal').classList.remove('choosing-build');
         state.pickerTarget = { type, slotIndex: Number(slotIndex || 0) };
         state.pickerSwapMode = false;
@@ -10720,7 +10758,7 @@
         } else if (type === 'baseBuild') {
           state.pickerRoleFilter = state.favorites.size > 0 ? 'Favorites' : 'All';
         } else {
-          state.pickerRoleFilter = ENEMY_SLOT_LANES[state.pickerTarget.slotIndex] || 'All';
+          state.pickerRoleFilter = (type==='allyTeam'?ALL_ROLES:ENEMY_SLOT_LANES)[state.pickerTarget.slotIndex] || 'All';
         }
         updatePickerHeaderTitle();
         document.getElementById('picker-modal').classList.toggle('enemy-mode', type === 'enemy' || type === 'allyTeam');
@@ -10731,7 +10769,7 @@
         syncPickerSortBtn();
         renderPickerEnemyChain();
         renderPickerGrid();
-        animateModalOpen(document.getElementById('picker-modal'));
+        if(!keepOpen) animateModalOpen(document.getElementById('picker-modal'));
         document.body.style.overflow = 'hidden';
         autoScrollPickerActiveLanes(true);
         const pickerGridEl = document.getElementById('picker-grid');
@@ -10923,7 +10961,7 @@
           refreshLiveAnalysisIfOpen();
           const order=allyPickerLanes(), i=order.indexOf(lane);
           const next=[...order.slice(i+1),...order.slice(0,i)].find(r=>!draftAllyAt(r));
-          if(next) jumpAllyPicker(next); else closePicker(true);
+          jumpAllyPicker(next || lane);
           return;
         }
         if (targetType === 'allyPartner') {
@@ -10974,8 +11012,13 @@
             const pg = document.getElementById('picker-grid');
             if (pg) pg.scrollTop = 0;
           } else {
-            // Return to the draft for ally picks; a new analysis is started by Compute.
-            closePicker(true);
+            // Keep a complete team open. The user can switch to Allies or explicitly press Done.
+            setPickerSearchOpen(false);
+            updatePickerHeaderTitle();
+            renderPickerEnemyChain();
+            renderPickerGrid();
+            const pg = document.getElementById('picker-grid');
+            if (pg) pg.scrollTop = 0;
           }
         }
       }
@@ -15719,6 +15762,9 @@
             }
           };
 
+          document.addEventListener('click', e => {
+            if(e.target.closest('[data-action="switch-picker-team"]'))finishChainDrag(null,false);
+          },true);
           window.addEventListener('pointerup', (e) => finishChainDrag(e, true));
           window.addEventListener('pointercancel', (e) => finishChainDrag(e, false));
           window.addEventListener('blur', () => finishChainDrag(null, false));
@@ -16174,6 +16220,8 @@
                 state.pickerSwapMode=false;state.pickerSwapSourceIdx=null;renderPickerEnemyChain();
               } else commitPickerAllySwap(state.pickerSwapSourceIdx,idx);
             } else jumpAllyPicker(role);
+          } else if (action === 'switch-picker-team') {
+            switchPickerTeam(el.dataset.team);
           } else if (action === 'open-picker') {
             openPicker(el.dataset.pickerType, el.dataset.slotIndex);
           } else if (action === 'hide-keyboard') {

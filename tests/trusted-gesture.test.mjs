@@ -39,7 +39,7 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
   const page=fs.readFileSync(path.join(assets,isWrf?'wrf_companion.html':'mlbb_companion.html'),'utf8');
   const offline='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\'; style-src \'unsafe-inline\'; img-src file: data:; font-src data:"><script>window.fetch=async url=>String(url).startsWith('+JSON.stringify(dbName)+')?{ok:true,json:async()=>('+db.replace(/</g,'\\u003c')+')}:{ok:false,status:404};</script>';
   const timing='<script>window.__touchFrames=[];window.addEventListener("pointermove",e=>{const started=performance.now(),ts=e.timeStamp;requestAnimationFrame(()=>{if(document.querySelector(".motion-dragging"))window.__touchFrames.push({handlerToFrame:Math.max(0,performance.now()-started),inputToFrame:Math.max(0,performance.now()-ts)});});},{capture:true,passive:true});</script>';
-  const exportTest='window.__gestureQA={switchTab,active:()=>'+(isWrf?'state.activeTab':'state.tab')+',computed:()=>!!state.lastAnalysis,scrollY:()=>pageScrollY(),scrollTo:(y)=>pageScrollTo(0,y),pane:()=>Motion.paneMode()};';
+  const exportTest='window.__gestureQA={switchTab,active:()=>'+(isWrf?'state.activeTab':'state.tab')+',computed:()=>!!state.lastAnalysis,scrollY:()=>pageScrollY(),scrollTo:(y)=>pageScrollTo(0,y),pane:()=>Motion.paneMode(),picker:()=>state.pickerTarget?.type};';
   const end=page.lastIndexOf('})();');assert.ok(end>0);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'trusted-gesture-')),file=path.join(dir,'test.html');
   fs.symlinkSync(path.join(assets,'icons'),path.join(dir,'icons'),'dir');
@@ -149,6 +149,17 @@ test('trusted mobile touch: hero card, live preview, reversal, cancellation and 
     await touch('touchMove',filter.x-155,filter.y);await touch('touchEnd');await sleep(220);
     assert.equal(await active(),guide);
     assert.ok(await evaluate("document.querySelector('#lane-filters').scrollLeft>0"),'native horizontal filter scrolling');
+    // Real touch on the team switch must remain in the existing modal.
+    await evaluate("__gestureQA.switchTab('analyzer');document.querySelector('#enemy-slots [data-picker-type=enemy]').click()");
+    await sleep(400);
+    assert.equal(await evaluate('__gestureQA.picker()'),'enemy');
+    await screenshot('picker-enemy');
+    const teamToggle=await evaluate("(()=>{const r=document.querySelector('#picker-team-switch [data-team=allyTeam]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+    await touch('touchStart',teamToggle.x,teamToggle.y);await touch('touchEnd');await sleep(120);
+    assert.equal(await evaluate('__gestureQA.picker()'),'allyTeam','real tap switches to ally picker');
+    assert.equal(await evaluate("document.querySelector('#picker-team-switch [data-team=allyTeam]').getAttribute('aria-pressed')"),'true');
+    assert.equal(await evaluate("document.getElementById('picker-modal').classList.contains('hidden')"),false);
+    await screenshot('picker-ally');
     const timingSamples=await evaluate('window.__touchFrames');
     assert.ok(timingSamples.length>=5&&timingSamples.every(t=>Number.isFinite(t.inputToFrame)),'measured input-to-animation-frame samples');
     const values=timingSamples.map(t=>t.inputToFrame).sort((a,b)=>a-b);

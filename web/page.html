@@ -616,6 +616,10 @@
         <h3 id="picker-title" class="text-[11px] sm:text-xs font-black text-champagne uppercase tracking-wider truncate">Select Champion</h3>
         <button type="button" data-action="close-picker" class="w-[32px] h-[32px] rounded-xl bg-obsidian border border-slate-700 hover:border-threatRed text-slate-300 hover:text-white flex items-center justify-center font-black text-sm shrink-0">✕</button>
       </div>
+      <div id="picker-team-switch" class="hidden" role="group" aria-label="Choose draft team">
+        <button type="button" data-action="switch-picker-team" data-team="allyTeam" aria-pressed="false">Ally Team</button>
+        <button type="button" data-action="switch-picker-team" data-team="enemy" aria-pressed="false">Enemy Team</button>
+      </div>
       <div id="picker-enemy-chain" class="hidden shrink-0 px-2 sm:px-3 py-1.5 border-b border-slate-800 bg-obsidian/75 flex items-center gap-1.5 sm:gap-2"></div>
       <div class="picker-search-bar shrink-0 px-2 sm:px-3 py-1.5 border-b border-slate-800 space-y-1.5">
         <div class="flex items-center gap-1.5">

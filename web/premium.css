@@ -95,3 +95,14 @@ body:not(.overlay-compact) .champ-hero-stage h2 {font-family:inherit;font-size:2
   .library-count {font-size:9px!important;}
 }
 @media(max-width:330px){.guide-lane-button {font-size:8px}.showcase-status>span {font-size:8px}.showcase-portrait {width:56px;height:71px}.showcase-identity h3{font-size:18px}.showcase-actions button {font-size:11px}}
+
+
+/* One modal, two teams. Keep the switch visible even in compact draft HUD. */
+#picker-team-switch {display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:5px 8px;background:#0b1626;border-bottom:1px solid #30485d;flex-shrink:0;}
+#picker-team-switch.hidden {display:none!important;}
+#picker-team-switch button {min-height:36px;border:1px solid #3a5267;background:#101f31;border-radius:11px;font-size:12px;font-weight:850;line-height:1;color:#bfccdc;transition:background-color .15s,border-color .15s,color .15s;}
+#picker-team-switch button[data-team="allyTeam"][aria-pressed="true"] {background:#5ce2c2;color:#07251d;border-color:#9effde;}
+#picker-team-switch button[data-team="enemy"][aria-pressed="true"] {background:#ff8397;color:#3d1120;border-color:#ffb1bf;}
+#picker-team-switch button:focus-visible {outline:2px solid #f4d68f;outline-offset:1px;}
+.overlay-compact #picker-team-switch {padding:3px 6px;gap:4px;}
+.overlay-compact #picker-team-switch button {min-height:30px;font-size:11px;}
