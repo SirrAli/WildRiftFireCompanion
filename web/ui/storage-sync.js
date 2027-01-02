@@ -118,6 +118,7 @@ function syncUserPrefs(forceRefresh = false) {
     }
   } catch (_) {}
   if (changed && DB) {
+    markTabsDirty('tierlist','stats');
     renderChampionGrid();
     renderDraftBoard();
     const gm = document.getElementById('guide-modal');

@@ -19,7 +19,7 @@ function renderLaneFilters() {
           ? 'bg-obsidian border border-hexGold/50 text-hexGold hover:border-hexGold hover:bg-hexGold/10'
           : 'bg-obsidian border border-slate-700/80 text-slate-300 hover:border-hexGold');
     const tip = `${lane} (${cnt})`;
-    return `<button type="button" data-action="set-lane-filter" data-lane="${lane}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}" class="inline-flex items-center justify-center w-[40px] h-[36px] rounded-xl transition shrink-0 ${cls}">${renderLaneIcon(lane, 'w-4 h-4')}</button>`;
+    return `<button type="button" data-action="set-lane-filter" data-lane="${lane}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}" class="guide-lane-button ${cls}" aria-pressed="${active}">${renderLaneIcon(lane, 'w-4 h-4')}<span>${escapeHtml(lane === 'Favorites' ? 'Pool' : lane)}</span></button>`;
   }).join('');
 }
 
@@ -73,13 +73,16 @@ function renderChampionGrid() {
     const isCustomCard = Boolean(b && b.isCustom);
     const wrfUrl = `https://www.wildriftfire.com/guide/${c.slug}`;
     const displayTier = isAllOrFav ? c.tier : (c.tierByLane[state.laneFilter] || c.tier);
+    const rank = resolveChampRankStats(c, displayLane, '1');
+    const hasRank = rank?.win != null && !rank.isFallbackTier && !rank.isFallbackLane && Number.isFinite(Number(rank.win));
+    const winText = hasRank ? Number(rank.win).toFixed(1)+'%' : '—';
     const coreIcons = b.core.map((item, idx) => `
-      <button type="button" data-action="inspect-item" data-item="${escapeHtml(item)}" class="w-10 h-10 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-hexGold/55 hover:border-hexCyan bg-obsidian shrink-0 shadow-sm transition" title="${idx + 1}. ${escapeHtml(getShopItemHint(item) || item)} (tap for stats)">
+      <button type="button" data-action="inspect-item" data-item="${escapeHtml(item)}" class="showcase-item border-hexGold/55" title="${idx + 1}. ${escapeHtml(getShopItemHint(item) || item)} (tap for stats)">
         ${renderItemImg(getShopItemName(item))}
       </button>
     `).join('');
     const bootIcon = `
-      <button type="button" data-action="inspect-item" data-item="${escapeHtml(b.bootT3)}" class="w-10 h-10 sm:w-9 sm:h-9 rounded-xl overflow-hidden border border-hexCyan/75 hover:border-hexGold bg-obsidian shrink-0 shadow-sm transition" title="${escapeHtml(getShopItemHint(b.bootT3) || b.bootT3)}">
+      <button type="button" data-action="inspect-item" data-item="${escapeHtml(b.bootT3)}" class="showcase-item border-hexCyan/75" title="${escapeHtml(getShopItemHint(b.bootT3) || b.bootT3)}">
         ${renderItemImg(getShopItemName(b.bootT3))}
       </button>
     `;
@@ -87,21 +90,17 @@ function renderChampionGrid() {
     return `
       <div data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-loadout="${escapeHtml(mode)}" data-tier="${escapeHtml(displayTier)}" class="champ-card cursor-pointer group hex-card hover:border-hexCyan/65 rounded-2xl p-3.5 transition flex flex-col justify-between gap-2.5">
         <div class="card-art" aria-hidden="true">${renderChampImg(c)}</div>
-        <div class="flex items-center gap-3">
-          <div class="tier-ring w-14 h-14 rounded-xl overflow-hidden border-2 bg-obsidian shrink-0">
-            ${renderChampImg(c)}
+        <div class="showcase-head">
+          <div class="tier-ring showcase-portrait">${renderChampImg(c)}</div>
+          <div class="showcase-identity">
+            <div class="showcase-meta"><span class="tier-chip">${escapeHtml(displayTier)} Tier</span>${c.build.verified ? '<span class="showcase-verified">✓ Verified</span>' : ''}</div>
+            <h3>${escapeHtml(c.name)}</h3>
+            <div class="showcase-lanes">${c.lanes.map(ln => renderLanePill(ln,{compact:true,active:state.laneFilter===ln})).join('')}</div>
           </div>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center justify-between gap-1">
-              <h3 class="text-base font-black text-champagne group-hover:text-hexCyan transition truncate flex items-center gap-1.5"><span>${escapeHtml(c.name)}</span></h3>
-              <div class="flex items-center gap-1 shrink-0">
-                <button type="button" data-action="toggle-favorite" data-champ="${escapeHtml(c.name)}" title="${state.favorites.has(c.name) ? 'Remove from ★ Favorites' : 'Add to ★ Favorites'}" class="w-6 h-6 rounded-lg flex items-center justify-center text-xs leading-none border transition ${state.favorites.has(c.name) ? 'bg-hexGold/20 border-hexGold/65 text-hexGold' : 'bg-obsidian/85 border-slate-700/75 text-slate-500 hover:text-hexGold hover:border-hexGold'}">${state.favorites.has(c.name) ? '★' : '☆'}</button>
-                <span class="tier-chip">${escapeHtml(displayTier)}</span>
-              </div>
-            </div>
-            <div class="flex items-center gap-1 mt-1 flex-wrap">
-              ${c.lanes.map(ln => renderLanePill(ln, { compact: true, active: state.laneFilter === ln })).join('')}
-            </div>
+          <div class="showcase-status">
+            <button type="button" data-action="toggle-favorite" data-champ="${escapeHtml(c.name)}" aria-pressed="${state.favorites.has(c.name)}" aria-label="${state.favorites.has(c.name) ? 'Remove from Favorites' : 'Add to Favorites'}" class="showcase-favorite ${state.favorites.has(c.name) ? 'is-saved' : ''}">${state.favorites.has(c.name) ? '★' : '☆'}</button>
+            <strong class="${hasRank && Number(rank.win)>=51?'text-sustainGreen':hasRank&&Number(rank.win)<49?'text-rose-300':'text-champagne'}">${winText}</strong>
+            <span title="Diamond+ • ${escapeHtml(displayLane)}">Win · Dia+</span><span>${escapeHtml(displayLane)}</span>
           </div>
         </div>
 
@@ -109,24 +108,21 @@ function renderChampionGrid() {
         <div class="flex items-center justify-between gap-2 pl-2.5 pr-1 py-1 rounded-lg bg-hexCyan/10 border border-hexCyan/50">
           <span class="text-[11px] font-bold text-hexCyan truncate">${mode === 'onhit' ? '⚔ On-Hit · 4 fixed + 1 flex' : personal ? '⚡ Personalized · ' + escapeHtml(personal.family) : '★ Your saved build: ' + escapeHtml(b.activeSlotLabel)}</span>
           <button type="button" data-action="set-loadout-mode" data-champ="${escapeHtml(c.name)}" data-lane="${escapeHtml(displayLane)}" data-mode="base" data-guide-base="${canPersonalize}" title="Show the synced build${canPersonalize ? ' for this champion and lane' : ''}. Saved slots are kept." class="min-h-[36px] px-3 rounded-lg bg-hexGold text-obsidian text-[11px] font-black whitespace-nowrap shrink-0">Show Base ${escapeHtml(DB.patch)}</button>
-        </div>` : `<span class="text-[10px] font-bold text-slate-400">Base ${escapeHtml(DB.patch)}</span>`}
-        <div class="px-2 py-1 rounded-lg bg-obsidian/70 border border-slate-700/70 text-[10px] font-semibold text-emerald-300 flex items-center gap-1.5 min-w-0" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
+        </div>` : `<span class="showcase-build-label">Base build <span>${escapeHtml(DB.patch)}</span></span>`}
+        <div class="showcase-rune" title="${escapeHtml(b.runes.keystone)} • ${escapeHtml(b.sustain)}">
           <span class="w-4 h-4 rounded-full overflow-hidden border border-hexGold/70 bg-obsidian shrink-0 inline-block">${renderRuneImg(b.runes.keystone)}</span>
           <span class="truncate"><span class="text-hexCyan font-bold">${escapeHtml(b.runes.keystone)}</span> • ${escapeHtml(b.sustain)}</span>
         </div>
 
-        <div class="flex items-center justify-between gap-1.5 pt-2.5 pb-0.5 border-t border-slate-800/90">
+        <div class="showcase-item-tray">
           ${coreIcons}
           ${bootIcon}
         </div>
 
-        <div class="flex items-center justify-between gap-1.5 pt-0.5">
-          <button type="button" data-action="pin-card-hud" data-champ="${escapeHtml(c.name)}" class="px-2.5 py-1.5 rounded-lg bg-hexCyan/15 border border-hexCyan/45 hover:bg-hexCyan hover:text-obsidian text-[10px] font-extrabold text-hexCyan transition whitespace-nowrap">
-            📌 Pin HUD
-          </button>
-          <button type="button" data-action="open-wrf" data-url="${wrfUrl}" data-label="${escapeHtml(c.name)}" class="px-2.5 py-1.5 rounded-lg bg-obsidian/90 border border-hexGold/45 hover:border-hexCyan text-[10px] font-bold text-hexGold hover:text-hexCyan transition whitespace-nowrap">
-            WildRiftFire ↗
-          </button>
+        <div class="showcase-actions">
+          <button type="button" data-action="open-guide" data-champ="${escapeHtml(c.name)}" data-loadout="${escapeHtml(mode)}" class="showcase-guide">Open guide <span aria-hidden="true">→</span></button>
+          <button type="button" data-action="pin-card-hud" data-champ="${escapeHtml(c.name)}" class="showcase-hud">📌 HUD</button>
+          <button type="button" data-action="open-wrf" data-url="${wrfUrl}" data-label="${escapeHtml(c.name)}" aria-label="Open WildRiftFire guide for ${escapeHtml(c.name)}" title="WildRiftFire" class="showcase-source">WRF ↗</button>
         </div>
       </div>
     `;

@@ -129,8 +129,19 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
           if(!lastEnemy) throw Error('no fifth enemy');
           lastEnemy.click();
           await waitPicker();
-          if(!draftPicker.classList.contains('hidden')||state.lastAnalysis||state.enemies.filter(Boolean).length!==5) throw Error('fifth pick must return without computing');
-          openPicker('enemy',4);
+          if(draftPicker.classList.contains('hidden')||state.lastAnalysis||state.enemies.filter(Boolean).length!==5) throw Error('fifth pick must stay open without computing');
+          const switchTeam=type=>draftPicker.querySelector('[data-action="switch-picker-team"][data-team="'+type+'"]').click();
+          const enemySnapshot=state.enemies.map(h=>h.name).join();
+          switchTeam('allyTeam');
+          if(draftPicker.classList.contains('hidden')||state.pickerTarget.type!=='allyTeam'||state.pickerRoleFilter!=='Baron'||state.enemies.map(h=>h.name).join()!==enemySnapshot||state.lastAnalysis)throw Error('enemy to ally switch must preserve picks and stay open');
+          const allyChoice=draftPicker.querySelector('#picker-grid [data-champ-name]');const pickedAlly=allyChoice.dataset.champName;allyChoice.click();
+          if(state.teamAllies.Baron!==pickedAlly||state.pickerRoleFilter!=='Jungle')throw Error('ally choice after direct switch');
+          switchTeam('enemy');
+          if(state.pickerTarget.type!=='enemy'||state.pickerTarget.slotIndex!==4||state.teamAllies.Baron!==pickedAlly||state.enemies.map(h=>h.name).join()!==enemySnapshot)throw Error('enemy restored without damaging allies');
+          switchTeam('allyTeam');
+          if(state.pickerRoleFilter!=='Jungle'||state.pickerTarget.type!=='allyTeam'||state.teamAllies.Baron!==pickedAlly)throw Error('resume previous ally slot');
+          switchTeam('enemy');
+          setDraftAlly('Baron',null);renderDraftBoard();
           draftPicker.querySelector('[data-action="picker-done"]').click();
           await waitPicker();
           if(state.lastAnalysis) throw Error('full Done computed');
@@ -242,6 +253,11 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             picked.push(opt);
           }
           if(state.pickerRoleFilter!=='Support'||document.getElementById('team-fit-count').textContent!=='(3/4)') throw Error('wrong chain/count');
+          const fourthAlly=pickNames()[0];grid.querySelector('[data-champ-name="'+fourthAlly+'"]').click();
+          if(modal.classList.contains('hidden')||draft.allyPartner?.name!==fourthAlly||document.getElementById('team-fit-count').textContent!=='(4/4)')throw Error('fourth ally stays open');
+          switchTeam('enemy');switchTeam('allyTeam');
+          if(draft.allyPartner?.name!==fourthAlly||modal.classList.contains('hidden'))throw Error('full ally team preserved on switch');
+          modal.querySelector('[data-action="picker-clear-ally-slot"][data-role="Support"]').click();
           const chain=()=>modal.querySelector('#picker-enemy-chain');
           const allyChip=role=>chain().querySelector('[data-action="picker-jump-ally-slot"][data-role="'+role+'"]');
           const swap=()=>chain().querySelector('[data-action="toggle-picker-ally-swap"]').click();

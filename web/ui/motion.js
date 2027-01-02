@@ -10,6 +10,8 @@ const Motion = (() => {
     for (const k of ['swipe','haptic','effects']) if (typeof saved[k] === 'boolean') prefs[k] = saved[k];
   } catch (_) {}
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let shell = false, shellObserver;
+  const compact = matchMedia('(max-width: 1023.98px)');
   let config, gesture = null, settle = null, suppressClickUntil = 0, warmTimer = 0, warmGeneration = 0, portrait = null, portraitFlight = null, parallaxFrame = 0;
   const el = id => document.getElementById(id);
   const view = tab => el('view-' + tab);
@@ -21,7 +23,7 @@ const Motion = (() => {
   // Only adjacent pages are laid out during idle time. The active page remains the real
   // document scroller; the two moving surfaces are clipped to the viewport on drag.
   const scroller = '.overflow-x-auto,.overflow-x-scroll,.overflow-auto,.overflow-scroll,[data-motion-scroll]';
-  const controls = 'input,textarea,select,[contenteditable],[role="slider"],[draggable="true"],[data-picker-chain-drag],[data-enemy-drag-card],[data-ally-chain-idx],[data-picker-chain-slot],[data-ally-lane],[data-team-lane],.enemy-drag-card,.enemy-slot-card,[data-enemy-idx],[data-enemy-slot],#enemy-slots,#draft-enemy-slots,#floating-hud,#draft-quick-nav,[data-motion-ignore]';
+  const controls = 'input,textarea,select,[contenteditable],[role="slider"],[draggable="true"],[data-picker-chain-drag],[data-enemy-drag-card],[data-ally-chain-idx],[data-picker-chain-slot],[data-ally-lane],[data-team-lane],.enemy-drag-card,.enemy-slot-card,[data-enemy-idx],[data-enemy-slot],#draft-enemy-slots,#floating-hud,#draft-quick-nav,[data-motion-ignore]';
   const visible = n => n && !n.classList.contains('hidden') && getComputedStyle(n).display !== 'none';
   function updatePrefs() {
     document.documentElement.dataset.motion = reduced.matches ? 'light' : prefs.profile;
@@ -33,9 +35,34 @@ const Motion = (() => {
       else n.value = prefs[k];
     });
   }
+  function configureShell() {
+    const next = !!compact.matches && !config.overlay() && typeof ResizeObserver !== 'undefined';
+    if (shell === next) return;
+    const active = view(config.active());
+    const y = shell ? active?.scrollTop || 0 : window.scrollY || 0;
+    cancel(); clearWarm();
+    shell = next;
+    const root = document.documentElement;
+    if (shell) {
+      root.classList.add('motion-shell');
+      const header = el('app-header');
+      const size = () => root.style.setProperty('--shell-top', (header?.offsetHeight || 0)+'px');
+      size();
+      shellObserver = new ResizeObserver(size);
+      if (header) shellObserver.observe(header);
+      if(active) active.scrollTop = y;
+    } else {
+      shellObserver?.disconnect(); shellObserver = null;
+      root.classList.remove('motion-shell');
+      root.style.removeProperty('--shell-top');
+      window.scrollTo(0,y);
+    }
+  }
   function init(next) {
     config = next;
     updatePrefs();
+    configureShell();
+    compact.addEventListener?.('change',()=>{configureShell();scheduleWarm();});
     // Pointer Events + touch-action reserve horizontal motion before the browser starts
     // a scroll. The old TouchEvent recognizer only runs on older WebViews.
     if (hasPointer) {
@@ -177,20 +204,23 @@ const Motion = (() => {
     const generation=warmGeneration;
     const prepare=() => {
       warmTimer=0;
-      if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden || config.modalIds.some(id=>visible(el(id)))) return;
-      const tab=config.active(), index=config.tabs.indexOf(tab), g=geometry(tab,null,false);
-      if(index<0||!g||!g.rect.width)return;
+      if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden || (!shell && config.modalIds.some(id=>visible(el(id))))) return;
+      const tab=config.active(), index=config.tabs.indexOf(tab), g=shell?null:geometry(tab,null,false);
+      if(index<0||(!shell&&(!g||!g.rect.width)))return;
       for(const dir of [-1,1]) {
         const next=config.tabs[index+dir], n=next&&view(next);
         if(!n || !n.classList.contains('hidden') || warm.has(n))continue;
+        config.prepare?.(next);
         // Layout, but do not paint or expose the offscreen tab to accessibility or events.
         warm.set(n,{inert:n.inert,aria:n.getAttribute('aria-hidden')});
         n.inert=true;n.setAttribute('aria-hidden','true');
-        setSurface(n,g,config.scroll(next)||0);
+        if(!shell)setSurface(n,g,config.scroll(next)||0);
         n.style.transform='translate3d('+dir*innerWidth+'px,0,0)';
         n.classList.add('motion-standby');
+        if(shell && config.scroll(next) && n.scrollTop!==config.scroll(next))n.scrollTop=config.scroll(next);
       }
     };
+    if(shell){prepare();return;}
     if(typeof requestIdleCallback==='function') warmTimer=requestIdleCallback(prepare,{timeout:450});
     else if(typeof setTimeout==='function') warmTimer=setTimeout(prepare,100);
   }
@@ -207,7 +237,7 @@ const Motion = (() => {
     const tab=config.active(),index=config.tabs.indexOf(tab), source=view(tab);
     if(index<0||!visible(source))return;
     if(target.closest('section[id^="view-"]')&&!source.contains(target))return;
-    const g=enabled()?geometry(tab,target):null;
+    const g=enabled()?(shell?{current:source}:geometry(tab,target)):null;
     const main=target.closest('main');
     gesture={...g,id,x,y,t:stamp(e),lastT:stamp(e),lastX:x,index,tab,w,claimed:false,dx:0,dir:0,pointer,main};
   }
@@ -223,7 +253,7 @@ const Motion = (() => {
   function cleanupPreview(g) {
     if(!g?.preview)return;
     const n=g.preview;
-    n.scrollTop=0;
+    if(!shell)n.scrollTop=0;
     n.classList.add('hidden');
     n.classList.remove('motion-preview');
     clearSurface(n);
@@ -241,18 +271,20 @@ const Motion = (() => {
     cleanupPreview(g);
     const n=view(g.tab);
     if(g.fixed) {
-      n.scrollTop=0;
       n.classList.remove('motion-dragging');
       clearSurface(n);
-      if(g.originalMinHeight)g.main.style.minHeight=g.originalMinHeight;
-      else g.main.style.removeProperty('min-height');
+      if(!shell){
+        n.scrollTop=0;
+        if(g.originalMinHeight)g.main.style.minHeight=g.originalMinHeight;
+        else g.main.style.removeProperty('min-height');
+      }
     }
     document.documentElement.classList.remove('motion-paging','motion-settling');
     const nav=config.nav();
     nav?.style.removeProperty('--paging-duration');
     nav?.style.setProperty('--nav-i',typeof navIndex==='number'?navIndex:config.navIndex(g.tab));
     if(g.claimed)suppressClickUntil=performance.now()+350;
-    scheduleWarm();
+    if(!shell || typeof navIndex!=='number')scheduleWarm();
   }
   function selectPreview(g,dir) {
     cleanupPreview(g);g.dir=dir;
@@ -264,12 +296,12 @@ const Motion = (() => {
     if(record)warm.delete(n);
     g.preview=n;g.previewInert=record?record.inert:n.inert;g.previewAria=record?record.aria:n.getAttribute('aria-hidden');
     n.inert=true;n.setAttribute('aria-hidden','true');
-    const offset=setSurface(n,g,config.scroll(next)||0);
+    const offset=shell?config.scroll(next)||0:setSurface(n,g,config.scroll(next)||0);
     n._motionTab?.cancel();
     n.classList.remove('tab-enter','tab-animate-in');
     n.classList.add('motion-preview');
     n.classList.remove('motion-standby','hidden');
-    n.scrollTop=offset;
+    if(!shell || (!record && offset))n.scrollTop=offset;
   }
   function claim(g,e) {
     g.claimed=true;
@@ -277,7 +309,16 @@ const Motion = (() => {
     if(g.pointer && g.main?.setPointerCapture) {
       try{g.main.setPointerCapture(g.id);}catch(_){}
     }
-    if(!enabled()||!g.rect||!g.main||!g.current)return;
+    if(!enabled()||!g.main||!g.current)return;
+    if(shell) {
+      document.documentElement.classList.add('motion-paging');
+      g.current.classList.remove('tab-enter','tab-animate-in');
+      g.current._motionTab?.cancel();
+      g.current.classList.add('motion-dragging');
+      g.fixed=true;
+      return;
+    }
+    if(!g.rect)return;
     // Keep the document's scroll height stable. Instead of translating the entire
     // long champion list, translate only its viewport-sized, clipped surface.
     document.documentElement.classList.add('motion-paging');
@@ -288,16 +329,16 @@ const Motion = (() => {
     // Match the bottom of a short or deeply scrolled page instead of stretching it.
     g.current.style.setProperty('--preview-bottom',Math.max(g.bottom,innerHeight-g.rect.bottom)+'px');
     g.current.classList.add('motion-dragging');
-    g.current.scrollTop=scroll;
+    if(scroll)g.current.scrollTop=scroll;
     g.fixed=true;
   }
   function sample(g,e,x,y,final=false) {
     const dx=x-g.x,dy=y-g.y,ax=Math.abs(dx),ay=Math.abs(dy);
     if(!g.claimed) {
       // Ignore micro-taps; don't reject an initially diagonal sample prematurely.
-      if(ax<5 && ay<7)return false;
+      if(ax<(shell?4:5) && ay<7)return false;
       if(ay>=11 && ay>ax*1.4){cancel();return false;}
-      if(ax<5 || ax<ay*1.06) {
+      if(ax<(shell?4:5) || ax<ay*1.06) {
         if(final || ay>24)cancel();
         return false;
       }
@@ -368,17 +409,19 @@ const Motion = (() => {
     const navigate=()=>{
       if(gesture!==g)return;
       cancel(commit?config.navIndex(next):undefined);
-      if(commit&&config.active()===g.tab){config.switch(next,true);config.haptic();}
+      if(commit&&config.active()===g.tab){config.switch(next,true);config.haptic();}else scheduleWarm();
     };
     if(!g.fixed||!g.current.animate){navigate();return;}
     // Adaptive settle: a completed drag needs almost no extra travel. No fixed 260 ms wait.
     const remaining=commit?Math.max(0,g.w-dist):dist;
-    const ms=commit?Math.max(65,Math.min(145,Math.round(remaining*.34))):Math.max(80,Math.min(135,Math.round(dist*.55)));
+    const ms=shell
+      ? (commit?Math.max(110,Math.min(190,Math.round(remaining/(1+releaseVelocity*.36)))):Math.max(120,Math.min(200,Math.round(dist*.8))))
+      : (commit?Math.max(65,Math.min(145,Math.round(remaining*.34))):Math.max(80,Math.min(135,Math.round(dist*.55))));
     const nav=config.nav();
     nav?.style.setProperty('--paging-duration',ms+'ms');
     document.documentElement.classList.add('motion-settling');
     nav?.style.setProperty('--nav-i',config.navIndex(commit?next:g.tab));
-    const options={duration:ms,easing:ease,fill:'forwards'};
+    const options={duration:ms,easing:shell?'cubic-bezier(.22,.72,.22,1)':ease,fill:'forwards'};
     const animations=[g.current.animate([{transform:g.current.style.transform},{transform:'translate3d('+(commit?-g.dir*g.w:0)+'px,0,0)'}],options)];
     if(g.preview)animations.push(g.preview.animate([{transform:g.preview.style.transform},{transform:'translate3d('+(commit?0:g.dir*g.w)+'px,0,0)'}],options));
     // A WebView compositor can drop a completion callback during a renderer stall.
@@ -503,5 +546,5 @@ const Motion = (() => {
     }
     picks.set(rootId,now);
   }
-  return {init,tabEnter,cancel,warmPages:scheduleWarm,clearWarm,guideOpen,guideClose,draftPicks,captureDraft,resultChange,haptic:()=>prefs.haptic,motionEnabled:enabled};
+  return {init,tabEnter,paneMode:()=>shell,cancel,warmPages:scheduleWarm,clearWarm,guideOpen,guideClose,draftPicks,captureDraft,resultChange,haptic:()=>prefs.haptic,motionEnabled:enabled};
 })();

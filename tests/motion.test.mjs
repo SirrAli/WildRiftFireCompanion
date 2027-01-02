@@ -5,7 +5,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const code=fs.readFileSync(path.join(__dirname,'../web/ui/motion.js'),'utf8');
-function fixture({overlay=false,reduced=false,stored={},animated=false,pointer=false}={}){
+function fixture({overlay=false,reduced=false,stored={},animated=false,pointer=false,shellMode=false}={}){
  const events=new Map(), globals=new Map(), data=new Map(Object.entries(stored)), animations=[];
  let now=100;
  const style=()=>({setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}});
@@ -31,8 +31,9 @@ function fixture({overlay=false,reduced=false,stored={},animated=false,pointer=f
  const doc={documentElement:root,activeElement:null,hidden:false,addEventListener:(k,f)=>{const a=events.get(k)||[];a.push(f);events.set(k,a);},
   querySelectorAll:s=>s==='[data-motion-history]'?[undo,redo]:[],getElementById:k=>globals.get(k)};
  const win={addEventListener:()=>{}};
- const sandbox={document:doc,window:win,innerWidth:360,innerHeight:800,performance:{now:()=>now},localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},matchMedia:()=>({matches:reduced,addEventListener(){}}),getComputedStyle:n=>({display:n.classList.contains('hidden')?'none':'block',overflowX:n.overflowX||'visible'}),requestAnimationFrame:f=>f(),console};
+ const sandbox={document:doc,window:win,innerWidth:360,innerHeight:800,performance:{now:()=>now},localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},matchMedia:q=>({matches:q.includes('max-width')?shellMode:reduced,addEventListener(){}}),getComputedStyle:n=>({display:n.classList.contains('hidden')?'none':'block',overflowX:n.overflowX||'visible'}),requestAnimationFrame:f=>f(),console};
  if(pointer)sandbox.PointerEvent=function(){};
+ if(shellMode)sandbox.ResizeObserver=class{observe(){}disconnect(){}};
  const motion=vm.runInNewContext(code+'\nMotion;',sandbox);
  motion.init({tabs:['guides','draft','tiers'],active:()=>active,overlay:()=>overlay,ready:()=>true,nav:()=>nav,navIndex:t=>['guides','draft','tiers'].indexOf(t),
   prepare:()=>{},scroll:()=>0,switch:t=>{globals.get('view-'+active).classList.add('hidden');active=t;globals.get('view-'+active).classList.remove('hidden');},
@@ -160,4 +161,24 @@ test('touch on any reading surface is accepted while a search box retains focus'
  const f=fixture({pointer:true,reduced:true});f.focus({matches:()=>true});
  f.touch('touchstart',200,350);f.advance(60);f.touch('touchmove',125,350);f.touch('touchend',125,350);
  assert.equal(f.active(),'draft');
+});
+
+test('phone shell does not reparent or reset scroll during drag and rewarms after cancellation',()=>{
+ const f=fixture({pointer:true,shellMode:true});
+ assert.equal(f.motion.paneMode(),true);
+ f.motion.warmPages();
+ assert.equal(f.draft.classList.contains('motion-standby'),true);
+ f.guides.scrollTop=510;
+ f.touch('touchstart',285,350);f.touch('touchmove',250,350);
+ assert.equal(f.guides.scrollTop,510);
+ assert.equal(f.guides.style['--preview-top'],undefined,'no gesture-time fixed geometry');
+ assert.equal(f.guides.style.transform,'translate3d(-35px,0,0)');
+ assert.equal(f.draft.classList.contains('motion-preview'),true);
+ f.touch('touchcancel',250,350);
+ assert.equal(f.guides.scrollTop,510);
+ assert.equal(f.draft.classList.contains('motion-standby'),true,'adjacent pane is rearmed immediately');
+ assert.equal(f.draft.inert,true);
+ f.touch('touchstart',285,350);f.touch('touchmove',200,350);
+ assert.equal(f.draft.classList.contains('motion-preview'),true);
+ assert.equal(f.guides.scrollTop,510);
 });
