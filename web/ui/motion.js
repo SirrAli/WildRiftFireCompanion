@@ -284,7 +284,7 @@ const Motion = (() => {
     nav?.style.removeProperty('--paging-duration');
     nav?.style.setProperty('--nav-i',typeof navIndex==='number'?navIndex:config.navIndex(g.tab));
     if(g.claimed)suppressClickUntil=performance.now()+350;
-    if(!shell)scheduleWarm();
+    if(!shell || typeof navIndex!=='number')scheduleWarm();
   }
   function selectPreview(g,dir) {
     cleanupPreview(g);g.dir=dir;
