@@ -10,17 +10,18 @@ const Motion = (() => {
     for (const k of ['swipe','haptic','effects']) if (typeof saved[k] === 'boolean') prefs[k] = saved[k];
   } catch (_) {}
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let config, gesture = null, settle = null, portrait = null, portraitFlight = null, parallaxFrame = 0;
+  let config, gesture = null, settle = null, suppressClickUntil = 0, portrait = null, portraitFlight = null, parallaxFrame = 0;
   const el = id => document.getElementById(id);
   const view = tab => el('view-' + tab);
   const enabled = () => !reduced.matches && prefs.profile !== 'light' && !config?.overlay();
   const duration = () => prefs.profile === 'ultra' ? 310 : 220;
   const ease = 'cubic-bezier(.16,1,.3,1)';
-  const controls = 'input,textarea,select,button,a,summary,[contenteditable],[role="slider"],[draggable="true"],[data-picker-chain-drag],[data-ally-lane],[data-team-lane],.enemy-drag-card,.enemy-slot-card,[data-enemy-idx],[data-enemy-slot],#enemy-slots,#draft-enemy-slots,#floating-hud,#draft-quick-nav,[data-motion-ignore]';
+  const controls = 'input,textarea,select,[contenteditable],[role="slider"],[draggable="true"],[data-picker-chain-drag],[data-enemy-drag-card],[data-ally-chain-idx],[data-picker-chain-slot],[data-ally-lane],[data-team-lane],.enemy-drag-card,.enemy-slot-card,[data-enemy-idx],[data-enemy-slot],#enemy-slots,#draft-enemy-slots,#floating-hud,#draft-quick-nav,[data-motion-ignore]';
   const visible = n => n && !n.classList.contains('hidden') && getComputedStyle(n).display !== 'none';
   function updatePrefs() {
     document.documentElement.dataset.motion = reduced.matches ? 'light' : prefs.profile;
     document.documentElement.dataset.motionEffects = prefs.effects ? 'on' : 'off';
+    document.documentElement.dataset.motionSwipe = prefs.swipe ? 'on' : 'off';
     document.querySelectorAll('[data-motion-pref]').forEach(n => {
       const k = n.dataset.motionPref;
       if (n.type === 'checkbox') n.checked = prefs[k];
@@ -47,6 +48,13 @@ const Motion = (() => {
       cancel(); updatePrefs();
       try { localStorage.setItem(key, JSON.stringify(prefs)); } catch (_) {}
     });
+    // A cancelled tap must never open a card, change a draft, or launch a link.
+    // Genuine keyboard/programmatic activation (detail 0) stays accessible.
+    document.addEventListener('click', e => {
+      if (e.detail > 0 && suppressClickUntil > 0 && performance.now() <= suppressClickUntil && e.target.closest('main')) {
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
+    }, true);
     document.addEventListener('click', capturePortrait, true);
     document.addEventListener('click', favorite, true);
     document.addEventListener('click', e => {
@@ -94,13 +102,24 @@ const Motion = (() => {
     return true;
   }
   function start(e) {
-    if (settle) return;
+    const interrupted=!!settle;
+    if (settle) {
+      // Complete an already released swipe before accepting the next one.
+      settle.finish();
+    }
     if (gesture) cancel();
-    if (e.touches.length !== 1 || !allowed(e.target)) return;
+    if (e.touches.length !== 1) return;
     const t=e.touches[0], w=innerWidth;
+    // Re-hit-test against the committed destination after a quick successive touch.
+    const target=interrupted ? document.elementFromPoint?.(t.clientX,t.clientY)||e.target : e.target;
+    if (!interrupted) suppressClickUntil=0;
+    if (!allowed(target)) return;
     if (t.clientX < 27 || t.clientX > w-27) return;
     const tab=config.active(), index=config.tabs.indexOf(tab);
     if (index < 0 || !visible(view(tab))) return;
+    // The finger may have landed on a departing, now hidden panel during settlement.
+    const source=view(tab);
+    if (target.closest('section[id^="view-"]') && !source.contains(target)) return;
     gesture={id:t.identifier,x:t.clientX,y:t.clientY,t:performance.now(),index,tab,w,claimed:false,dx:0,dir:0};
   }
   function cleanupPreview(g) {
@@ -118,16 +137,19 @@ const Motion = (() => {
     n.scrollTop=0;
     g.preview=null;
   }
-  function cancel() {
+  function cancel(navIndex) {
     const g=gesture; gesture=null;
-    if (settle) { for (const a of settle) a.cancel(); settle=null; }
+    if (settle) { for (const a of settle.animations) a.cancel(); settle=null; }
     if (!g) return;
     cleanupPreview(g);
     const n=view(g.tab);
     n?.classList.remove('motion-dragging');
     n?.style.removeProperty('transform');
-    document.documentElement.classList.remove('motion-paging');
-    config.nav()?.style.setProperty('--nav-i',config.navIndex(g.tab));
+    document.documentElement.classList.remove('motion-paging','motion-settling');
+    const nav=config.nav();
+    nav?.style.removeProperty('--paging-duration');
+    nav?.style.setProperty('--nav-i',typeof navIndex==='number'?navIndex:config.navIndex(g.tab));
+    if (g.claimed) suppressClickUntil=performance.now()+350;
   }
   function selectPreview(g, dir) {
     cleanupPreview(g);
@@ -137,19 +159,23 @@ const Motion = (() => {
     const n=view(next), source=view(g.tab);
     if (!n || !source) return;
     config.prepare(next);
-    const rect=source.getBoundingClientRect();
-    const header=el('app-header')?.getBoundingClientRect();
-    const bottom=config.nav()?.getBoundingClientRect();
+    // Cache untransformed geometry on claim, not after translating the active page.
+    // Otherwise reversing the drag makes the new preview inherit the old X offset.
+    const rect=g.rect;
+    const top=Math.max(g.headerBottom,rect.top + g.scrollY - (config.scroll(next)||0),0);
+    const scrollOffset=Math.max(0,top-(rect.top+g.scrollY-(config.scroll(next)||0)));
     g.preview=n; g.previewInert=n.inert; g.previewAria=n.getAttribute('aria-hidden');
     n.inert=true; n.setAttribute('aria-hidden','true');
-    n.style.setProperty('--preview-top', Math.max(header?.bottom||0,rect.top,0)+'px');
+    n.style.setProperty('--preview-top',top+'px');
     n.style.setProperty('--preview-left',rect.left+'px');
     n.style.setProperty('--preview-width',rect.width+'px');
-    n.style.setProperty('--preview-bottom', Math.max(0, bottom && bottom.top>innerHeight/2 ? innerHeight-bottom.top : 0)+'px');
+    n.style.setProperty('--preview-bottom',g.bottom+'px');
     n.style.transform='translate3d('+dir*g.w+'px,0,0)';
+    n._motionTab?.cancel();
+    n.classList.remove('tab-enter','tab-animate-in');
     n.classList.add('motion-preview');
     n.classList.remove('hidden');
-    n.scrollTop=config.scroll(next)||0;
+    n.scrollTop=scrollOffset;
   }
   function move(e) {
     const g=gesture;
@@ -160,11 +186,18 @@ const Motion = (() => {
     const dx=t.clientX-g.x, dy=t.clientY-g.y;
     if (!g.claimed) {
       if (Math.max(Math.abs(dx),Math.abs(dy)) < 12) return;
-      if (Math.abs(dx)<Math.abs(dy)*1.35 || performance.now()-g.t>400 || !e.cancelable) { cancel(); return; }
+      if (Math.abs(dy)>=Math.abs(dx)*.85 || !e.cancelable) { cancel(); return; }
       g.claimed=true;
       if (enabled()) {
-        view(g.tab)._motionTab?.cancel();
-        view(g.tab).classList.add('motion-dragging');
+        const current=view(g.tab);
+        current._motionTab?.cancel();
+        current.classList.remove('tab-enter','tab-animate-in');
+        current.classList.add('motion-dragging');
+        g.rect=current.getBoundingClientRect();
+        g.scrollY=window.scrollY||0;
+        g.headerBottom=el('app-header')?.getBoundingClientRect().bottom||0;
+        const navRect=config.nav()?.getBoundingClientRect();
+        g.bottom=Math.max(0,navRect && navRect.top>innerHeight/2 ? innerHeight-navRect.top : 0);
         document.documentElement.classList.add('motion-paging');
       }
     }
@@ -172,40 +205,50 @@ const Motion = (() => {
     e.preventDefault();
     const dir=dx<0?1:-1;
     if (dir!==g.dir) selectPreview(g,dir);
-    g.dx=dx;
+    const bounded=Math.max(-g.w,Math.min(g.w,dx));
+    g.dx=bounded;
+    suppressClickUntil=performance.now()+350;
     if (enabled()) {
-      const distance = g.preview ? dx : dx*.22;
+      const distance = g.preview ? bounded : bounded*.22;
       view(g.tab).style.transform='translate3d('+distance+'px,0,0)';
       if(g.preview) {
-        g.preview.style.transform='translate3d('+(dir*g.w+dx)+'px,0,0)';
+        g.preview.style.transform='translate3d('+(dir*g.w+bounded)+'px,0,0)';
         const nav=config.nav(), a=config.navIndex(g.tab), b=config.navIndex(config.tabs[g.index+dir]);
         nav?.style.setProperty('--nav-i',a+(b-a)*Math.min(1,Math.abs(dx)/g.w));
-      }
+      } else config.nav()?.style.setProperty('--nav-i',config.navIndex(g.tab));
     }
   }
   function end(e) {
     const g=gesture;
     if (!g || settle) return;
-    if (!g.claimed) { cancel(); return; }
+    if (!g.claimed || e.touches.length) { cancel(); return; }
     if(e.cancelable) e.preventDefault();
     const next=config.tabs[g.index+g.dir];
     // A fast, deliberate flick or a long drag commits; short/vertical drags snap back.
     const speed=Math.abs(g.dx)/Math.max(1,performance.now()-g.t);
     const commit=Boolean(next && (Math.abs(g.dx)>g.w*.25 || (Math.abs(g.dx)>45 && speed>.45)));
     const navigate=() => {
-      cancel();
+      if (gesture!==g) return;
+      cancel(commit?config.navIndex(next):undefined);
       if (commit && config.active()===g.tab) {
         config.switch(next,true);
         config.haptic();
       }
     };
-    if (!enabled() || !g.preview || !view(g.tab).animate) { navigate(); return; }
+    if (!enabled() || !view(g.tab).animate) { navigate(); return; }
     const current=view(g.tab);
-    const ms=commit?Math.min(duration(),260):210;
-    const a=current.animate([{transform:current.style.transform},{transform:'translate3d('+(commit?-g.dir*g.w:0)+'px,0,0)'}],{duration:ms,easing:ease,fill:'forwards'});
-    const b=g.preview.animate([{transform:g.preview.style.transform},{transform:'translate3d('+(commit?0:g.dir*g.w)+'px,0,0)'}],{duration:ms,easing:ease,fill:'forwards'});
-    settle=[a,b];
-    Promise.all([a.finished,b.finished]).then(()=>{if(gesture===g)navigate();},()=>{});
+    // Settle both panels and the nav indicator in the same interval.
+    // At the outside edge there is no preview; still spring the current panel back.
+    const ms=commit?Math.min(duration(),260):200;
+    const nav=config.nav();
+    nav?.style.setProperty('--paging-duration',ms+'ms');
+    document.documentElement.classList.add('motion-settling');
+    nav?.style.setProperty('--nav-i',config.navIndex(commit?next:g.tab));
+    const options={duration:ms,easing:ease,fill:'forwards'};
+    const animations=[current.animate([{transform:current.style.transform},{transform:'translate3d('+(commit?-g.dir*g.w:0)+'px,0,0)'}],options)];
+    if(g.preview) animations.push(g.preview.animate([{transform:g.preview.style.transform},{transform:'translate3d('+(commit?0:g.dir*g.w)+'px,0,0)'}],options));
+    settle={animations,finish:navigate};
+    Promise.all(animations.map(a=>a.finished)).then(navigate,()=>{});
   }
   function tabEnter(tab,previous,swiped) {
     if(gesture) cancel();
