@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Runs on an Android SDK host with hardware virtualization, keeping the preview
+# independent from the signed stable app. Emulators do not validate real 144 Hz performance.
+set -euo pipefail
+test -e /dev/kvm || { echo 'No hardware virtualization on this runner'; exit 1; }
+if [ ! -w /dev/kvm ]; then
+  sudo chown "$(id -u):$(id -g)" /dev/kvm
+fi
+sdkmanager --install "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
+echo no | avdmanager create avd --force --name wrf_preview --package "system-images;android-34;google_apis;x86_64"
+emulator -avd wrf_preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "${RUNNER_TEMP:-/tmp}/wrf-preview-emulator.log" 2>&1 &
+pid=$!
+trap 'adb emu kill || true; kill "$pid" || true' EXIT
+timeout 240 adb wait-for-device
+timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+adb shell input keyevent 82
+adb shell settings put global window_animation_scale 1
+adb shell settings put global transition_animation_scale 1
+adb shell settings put global animator_duration_scale 1
+gradle :nativepreview:connectedDebugAndroidTest --stacktrace
+mkdir -p nativepreview/build/device-qa
+adb shell am force-stop com.wildriftfire.companion.preview
+adb shell am start -W -n com.wildriftfire.companion.preview/com.wildriftfire.preview.PreviewActivity
+sleep 4
+adb exec-out screencap -p > nativepreview/build/device-qa/guides.png
+# Touch starts well inside screen bounds and away from the Android back edge.
+size=$(adb shell wm size | tail -1 | tr -d '\r' | awk '{print $NF}')
+width=${size%x*}; height=${size#*x}
+adb shell input swipe "$((width*80/100))" "$((height*54/100))" "$((width*15/100))" "$((height*54/100))" 320
+sleep 2
+adb exec-out screencap -p > nativepreview/build/device-qa/draft.png
+adb shell input swipe "$((width*80/100))" "$((height*54/100))" "$((width*15/100))" "$((height*54/100))" 320
+sleep 2
+adb exec-out screencap -p > nativepreview/build/device-qa/tiers.png

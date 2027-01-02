@@ -499,7 +499,7 @@ private fun ChampionPicker(catalog: Catalog, draft: Draft, team: Team?, lane: St
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (self) "Your champion" else "$role pick", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                Text(if (self) "Select your champion" else if (team != null) "${draft.picks(team).size}/${draft.allowed(team).size} selected", color = Muted, fontSize = 12.sp)
+                Text(if (self) "Select your champion" else team?.let { "${draft.picks(it).size}/${draft.allowed(it).size} selected" }.orEmpty(), color = Muted, fontSize = 12.sp)
             }
             Button(onClick = onDone) { Text("Done", fontWeight = FontWeight.Bold) }
         }
