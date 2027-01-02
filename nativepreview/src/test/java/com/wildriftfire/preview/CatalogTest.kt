@@ -29,6 +29,27 @@ class CatalogTest {
         assertTrue(aatrox.guide("Jungle").items.isNotEmpty())
     }
 
+    @Test fun allGuideItemRuneAndSpellIconsResolveToLocalOrPreparedAssets() {
+        val prepared = setOf("ddragon_3036.png", "ddragon_2501.png")
+        val missing = mutableSetOf<String>()
+        for (champ in catalog.champions) {
+            for (guide in listOf(champ.base) + champ.variants.values) {
+                for (item in guide.items) {
+                    val file = catalog.itemIcons[item].orEmpty()
+                    assertTrue("No icon mapping for $item", file.isNotBlank())
+                    if (!File(assets, "icons/$file").isFile) missing.add(file)
+                }
+                for (rune in guide.runes.filter(String::isNotBlank)) {
+                    assertTrue("Missing rune icon $rune", File(assets, "icons/${Catalog.runeIcon(rune)}").isFile)
+                }
+                for (spell in guide.spells) {
+                    assertTrue("Missing spell icon $spell", File(assets, "icons/${Catalog.spellIcon(spell)}").isFile)
+                }
+            }
+        }
+        assertEquals(prepared, missing)
+    }
+
     @Test fun invalidLocalPathsNeverReachAssets() {
         for (path in listOf("../x.png", "/etc/passwd", "https://example.com/x.png", "icons/x.png", "foo..png", "x.html")) {
             assertEquals("", Catalog.safeIcon(path))

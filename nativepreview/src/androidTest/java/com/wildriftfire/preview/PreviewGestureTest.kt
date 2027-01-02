@@ -3,6 +3,10 @@ package com.wildriftfire.preview
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.pm.ActivityInfo
+import android.graphics.BitmapFactory
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +28,67 @@ class PreviewGestureTest {
             swipeRight(startX = width * .16f, endX = width * .87f, durationMillis = 280)
         }
         rule.onNodeWithText("Champion library").assertIsDisplayed()
+    }
+
+    @Test fun deliberateShortSwipeCommitsAndSmallSlowDragCancels() {
+        rule.waitUntil(20000) { rule.onAllNodesWithTag("nativePager").fetchSemanticsNodes().isNotEmpty() }
+        // Deliberate slow 37%-width drag, beginning inside the champion cards.
+        rule.onNodeWithTag("nativePager").performTouchInput {
+            swipeLeft(startX = width * .72f, endX = width * .35f, durationMillis = 700)
+        }
+        rule.onNodeWithText("Draft arena").assertIsDisplayed()
+        // A very small, slow reverse gesture should return, not accidentally navigate.
+        rule.onNodeWithTag("nativePager").performTouchInput {
+            swipeRight(startX = width * .40f, endX = width * .50f, durationMillis = 650)
+        }
+        rule.onNodeWithText("Draft arena").assertIsDisplayed()
+        rule.onNodeWithTag("nativePager").performTouchInput {
+            swipeLeft(startX = width * .75f, endX = width * .42f, durationMillis = 100)
+        }
+        rule.onNodeWithText("Tier list").assertIsDisplayed()
+    }
+
+    @Test fun preparedRemoteItemAssetsDecodeOffline() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for (file in listOf("ddragon_3036.png", "ddragon_2501.png")) {
+            context.assets.open("icons/$file").use {
+                val bitmap = BitmapFactory.decodeStream(it)
+                assertNotNull("Missing or invalid offline asset $file", bitmap)
+                assertTrue(bitmap.width in 1..512 && bitmap.height in 1..512)
+                bitmap.recycle()
+            }
+        }
+    }
+
+    @Test fun landscapePickerKeepsGridVisibleWhenTeamIsComplete() {
+        rule.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        rule.waitUntil(20000) {
+            rule.onAllNodesWithTag("nativePager").fetchSemanticsNodes().isNotEmpty() &&
+                rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        }
+        try {
+            rule.onNodeWithText("Draft", substring = false).performClick()
+            rule.onNodeWithTag("draftScroll").performScrollToNode(hasContentDescription("ally Baron empty"))
+            rule.onNodeWithContentDescription("ally Baron empty").performClick()
+            val initial = rule.onNodeWithTag("pickerGrid").fetchSemanticsNode().boundsInRoot
+            assertTrue("Landscape picker has insufficient height: $initial", initial.height > 100f)
+            for (name in listOf("Aatrox", "Vi", "Yone", "Braum")) {
+                rule.onNodeWithTag("pickerSearch").performTextReplacement(name)
+                rule.onNodeWithTag("pick-${name.lowercase()}").performClick()
+            }
+            rule.onNodeWithText("4/4 selected").assertIsDisplayed()
+            val filled = rule.onNodeWithTag("pickerGrid").fetchSemanticsNode().boundsInRoot
+            assertEquals(initial.height, filled.height, 2f)
+            rule.onNodeWithText("Enemy Team", substring = false).performClick()
+            rule.onNodeWithText("0/5 selected").assertIsDisplayed()
+            rule.onNodeWithText("Ally Team", substring = false).performClick()
+            rule.onNodeWithText("4/4 selected").assertIsDisplayed()
+            rule.onNodeWithText("Done").performClick()
+            rule.onNodeWithTag("draftScroll").performScrollToNode(hasContentDescription("ally Baron Aatrox"))
+            rule.onNodeWithContentDescription("ally Baron Aatrox").assertIsDisplayed()
+        } finally {
+            rule.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        }
     }
 
     @Test fun switchTeamsWithoutClosingAndKeepSelections() {

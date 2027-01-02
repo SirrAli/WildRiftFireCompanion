@@ -52,6 +52,18 @@ class DraftTest {
         assertFalse("Baron" in enemy.enemies)
     }
 
+    @Test fun hitTestingRejectsOutsideRowsAndSupportsBothTeamSizes() {
+        val ally = Draft().allowed(Team.ALLY)
+        assertEquals("Baron", slotAt(0f, 400f, ally))
+        assertEquals("Jungle", slotAt(150f, 400f, ally))
+        assertEquals("Support", slotAt(399f, 400f, ally))
+        assertEquals("Dragon", slotAt(350f, 500f, lanes))
+        assertNull(slotAt(-1f, 400f, ally))
+        assertNull(slotAt(400f, 400f, ally))
+        assertNull(slotAt(Float.NaN, 400f, ally))
+        assertNull(slotAt(0f, 0f, ally))
+    }
+
     @Test fun invalidRememberedAllyLaneFallsBackToEmpty() {
         val d = Draft(ownLane = "Mid").pick(Team.ALLY, "Baron", "a")
         assertEquals("Jungle", Picker(Team.ENEMY, "Mid").changeTeam(Team.ALLY, d, "Mid").lane)

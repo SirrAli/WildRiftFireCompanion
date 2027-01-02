@@ -16,12 +16,33 @@ if [ ! -x "$tools_bin/sdkmanager" ]; then
 fi
 export PATH="$tools_bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 sdkmanager --sdk_root="$ANDROID_HOME" --install "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
-echo no | avdmanager create avd --force --name wrf_preview --package "system-images;android-34;google_apis;x86_64"
-emulator -avd wrf_preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "${RUNNER_TEMP:-/tmp}/wrf-preview-emulator.log" 2>&1 &
+# avdmanager and emulator previously resolved different home directories
+# on the runner. Use one explicit, fresh AVD location for both tools.
+export ANDROID_USER_HOME="${RUNNER_TEMP:-/tmp}/wrf-android-home"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+unset ANDROID_SDK_HOME || true
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd --force --name wrf_preview \
+  --path "$ANDROID_AVD_HOME/wrf_preview.avd" --package "system-images;android-34;google_apis;x86_64"
+emulator -list-avds | grep -Fx wrf_preview
+log="${RUNNER_TEMP:-/tmp}/wrf-preview-emulator.log"
+emulator -avd wrf_preview -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$log" 2>&1 &
 pid=$!
-trap 'adb emu kill || true; kill "$pid" || true' EXIT
-timeout 240 adb wait-for-device
-timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then tail -100 "$log" || true; adb devices || true; fi
+  adb emu kill >/dev/null 2>&1 || true
+  kill "$pid" 2>/dev/null || true
+  exit "$status"
+}
+trap cleanup EXIT
+deadline=$((SECONDS + 300))
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+  kill -0 "$pid" 2>/dev/null || { echo 'Emulator exited before boot'; exit 1; }
+  [ "$SECONDS" -lt "$deadline" ] || { echo 'Emulator boot timed out'; exit 1; }
+  sleep 3
+done
 adb shell input keyevent 82
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1

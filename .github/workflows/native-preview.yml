@@ -9,6 +9,7 @@ on:
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'scripts/test_native_preview_device.sh'
+      - 'scripts/prepare_native_icons.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +26,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.7'
+      - name: Prepare catalog item icons for offline use
+        run: python3 scripts/prepare_native_icons.py
       - name: Test native draft and catalog
         run: gradle :nativepreview:testDebugUnitTest --stacktrace
       - name: Build isolated preview and instrumented test APKs
@@ -32,7 +35,7 @@ jobs:
       - name: Upload side-by-side installable preview
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: WRF-5.0-Native-Preview
+          name: WRF-5.0-alpha.2-Native-Preview
           path: nativepreview/build/outputs/apk/debug/nativepreview-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -55,6 +58,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.7'
+      - name: Prepare catalog item icons for offline use
+        run: python3 scripts/prepare_native_icons.py
       - name: Run native UI on Android emulator
         run: bash scripts/test_native_preview_device.sh
       - name: Upload device QA

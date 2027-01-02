@@ -44,3 +44,22 @@ The app does not claim these features or simulate recommendations.
 4. Only after feature parity, release signing, migration/rollback and security
    review, consider switching the production launcher. No stable release from
    this alpha and no change to its Live Sync contract.
+
+## Alpha 2 — video feedback
+- The native pager uses a 24% slow-drag commit threshold with a one-page
+  velocity-aware fling and non-bouncy spring. Pages remain full-scale and opaque;
+  the bottom indicator follows the live pager offset. Lane controls no longer
+  own horizontal scroll gestures. Real-device refresh rate remains unmeasured.
+- Landscape uses a side navigation rail, two-column library and guide grids,
+  compact tier tiles and side-by-side draft teams. The team picker uses a
+  scrollable slot sidebar with inline clear and an independent champion grid.
+  Portrait retains fixed-height controls and the picker stays open until Done.
+- Cards reuse existing champion portraits as background art. Picks animate in
+  place, and hold-and-drag plus the explicit Swap button support both teams.
+- Rune and spell images use bundled local mappings. The two items with Data
+  Dragon references are downloaded from the versioned catalog URLs during CI
+  setup and checked by an offline bitmap-decode device test. No network
+  permission is added to the preview. Local offline builds without those assets
+  show a labelled unavailable icon instead of an unrelated image.
+- The alpha is still an isolated preview, pending hardware confirmation and
+  engine/HUD/personalization/Live Sync feature parity. Stable WRF is unaffected.

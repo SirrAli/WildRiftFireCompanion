@@ -50,3 +50,10 @@ internal data class Picker(val team: Team, val lane: String) {
         return copy(lane = remaining.firstOrNull { it !in draft.picks(team) } ?: lane)
     }
 }
+
+// Treat a drag outside the team row as cancellation; never clamp it to an
+// unintended first or last slot.
+internal fun slotAt(x: Float, width: Float, slots: List<String>): String? {
+    if (!x.isFinite() || !width.isFinite() || width <= 0f || x < 0f || x >= width || slots.isEmpty()) return null
+    return slots.getOrNull((x / width * slots.size).toInt())
+}

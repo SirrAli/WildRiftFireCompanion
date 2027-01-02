@@ -2,6 +2,7 @@ package com.wildriftfire.preview
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 internal val lanes = listOf("Baron", "Jungle", "Mid", "Dragon", "Support")
 
@@ -74,7 +75,11 @@ internal data class Catalog(
             }
             require(champions.isNotEmpty() && champions.map { it.id }.distinct().size == champions.size) { "Invalid champion catalog" }
             val icons = root.getJSONArray("items").objects().associate { item ->
-                item.getString("name") to safeIcon(item.optJSONObject("icon")?.optString("file").orEmpty())
+                val icon = item.optJSONObject("icon")
+                val local = safeIcon(icon?.optString("file").orEmpty())
+                val id = icon?.optString("id").orEmpty()
+                val bundled = if (icon?.optString("source") == "ddragon" && id in setOf("3036", "2501")) "ddragon_$id.png" else ""
+                item.getString("name") to local.ifBlank { bundled }
             }
             return Catalog(root.getString("patch"), root.optString("statsDate"), champions, icons)
         }
@@ -91,6 +96,11 @@ internal data class Catalog(
                 source = build.optString("source").ifBlank { fallbackSource }
             )
         }
+
+        private fun namedIcon(prefix: String, name: String): String =
+            safeIcon(prefix + name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_') + ".png")
+        fun runeIcon(name: String) = namedIcon("rune_", name)
+        fun spellIcon(name: String) = namedIcon("spell_", name)
 
         // Only a single known local asset name; no path traversal or remote URL.
         internal fun safeIcon(value: String) = value.takeIf { it.matches(Regex("[A-Za-z0-9_.'-]+\\.(png|webp|jpg)", RegexOption.IGNORE_CASE)) && !it.contains("..") }.orEmpty()
