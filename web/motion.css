@@ -5,7 +5,7 @@
   --motion-accent: #2bd5cb;
 }
 html.motion-paging { overflow-x:clip; }
-.motion-paging main { overflow:clip; }
+.motion-paging main { overflow-x:clip; }
 .motion-dragging,.motion-preview { animation:none!important; transition:none!important; }
 .motion-preview {
   position:fixed!important; z-index:35!important; top:var(--preview-top)!important;
@@ -51,6 +51,12 @@ html[data-motion=balanced] .splash-ring-outer,html[data-motion=balanced] .splash
 }
 
 .motion-paging .nav-glider,.motion-paging .nav-glow {transition:none!important;}
+.motion-settling .nav-glider,.motion-settling .nav-glow {
+  transition:transform var(--paging-duration,240ms) var(--motion-ease)!important;
+}
+.motion-paging .motion-dragging,.motion-paging .motion-preview {will-change:transform;}
+.motion-paging .motion-dragging {user-select:none;-webkit-user-select:none;}
+.motion-paging .motion-dragging button:active {transform:none!important;}
 .motion-paging .tab-enter *,.motion-paging .slot-pop-in {animation:none!important;}
 .motion-history {display:flex; align-items:center; gap:6px; margin-top:5px;}
 .motion-history button {flex:1; padding:7px 8px; font-size:11px; font-weight:750; color:var(--motion-gold); border:1px solid #ba9a6055; border-radius:10px; background:#0d1829;}
@@ -71,3 +77,20 @@ html[data-motion-effects=on] body:not(.overlay-compact) .champ-card:focus-within
 }
 
 .motion-settings.hidden {display:none!important;}
+
+/* Card images are touch targets, not draggable browser media. */
+body:not(.overlay-compact) main .champ-card img,
+body:not(.overlay-compact) main .hero-card img,
+body:not(.overlay-compact) main .tier-cells img,
+body:not(.overlay-compact) main #tier-list-body img {
+  -webkit-user-drag:none; -webkit-touch-callout:none;
+}
+
+/* Browser owns vertical scrolling and pinch zoom; the pager owns horizontal card gestures.
+   Do not apply this to whole sections: their nested carousels and drag surfaces are independent. */
+html[data-motion-swipe=on] body:not(.overlay-compact) main .champ-card,
+html[data-motion-swipe=on] body:not(.overlay-compact) main .hero-card,
+html[data-motion-swipe=on] body:not(.overlay-compact) main .tier-cells > button,
+html[data-motion-swipe=on] body:not(.overlay-compact) main #tier-list-body [data-action="open-guide"] {
+  touch-action:pan-y pinch-zoom;
+}

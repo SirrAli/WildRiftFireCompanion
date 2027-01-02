@@ -75,6 +75,26 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             emitTouch('touchstart',draftView,90,350);emitTouch('touchmove',draftView,280,350);emitTouch('touchend',draftView,280,350);
             if(motionTab()!=='guides')throw Error('reverse swipe failed');
             setProfile('ultra');
+            // Exercise the actual rendered card, not only an empty SECTION.
+            const firstButton=startView.querySelector('.champ-card button,.hero-card button');
+            if(!firstButton)throw Error('no rendered hero card control');
+            emitTouch('touchstart',firstButton,280,350);
+            emitTouch('touchmove',firstButton,150,350);
+            if(!matchMedia('(prefers-reduced-motion: reduce)').matches &&
+               !document.getElementById('view-analyzer').classList.contains('motion-preview'))throw Error('card button swipe was blocked');
+            emitTouch('touchcancel',firstButton,150,350);
+            const accidental=new MouseEvent('click',{bubbles:true,cancelable:true,detail:1});
+            firstButton.dispatchEvent(accidental);
+            if(!accidental.defaultPrevented)throw Error('swipe synthesized a card click');
+            switchTab('tierlist');
+            const tile=document.querySelector('#view-tierlist [data-action="open-guide"]');
+            if(!tile)throw Error('no rendered tier tile');
+            const previous=document.getElementById('view-analyzer');
+            emitTouch('touchstart',tile,90,350);
+            emitTouch('touchmove',tile,240,350);
+            if(!matchMedia('(prefers-reduced-motion: reduce)').matches && !previous.classList.contains('motion-preview'))throw Error('tier tile swipe was blocked');
+            emitTouch('touchcancel',tile,240,350);
+            if(motionTab()!=='tierlist'||document.querySelector('.motion-preview'))throw Error('tier swipe cancellation leaked');
           }
           if(!location.search) for (const tab of ['guides','tierlist','items','meta','runes','stats','analyzer']) switchTab(tab);
           localStorage.setItem(PLAYSTYLE_KEY,JSON.stringify({enabled:true,kiting:90}));
