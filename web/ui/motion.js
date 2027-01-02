@@ -177,7 +177,7 @@ const Motion = (() => {
     const generation=warmGeneration;
     const prepare=() => {
       warmTimer=0;
-      if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden) return;
+      if(generation!==warmGeneration || gesture || !config.ready() || !enabled() || document.hidden || config.modalIds.some(id=>visible(el(id)))) return;
       const tab=config.active(), index=config.tabs.indexOf(tab), g=geometry(tab,null,false);
       if(index<0||!g||!g.rect.width)return;
       for(const dir of [-1,1]) {
@@ -273,6 +273,7 @@ const Motion = (() => {
   }
   function claim(g,e) {
     g.claimed=true;
+    config.cancelPress?.();
     if(g.pointer && g.main?.setPointerCapture) {
       try{g.main.setPointerCapture(g.id);}catch(_){}
     }

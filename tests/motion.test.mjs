@@ -27,7 +27,7 @@ function fixture({overlay=false,reduced=false,stored={},animated=false,pointer=f
  globals.set('view-guides',guides);globals.set('view-draft',draft);globals.set('view-tiers',tiers);
  const root=node('HTML'),undo=node('BUTTON'),redo=node('BUTTON');
  undo.dataset.motionHistory='undo';redo.dataset.motionHistory='redo';undo.disabled=true;redo.disabled=true;
- let active='guides',picks=[],computes=0,haptics=0;
+ let active='guides',picks=[],computes=0,haptics=0,clearedPresses=0;
  const doc={documentElement:root,activeElement:null,hidden:false,addEventListener:(k,f)=>{const a=events.get(k)||[];a.push(f);events.set(k,a);},
   querySelectorAll:s=>s==='[data-motion-history]'?[undo,redo]:[],getElementById:k=>globals.get(k)};
  const win={addEventListener:()=>{}};
@@ -36,7 +36,7 @@ function fixture({overlay=false,reduced=false,stored={},animated=false,pointer=f
  const motion=vm.runInNewContext(code+'\nMotion;',sandbox);
  motion.init({tabs:['guides','draft','tiers'],active:()=>active,overlay:()=>overlay,ready:()=>true,nav:()=>nav,navIndex:t=>['guides','draft','tiers'].indexOf(t),
   prepare:()=>{},scroll:()=>0,switch:t=>{globals.get('view-'+active).classList.add('hidden');active=t;globals.get('view-'+active).classList.remove('hidden');},
-  haptic:()=>haptics++,modalIds:['modal'],inGame:()=>false,history:{capture:()=>picks,restore:p=>{picks=p;}}});
+  haptic:()=>haptics++,cancelPress:()=>clearedPresses++,modalIds:['modal'],inGame:()=>false,history:{capture:()=>picks,restore:p=>{picks=p;}}});
  const dispatch=(type,payload)=>{for(const fn of events.get(type)||[]){fn(payload);if(payload.stopped)break;}};
  const touch=(type,x,y,target=globals.get('view-'+active),count=1)=>{
   const t={identifier:1,clientX:x,clientY:y};
@@ -49,7 +49,7 @@ function fixture({overlay=false,reduced=false,stored={},animated=false,pointer=f
  };
  const swipe=(a,b,y=350)=>{touch('touchstart',a,y);touch('touchmove',b,y);touch('touchend',b,y);};
  const pref=(key,value)=>{const target={dataset:{motionPref:key},type:typeof value==='boolean'?'checkbox':'select-one',checked:value,value};dispatch('change',{target});};
- return {motion,root,guides,draft,tiers,nav,undo,redo,touch,swipe,pref,active:()=>active,picks:()=>picks,setPicks:x=>{picks=x;motion.captureDraft();},computes:()=>computes,haptics:()=>haptics,data,dispatch,globals,node,animations,focus:n=>{doc.activeElement=n;},advance:ms=>{now+=ms;}};
+ return {motion,root,guides,draft,tiers,nav,undo,redo,touch,swipe,pref,active:()=>active,picks:()=>picks,setPicks:x=>{picks=x;motion.captureDraft();},computes:()=>computes,haptics:()=>haptics,clearedPresses:()=>clearedPresses,data,dispatch,globals,node,animations,focus:n=>{doc.activeElement=n;},advance:ms=>{now+=ms;}};
 }
 test('finger-tracked preview and cancellation release all temporary styles and never change tab',()=>{
  const f=fixture();f.touch('touchstart',285,350);assert.equal(f.touch('touchmove',135,350).prevented,true);
@@ -136,6 +136,7 @@ test('pointer driver claims the first small horizontal sample and tolerates diag
  f.touch('touchmove',169,357);
  assert.equal(f.guides.style.transform,'translate3d(-11px,0,0)');
  assert.equal(f.draft.classList.contains('motion-preview'),true);
+ assert.equal(f.clearedPresses(),1);
  f.touch('touchcancel',169,357);
  assert.equal(f.guides.style.transform,undefined);
  assert.equal(f.root.classList.contains('motion-paging'),false);

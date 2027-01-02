@@ -24,9 +24,10 @@ function pressGuard() {
     open: () => setOpenedAt(clock.now),
     wait: ms => { clock.now += ms; },
     press: target => on.pointerdown({ target }),
-    clickCounts: target => {
+    cancel: () => on.pointercancel({}),
+    clickCounts: (target, detail=1) => {
       let stopped = false;
-      on.click({ target, preventDefault() {}, stopPropagation() { stopped = true; } });
+      on.click({ target, detail, preventDefault() {}, stopPropagation() { stopped = true; } });
       return !stopped;
     },
   };
@@ -58,4 +59,21 @@ test('a tap on the open picker, a click without a press, and a tap beside a butt
   assert.equal(g.clickCounts(g.at('pick', true)), true);
   g.press(g.at('')); g.wait(50);
   assert.equal(g.clickCounts(g.at('compute')), true);
+});
+
+test('a cancelled finger press cannot block the next Done action', () => {
+  const g=pressGuard();
+  g.press(g.at('hero'));
+  g.cancel();
+  g.open();
+  assert.equal(g.clickCounts(g.at('done',true)),true);
+});
+test('keyboard or programmatic activation is not blocked by a stale touch press', () => {
+  const g=pressGuard();
+  g.press(g.at('hero'));
+  g.open();
+  assert.equal(g.clickCounts(g.at('done',true),0),true);
+  // The genuine second tap opening guard still applies.
+  g.press(g.at('pick',true));
+  assert.equal(g.clickCounts(g.at('pick',true),1),false);
 });

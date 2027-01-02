@@ -5,7 +5,7 @@ async function initApp() {
   Motion.init({
     tabs:TAB_IDS, active:()=>state.activeTab, ready:()=>!!window.appStarted, overlay:()=>IS_OVERLAY_MODE,
     nav:()=>document.querySelector('.app-nav'), navIndex:tab=>TAB_IDS.indexOf(tab),
-    inGame:()=>state.inGameFocus,
+    inGame:()=>state.inGameFocus, cancelPress:()=>resetPickerPressGuard(),
     history:{
       capture:()=>{const d=overlayDraftPicks();delete d.computed;return d;},
       restore:d=>{
