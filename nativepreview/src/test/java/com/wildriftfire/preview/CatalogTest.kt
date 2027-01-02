@@ -50,6 +50,19 @@ class CatalogTest {
         assertEquals(prepared, missing)
     }
 
+    @Test fun liveCatalogRejectsDowngradesAndMalformedData() {
+        assertEquals(catalog.patch, CatalogSync.validate(catalog.raw, catalog).patch)
+        for (change in listOf<(org.json.JSONObject) -> Unit>(
+            { it.put("schemaVersion", "99.0.0") },
+            { it.put("syncedAt", "2001-01-01T00:00:00Z") },
+            { it.put("champions", org.json.JSONArray()) }
+        )) {
+            val json = org.json.JSONObject(catalog.raw)
+            change(json)
+            assertThrows(Exception::class.java) { CatalogSync.validate(json.toString(), catalog) }
+        }
+    }
+
     @Test fun invalidLocalPathsNeverReachAssets() {
         for (path in listOf("../x.png", "/etc/passwd", "https://example.com/x.png", "icons/x.png", "foo..png", "x.html")) {
             assertEquals("", Catalog.safeIcon(path))

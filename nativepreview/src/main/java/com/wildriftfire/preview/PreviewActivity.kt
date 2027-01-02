@@ -45,6 +45,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
@@ -91,16 +95,16 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 
-private val Night = Color(0xFF080F1B)
-private val Panel = Color(0xFF111F31)
-private val PanelLight = Color(0xFF22374A)
-private val Edge = Color(0xFF304A60)
-private val Ink = Color(0xFFF2F6FA)
-private val Muted = Color(0xFF9CB0C3)
-private val Mint = Color(0xFF60E5CE)
-private val Gold = Color(0xFFF3CE83)
-private val Rose = Color(0xFFFF8CA1)
-private val Shape = RoundedCornerShape(20.dp)
+internal val Night = Color(0xFF080F1B)
+internal val Panel = Color(0xFF111F31)
+internal val PanelLight = Color(0xFF22374A)
+internal val Edge = Color(0xFF304A60)
+internal val Ink = Color(0xFFF2F6FA)
+internal val Muted = Color(0xFF9CB0C3)
+internal val Mint = Color(0xFF60E5CE)
+internal val Gold = Color(0xFFF3CE83)
+internal val Rose = Color(0xFFFF8CA1)
+internal val Shape = RoundedCornerShape(20.dp)
 
 class PreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -130,7 +134,7 @@ class PreviewActivity : ComponentActivity() {
                 val catalog by produceState<Result<Catalog>?>(null) {
                     value = withContext(Dispatchers.IO) {
                         runCatching {
-                            assets.open("master_wr_7.3g.json").bufferedReader().use { Catalog.parse(it.readText()) }
+                            CatalogSync.load(this@PreviewActivity)
                         }
                     }
                 }
@@ -161,8 +165,28 @@ private val draftSaver = listSaver<Draft, String>(
 )
 
 @Composable
-private fun Preview(catalog: Catalog) {
-    val pager = rememberPagerState(pageCount = { 3 })
+private fun Preview(initialCatalog: Catalog) {
+    var catalog by remember(initialCatalog) { mutableStateOf(initialCatalog) }
+    val ctx = LocalContext.current
+    val syncScope = rememberCoroutineScope()
+    var syncing by remember { mutableStateOf(false) }
+    var syncStatus by rememberSaveable { mutableStateOf("") }
+    val sync: () -> Unit = {
+        if (!syncing) {
+            syncing = true
+            syncStatus = ""
+            syncScope.launch {
+                try {
+                    val next = CatalogSync.refresh(ctx, catalog)
+                    syncStatus = if (next.raw == catalog.raw) "Latest catalog" else "Updated to patch ${next.patch}"
+                    catalog = next
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { syncStatus = "Sync unavailable · kept saved catalog" }
+                finally { syncing = false }
+            }
+        }
+    }
+    val pager = rememberPagerState(pageCount = { tabNames.size })
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(Draft()) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -191,7 +215,7 @@ private fun Preview(catalog: Catalog) {
                 stiffness = Spring.StiffnessMedium)
         )
         Column(Modifier.fillMaxSize()) {
-            if (!compactHeight) BrandHeader(catalog.patch)
+            if (!compactHeight) BrandHeader(catalog.patch, syncing, syncStatus, sync)
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (wide) NavigationRailContent(pager) { index ->
                     scope.launch { pager.animateScrollToPage(index, animationSpec = navigationSpring()) }
@@ -217,8 +241,12 @@ private fun Preview(catalog: Catalog) {
                             },
                             { team, a, b -> draft = draft.swap(team, a, b)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                            { resetConfirm = true })
+                            { resetConfirm = true }, { id -> draft = draft.pickSelf(id) })
                         2 -> Tiers(catalog) { champ -> detailLane = champ.roles.firstOrNull(); detail = champ.id }
+                        3 -> ItemsPage(catalog)
+                        4 -> RunesPage(catalog)
+                        5 -> StatsPage(catalog) { champ, lane -> detailLane = lane; detail = champ.id }
+                        6 -> PatchPage(catalog, syncing, syncStatus, sync)
                     }
                 }
             }
@@ -278,11 +306,11 @@ private fun Preview(catalog: Catalog) {
 private fun navigationSpring() = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium
 )
-private val tabNames = listOf("Guides", "Draft", "Tiers")
-private val tabIcons = listOf(Icons.Default.List, Icons.Default.Check, Icons.Default.Star)
+private val tabNames = listOf("Guides", "Draft", "Tiers", "Items", "Runes", "Stats", "Patch")
+private val tabIcons = listOf(Icons.Default.List, Icons.Default.Check, Icons.Default.Star, Icons.Default.ShoppingCart, Icons.Default.Favorite, Icons.Default.Info, Icons.Default.DateRange)
 
 @Composable
-private fun BrandHeader(patch: String) {
+private fun BrandHeader(patch: String, syncing: Boolean, syncStatus: String, sync: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp))
@@ -294,9 +322,10 @@ private fun BrandHeader(patch: String) {
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text("WRF COMPANION", color = Gold, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = .6.sp)
-            Text("Patch $patch · Offline preview", color = Muted, fontSize = 11.sp)
+            Text(syncStatus.ifBlank { "Patch $patch · Native preview" }, color = Muted, fontSize = 11.sp, maxLines = 2)
         }
-        Text("5.0 α3", color = Mint, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+        IconButton(onClick = sync, enabled = !syncing) { if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, "Live Sync", tint = Gold) }
+        Text("5.0 α4", color = Mint, fontWeight = FontWeight.Bold, fontSize = 11.sp,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Mint.copy(alpha = .10f))
                 .padding(horizontal = 10.dp, vertical = 7.dp))
     }
@@ -323,7 +352,7 @@ private fun NavigationBarContent(pager: PagerState, navigate: (Int) -> Unit) {
                     .semantics { selected = active }.clickable { navigate(index) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(tabIcons[index], null, Modifier.size(21.dp), tint = tint)
-                    Text(name, color = tint, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                    Text(name, color = tint, fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }
@@ -340,7 +369,7 @@ private fun NavigationRailContent(pager: PagerState, navigate: (Int) -> Unit) {
         tabNames.forEachIndexed { index, name ->
             val active = pager.currentPage == index
             val tint by animateColorAsState(if (active) Mint else Muted, label = "railTint")
-            Column(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(14.dp))
+            Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp))
                 .background(if (active) Mint.copy(alpha = .14f) else Color.Transparent)
                 .semantics { selected = active }.clickable { navigate(index) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -548,7 +577,7 @@ private fun Tiers(catalog: Catalog, onOpen: (Champion) -> Unit) {
 
 @Composable
 private fun DraftScreen(catalog: Catalog, draft: Draft, onLane: (String) -> Unit, onSelf: () -> Unit,
-                        onPicker: (Team, String) -> Unit, onSwap: (Team, String, String) -> Unit, onReset: () -> Unit) {
+                        onPicker: (Team, String) -> Unit, onSwap: (Team, String, String) -> Unit, onReset: () -> Unit, onRecommended: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp && maxWidth > maxHeight
         LazyColumn(Modifier.fillMaxSize().testTag("draftScroll"), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -588,10 +617,7 @@ private fun DraftScreen(catalog: Catalog, draft: Draft, onLane: (String) -> Unit
                 item { TeamPanel(catalog, draft, Team.ENEMY, onPicker, onSwap) }
             }
             item {
-                Surface(color = Panel, shape = Shape) {
-                    Text("Native interaction preview. Counter calculations, Live Sync and the HUD remain in your installed stable WRF.",
-                        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                }
+                DraftAnalysisPanel(catalog, draft, onSelect = { id -> onRecommended(id) })
             }
         }
     }
@@ -844,7 +870,7 @@ private fun PickerGrid(draft: Draft, team: Team?, lane: String, self: Boolean,
 }
 
 @Composable
-private fun LaneSelector(selected: String?, onSelect: (String?) -> Unit, all: Boolean) {
+internal fun LaneSelector(selected: String?, onSelect: (String?) -> Unit, all: Boolean) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val options = (if (all) listOf<String?>(null) else emptyList()) + lanes
         options.forEach { lane ->
@@ -861,7 +887,7 @@ private fun LaneSelector(selected: String?, onSelect: (String?) -> Unit, all: Bo
 }
 
 @Composable
-private fun SearchField(value: String, onValue: (String) -> Unit, placeholder: String, tag: String = "guideSearch") {
+internal fun SearchField(value: String, onValue: (String) -> Unit, placeholder: String, tag: String = "guideSearch") {
     OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth().testTag(tag), singleLine = true,
         placeholder = { Text(placeholder, color = Muted) }, shape = RoundedCornerShape(15.dp),
         leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) },
@@ -869,7 +895,7 @@ private fun SearchField(value: String, onValue: (String) -> Unit, placeholder: S
 }
 
 @Composable
-private fun Section(title: String, tint: Color = Gold, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, tint: Color = Gold, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).border(1.dp, tint.copy(alpha = .38f), Shape).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Black, color = tint)
@@ -878,7 +904,7 @@ private fun Section(title: String, tint: Color = Gold, content: @Composable Colu
 }
 
 @Composable
-private fun ItemStrip(catalog: Catalog, names: List<String>) {
+internal fun ItemStrip(catalog: Catalog, names: List<String>) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         names.take(6).forEach { name -> AssetIcon(catalog.itemIcons[name].orEmpty(), name, Modifier.weight(1f).aspectRatio(1f), 10) }
         repeat((6 - names.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
@@ -886,7 +912,7 @@ private fun ItemStrip(catalog: Catalog, names: List<String>) {
 }
 
 @Composable
-private fun Portrait(champ: Champion, modifier: Modifier, round: Int = 13, decorative: Boolean = false) =
+internal fun Portrait(champ: Champion, modifier: Modifier, round: Int = 13, decorative: Boolean = false) =
     AssetIcon(champ.portrait, champ.name, modifier, round, decorative)
 
 @Composable
@@ -909,7 +935,7 @@ private object BitmapCache {
 }
 
 @Composable
-private fun AssetIcon(file: String, description: String, modifier: Modifier, round: Int, decorative: Boolean = false) {
+internal fun AssetIcon(file: String, description: String, modifier: Modifier, round: Int, decorative: Boolean = false) {
     val context = LocalContext.current.applicationContext
     // Key the state itself so a recycled lazy cell never shows a previous image.
     val bitmap by key(file) {

@@ -10,8 +10,8 @@ android {
         applicationId = "com.wildriftfire.companion.preview"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "5.0.0-alpha.3"
+        versionCode = 4
+        versionName = "5.0.0-alpha.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -38,6 +38,7 @@ tasks.named("preBuild").configure { dependsOn(preparePreviewAssets) }
 
 dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.javascriptengine:javascriptengine:1.0.0")
     implementation("androidx.compose.foundation:foundation:1.6.8")
     implementation("androidx.compose.animation:animation:1.6.8")
     implementation("androidx.compose.material:material-icons-core:1.6.8")
@@ -50,3 +51,26 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.6.8")
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.6.8")
 }
+
+val prepareNativeEngine by tasks.registering {
+    val web = rootProject.layout.projectDirectory.dir("web")
+    val bridge = layout.projectDirectory.file("src/main/engine/bridge.js")
+    val out = layout.buildDirectory.file("generated/nativeEngine/wrf_engine.js")
+    inputs.file(web.file("page.html"))
+    inputs.dir(web.dir("engine"))
+    inputs.file(bridge)
+    outputs.file(out)
+    doLast {
+        val names = Regex("""^\s*/\* @include (engine/[^ ]+\.js) \*/\s*$""", RegexOption.MULTILINE)
+            .findAll(web.file("page.html").asFile.readText()).map { it.groupValues[1] }.toList()
+        require(names.contains("engine/analysis.js") && names.contains("engine/state.js"))
+        out.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText("globalThis.wrfCompute = (function() { 'use strict'; const IS_OVERLAY_MODE = false;\n" +
+                names.joinToString("\n") { web.file(it).asFile.readText() } + "\n" +
+                bridge.asFile.readText() + "\n})();")
+        }
+    }
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/nativeEngine"))
+tasks.named("preBuild").configure { dependsOn(prepareNativeEngine) }

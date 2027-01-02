@@ -71,3 +71,17 @@ The app does not claim these features or simulate recommendations.
 - Exercise 32 dp slow swipes both ways, a 36 dp flick, a 14 dp slow nudge,
   diagonal list scrolling, and a 32 dp landscape swipe into the draft.
   Keep the long-press swap and picker checks. No changes to stable WRF.
+
+## Native feature migration — alpha 4
+- Keep the alpha 3 light swipe behavior and add the remaining four top-level
+  destinations (Items, Runes, Stats, Patch).
+- Package the same stable engine source files as a restricted, non-UI Android
+  JavaScript sandbox. Render its actual counter hero, item, spell and rune
+  output using Compose; manually trigger computation after picking. No
+  executable download. Golden draft parity is checked on Android.
+- Data-only HTTPS Live Sync validates the catalog shape, known schema, time
+  and required references before atomic replacement. The bundled database
+  remains the recovery path. No changes to stable WRF.
+- HUD, custom build editor, full guide details, personalization controls,
+  detailed statistics/history, full draft advice/inventory UI and migration
+  of stable user preferences remain parity work.

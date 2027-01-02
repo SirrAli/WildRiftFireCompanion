@@ -68,6 +68,15 @@ class PreviewGestureTest {
         rule.onNodeWithText("Champion library").assertIsNotDisplayed()
     }
 
+    @Test fun allNativeDestinationsOpen() {
+        rule.waitUntil(20000) { rule.onAllNodesWithTag("nativePager").fetchSemanticsNodes().isNotEmpty() }
+        for ((tab, title) in listOf("Items" to "Items library", "Runes" to "Runes & spells",
+            "Stats" to "Champion stats", "Patch" to "Patch notes", "Guides" to "Champion library")) {
+            rule.onNodeWithText(tab, substring = false).performClick()
+            rule.onNodeWithText(title).assertIsDisplayed()
+        }
+    }
+
     @Test fun holdAndDragSwapsAnAllySlotWithoutNavigating() {
         rule.waitUntil(20000) { rule.onAllNodesWithTag("nativePager").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Draft", substring = false).performClick()

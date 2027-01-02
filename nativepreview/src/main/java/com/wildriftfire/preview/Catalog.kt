@@ -39,7 +39,9 @@ internal data class Catalog(
     val patch: String,
     val statsDate: String,
     val champions: List<Champion>,
-    val itemIcons: Map<String, String>
+    val itemIcons: Map<String, String>,
+    val raw: String,
+    val root: JSONObject
 ) {
     val byId = champions.associateBy { it.id }
 
@@ -81,7 +83,7 @@ internal data class Catalog(
                 val bundled = if (icon?.optString("source") == "ddragon" && id in setOf("3036", "2501")) "ddragon_$id.png" else ""
                 item.getString("name") to local.ifBlank { bundled }
             }
-            return Catalog(root.getString("patch"), root.optString("statsDate"), champions, icons)
+            return Catalog(root.getString("patch"), root.optString("statsDate"), champions, icons, raw, root)
         }
 
         private fun parseGuide(build: JSONObject, fallbackSource: String = ""): BuildGuide {
