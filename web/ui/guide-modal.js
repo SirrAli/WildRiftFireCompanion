@@ -21,6 +21,7 @@ function openGuideModal(champName) {
   clearTimeout(guideModalEl._closeTimer);
   guideModalEl.classList.remove('hidden','modal-backdrop-closing','modal-backdrop-open');
   document.body.style.overflow = 'hidden';
+  if (typeof Motion !== 'undefined') Motion.guideOpen();
   // Instant background refresh of official WildRiftFire Base Build (rate-limited 5m/champ; never touches Custom 1/2/3!)
   if (!IS_OVERLAY_MODE && state.autoSync && c.slug) {
     const lastKey = `wrf_guide_sync_${c.slug}`;
@@ -32,6 +33,7 @@ function openGuideModal(champName) {
 }
 
 function closeGuideModal() {
+  if (typeof Motion !== 'undefined') Motion.guideClose();
   const modal = document.getElementById('guide-modal');
   clearTimeout(modal._closeTimer);
   clearTimeout(modal._quietTimer);

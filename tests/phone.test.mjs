@@ -33,6 +33,49 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             await new Promise(resolve=>setTimeout(resolve,600));
             if(getComputedStyle(splash).display!=='none') throw Error('Splash did not dismiss');
           }
+          if(!location.search) {
+            switchTab('guides');
+            const splashMotion=document.getElementById('app-splash');
+            if(splashMotion) splashMotion.style.display='none';
+            const startView=document.getElementById('view-guides');
+            const motionTab=()=>state.activeTab;
+            const emitTouch=(kind,target,x,y)=>{
+              const t=new Touch({identifier:1,target,clientX:x,clientY:y});
+              const active=kind==='touchend'||kind==='touchcancel'?[]:[t];
+              const ev=new TouchEvent(kind,{touches:active,changedTouches:[t],bubbles:true,cancelable:true});
+              target.dispatchEvent(ev);
+            };
+            const profile=document.querySelector('[data-motion-pref="profile"]');
+            const setProfile=v=>{profile.value=v;profile.dispatchEvent(new Event('change',{bubbles:true}));};
+            setProfile('ultra');
+            emitTouch('touchstart',startView,280,350);
+            emitTouch('touchmove',startView,155,350);
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+              if(!startView.style.transform||!document.getElementById('view-analyzer').classList.contains('motion-preview'))throw Error('missing live paging preview');
+            }
+            emitTouch('touchcancel',startView,155,350);
+            if(motionTab()!=='guides'||startView.style.transform||document.querySelector('.motion-preview'))throw Error('swipe cancel leaked state');
+            setProfile('light');
+            emitTouch('touchstart',startView,280,350);emitTouch('touchmove',startView,275,230);emitTouch('touchend',startView,275,230);
+            if(motionTab()!=='guides')throw Error('vertical scroll navigated');
+            emitTouch('touchstart',startView,280,350);emitTouch('touchmove',startView,90,350);emitTouch('touchend',startView,90,350);
+            if(motionTab()!=='analyzer'||state.lastAnalysis)throw Error('swipe did not open draft without Compute');
+            const draftView=document.getElementById('view-analyzer');
+            state.enemies[0]=CHAMPS_BY_NAME.Garen; renderDraftBoard();
+            if(document.querySelector('[data-motion-history="undo"]').disabled)throw Error('undo unavailable');
+            document.querySelector('[data-motion-history="undo"]').click();
+            if(state.enemies[0]?.name||state.lastAnalysis)throw Error('undo changed Compute state');
+            document.querySelector('[data-motion-history="redo"]').click();
+            if(state.enemies[0]?.name!=='Garen'||state.lastAnalysis)throw Error('redo failed');
+            const swipe=document.querySelector('[data-motion-pref="swipe"]');
+            swipe.checked=false;swipe.dispatchEvent(new Event('change',{bubbles:true}));
+            emitTouch('touchstart',draftView,90,350);emitTouch('touchmove',draftView,280,350);emitTouch('touchend',draftView,280,350);
+            if(motionTab()!=='analyzer')throw Error('disabled swipe still navigated');
+            swipe.checked=true;swipe.dispatchEvent(new Event('change',{bubbles:true}));
+            emitTouch('touchstart',draftView,90,350);emitTouch('touchmove',draftView,280,350);emitTouch('touchend',draftView,280,350);
+            if(motionTab()!=='guides')throw Error('reverse swipe failed');
+            setProfile('ultra');
+          }
           if(!location.search) for (const tab of ['guides','tierlist','items','meta','runes','stats','analyzer']) switchTab(tab);
           localStorage.setItem(PLAYSTYLE_KEY,JSON.stringify({enabled:true,kiting:90}));
           localStorage.setItem('wrf_loadout_modes_v1',JSON.stringify({'Jhin|Duo':'base','Vayne|Dragon':'2','Zeri|Baron':'base'}));

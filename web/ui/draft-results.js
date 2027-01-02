@@ -237,7 +237,7 @@ function stepDraftSection(dir) {
 
 function jumpDraftBoundary(toBottom) {
   if (state.activeTab !== 'analyzer') switchTab('analyzer');
-  try { if (window.AndroidBridge && typeof window.AndroidBridge.haptic === 'function') window.AndroidBridge.haptic('medium'); } catch (_) {}
+  triggerHaptic('medium');
   const sections = getDraftNavSections();
   if (!toBottom) {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -754,6 +754,7 @@ function renderAnalyzerOutput(res, opts = {}) {
     </div>
   `;
   out.classList.remove('hidden', 'tab-animate-in');
+  if(typeof Motion !== 'undefined') Motion.resultChange('draft-build-grid');
   enhanceDraftChoices(out);
   requestAnimationFrame(() => out.classList.add('tab-animate-in'));
   updateDraftQuickNavVisibility();

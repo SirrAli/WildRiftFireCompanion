@@ -2,6 +2,26 @@
 // 11. BOOTSTRAP: LOAD master_wr_7.3g.json & WIRE ALL EVENTS
 // =======================================================================
 async function initApp() {
+  Motion.init({
+    tabs:TAB_IDS, active:()=>state.activeTab, ready:()=>!!window.appStarted, overlay:()=>IS_OVERLAY_MODE,
+    nav:()=>document.querySelector('.app-nav'), navIndex:tab=>TAB_IDS.indexOf(tab),
+    inGame:()=>state.inGameFocus,
+    history:{
+      capture:()=>{const d=overlayDraftPicks();delete d.computed;return d;},
+      restore:d=>{
+        const champ=n=>CHAMPS_BY_NAME[n]||null;
+        state.myRole=d.myRole;state.myChamp=champ(d.myChamp);state.allyPartner=champ(d.ally);
+        state.allyPartnerSpell=d.allySpell;state.enemies=d.enemies.map(champ);
+        state.fedEnemies=new Set(d.fed);state.manualThreats=new Set(d.threats);
+        state.teamAllies=d.teamAllies;state.teamFitNeed=d.teamFitNeed;state.matchHeroLock=null;
+        state.inventory=d.inventory;state.strategyLock=d.strategyLock;
+        state.excludedCounters=new Set(d.excluded);state.poolOnly=d.poolOnly;
+        renderDraftBoard();refreshLiveAnalysisIfOpen();
+      }
+    }, prepare:()=>{}, scroll:tab=>tabScroll[tab]||0,
+    switch:(tab,swiped)=>switchTab(tab,swiped), haptic:()=>triggerHaptic(),
+    modalIds:['app-splash','guide-modal','picker-modal','build-editor-modal','item-modal','link-drawer','choice-picker-modal']
+  });
   try {
     const resp = await fetch('master_wr_7.3g.json', { cache: 'no-store' });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

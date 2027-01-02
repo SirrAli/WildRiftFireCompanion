@@ -1,0 +1,73 @@
+/* Premium motion: compositor-friendly transforms, no continuous list animations. */
+:root {
+  --motion-ease:cubic-bezier(.16,1,.3,1);
+  --motion-gold:#edc681;
+  --motion-accent: #2bd5cb;
+}
+html.motion-paging { overflow-x:clip; }
+.motion-paging main { overflow:clip; }
+.motion-dragging,.motion-preview { animation:none!important; transition:none!important; }
+.motion-preview {
+  position:fixed!important; z-index:35!important; top:var(--preview-top)!important;
+  left:var(--preview-left)!important; width:var(--preview-width)!important;
+  bottom:var(--preview-bottom)!important; overflow:hidden!important;
+  pointer-events:none!important; margin:0!important; contain:layout paint;
+  background:#0b1424;
+}
+.motion-portrait-flight {
+  position:fixed; z-index:1100; object-fit:cover; margin:0;
+  border-radius:16px; border:1px solid var(--motion-gold); pointer-events:none;
+  transform-origin:top left; box-shadow:0 0 20px #e5bd7550;
+}
+html:not([data-motion=light]) body:not(.overlay-compact) button:not([disabled]) { transition:background-color .18s,border-color .18s,box-shadow .18s,transform .18s var(--motion-ease),color .18s; }
+html:not([data-motion=light]) body:not(.overlay-compact) button:not([disabled]):active { transform:scale(.96); }
+html:not([data-motion=light]) body:not(.overlay-compact) input:focus { outline:1px solid var(--motion-accent); outline-offset:2px; }
+body:not(.overlay-compact) #app-header {
+  background:linear-gradient(110deg,#111c2b 0%,#0b1626 45%,#10212c 100%);
+  box-shadow:0 5px 22px #02061180,inset 0 -1px #e6bc6a24;
+}
+body:not(.overlay-compact) .champ-card,body:not(.overlay-compact) .hero-card {
+  background-color:#13223a;
+  box-shadow:0 9px 20px #02061065,inset 0 1px #e4d5b51a;
+}
+html[data-motion-effects=on] body:not(.overlay-compact) .champ-card,
+html[data-motion-effects=on] body:not(.overlay-compact) .hero-card {
+  background-image:radial-gradient(ellipse at 98% 0%,color-mix(in srgb,var(--motion-accent) 12%,transparent),transparent 55%),linear-gradient(155deg,#172841,#0e182d 80%);
+}
+html[data-motion-effects=on] body:not(.overlay-compact) #app-header:after {
+  content:""; position:absolute; bottom:-1px; left:0; right:0; height:1px; pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--motion-gold),var(--motion-accent),transparent);
+}
+.motion-settings { border:1px solid #caa76a55; border-radius:16px; padding:14px; background:linear-gradient(150deg,#1a2a41,#101a2c); color:#e8edf5; display:grid; gap:12px; }
+.motion-settings h3 { font-size:14px; font-weight:900; color:var(--motion-gold); }
+.motion-settings label { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12px; font-weight:650; min-height:34px; }
+.motion-settings select { color:#f4e1b5; background:#0b1526; border:1px solid #ab925d; border-radius:9px; padding:7px 9px; }
+.motion-settings input { width:20px; height:20px; accent-color:var(--motion-accent); }
+.motion-settings small { color:#a9b8ca; font-size:11px; }
+html[data-motion=light] *,html[data-motion=light] *::before,html[data-motion=light] *::after { animation-duration:.001ms!important; animation-delay:0ms!important; transition-duration:.001ms!important; scroll-behavior:auto!important; }
+html[data-motion=balanced] .splash-ring-outer,html[data-motion=balanced] .splash-ring-inner { animation-iteration-count:1; }
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation-duration:.001ms!important;animation-delay:0ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important;}
+}
+
+.motion-paging .nav-glider,.motion-paging .nav-glow {transition:none!important;}
+.motion-paging .tab-enter *,.motion-paging .slot-pop-in {animation:none!important;}
+.motion-history {display:flex; align-items:center; gap:6px; margin-top:5px;}
+.motion-history button {flex:1; padding:7px 8px; font-size:11px; font-weight:750; color:var(--motion-gold); border:1px solid #ba9a6055; border-radius:10px; background:#0d1829;}
+.motion-history button:disabled {opacity:.4;}
+.overlay-compact .motion-history {display:none;}
+html[data-motion-effects=on] body:not(.overlay-compact) .hero-portrait-aura {box-shadow:0 0 24px color-mix(in srgb,var(--motion-accent) 32%,transparent);}
+
+/* One subtle entrance for the crest and premium lighting, never an endless list effect. */
+html[data-motion-effects=on] body:not(.overlay-compact) #app-splash {
+  background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--motion-accent) 20%,#10192c),transparent 48%),radial-gradient(ellipse at 50% 75%,#8c662522,transparent 45%),#080e1b;
+}
+.motion-skeleton {display:grid;gap:10px;padding:12px 0;}
+.motion-skeleton span {height:58px;border-radius:12px;background:linear-gradient(100deg,#19263d 15%,#263a52 48%,#19263d 80%);background-size:220% 100%;animation:motion-skeleton-sweep 1.5s linear infinite;}
+@keyframes motion-skeleton-sweep {from{background-position:100% 0;}to{background-position:-100% 0;}}
+html[data-motion-effects=on] body:not(.overlay-compact) .hero-card:focus-within,
+html[data-motion-effects=on] body:not(.overlay-compact) .champ-card:focus-within {
+  box-shadow:0 8px 22px #02061060,inset 0 1px #e4d5b51a,0 0 0 1px var(--motion-accent);
+}
+
+.motion-settings.hidden {display:none!important;}

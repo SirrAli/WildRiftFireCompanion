@@ -15,7 +15,9 @@ function playTabEnter(tab) {
   view._enterTimer = setTimeout(() => view.classList.remove('tab-enter'), 1500);
 }
 
-function switchTab(tab) {
+function switchTab(tab, swiped = false) {
+  if (!TAB_IDS.includes(tab)) return;
+  if (typeof Motion !== 'undefined') Motion.cancel();
   const prevTab = state.activeTab;
   if (prevTab !== tab) tabScroll[prevTab] = window.scrollY;
   state.activeTab = tab;
@@ -25,10 +27,7 @@ function switchTab(tab) {
     const active = id === tab;
     if (view) {
       view.classList.toggle('hidden', !active);
-      if (active) {
-        view.classList.remove('tab-animate-in');
-        requestAnimationFrame(() => view.classList.add('tab-animate-in'));
-      }
+      view.classList.remove('tab-animate-in');
     }
     if (btn) {
       btn.classList.toggle('is-active', active);
@@ -44,6 +43,8 @@ function switchTab(tab) {
   else if (tab === 'runes') renderRuneTierListTab();
   else if (tab === 'stats') renderStatsTab();
   else if (tab === 'meta') renderMetaTab();
-  playTabEnter(tab);
+  if (!swiped && prevTab !== tab) playTabEnter(tab);
+  if (prevTab !== tab) window.scrollTo(0, tabScroll[tab] || 0);
+  if (typeof Motion !== 'undefined') Motion.tabEnter(tab, prevTab, swiped);
   updateDraftQuickNavVisibility();
 }
