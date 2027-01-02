@@ -17,7 +17,7 @@ function playTabEnter(tab) {
 
 function switchTab(tab, swiped = false) {
   if (!TAB_IDS.includes(tab)) return;
-  if (typeof Motion !== 'undefined') Motion.cancel();
+  if (typeof Motion !== 'undefined') { Motion.cancel(); Motion.clearWarm(); }
   const prevTab = state.activeTab;
   if (prevTab !== tab) tabScroll[prevTab] = window.scrollY;
   state.activeTab = tab;

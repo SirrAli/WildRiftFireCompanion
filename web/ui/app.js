@@ -1805,4 +1805,5 @@ async function initApp() {
   });
 
   window.appStarted = true;
+  Motion.warmPages();
 }

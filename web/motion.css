@@ -4,16 +4,24 @@
   --motion-gold:#edc681;
   --motion-accent: #2bd5cb;
 }
-html.motion-paging { overflow-x:clip; }
-.motion-paging main { overflow-x:clip; }
-.motion-dragging,.motion-preview { animation:none!important; transition:none!important; }
-.motion-preview {
+html.motion-paging { overflow-x:clip; overflow-anchor:none; }
+.motion-paging main { overflow-x:clip; overflow-anchor:none; }
+.motion-dragging,.motion-preview,.motion-standby { animation:none!important; transition:none!important; }
+.motion-dragging,.motion-preview,.motion-standby {
   position:fixed!important; z-index:35!important; top:var(--preview-top)!important;
   left:var(--preview-left)!important; width:var(--preview-width)!important;
   bottom:var(--preview-bottom)!important; overflow:hidden!important;
-  pointer-events:none!important; margin:0!important; contain:layout paint;
-  background:#0b1424;
+  margin:0!important; contain:layout paint;
+  background:transparent;
 }
+.motion-dragging {z-index:34!important;}
+.motion-preview,.motion-standby {pointer-events:none!important;}
+.motion-standby {display:block!important;visibility:hidden!important;}
+/* No horizontal platform pan on the main reading surface. The nearest nested
+   overflow container can still own its own horizontal pan. */
+html[data-motion-swipe=on] body:not(.overlay-compact) main {touch-action:pan-y pinch-zoom;}
+html[data-motion-swipe=on] body:not(.overlay-compact) main :is(.overflow-x-auto,.overflow-x-scroll,.overflow-auto,.overflow-scroll,[data-motion-scroll]) {touch-action:pan-x pan-y pinch-zoom;}
+
 .motion-portrait-flight {
   position:fixed; z-index:1100; object-fit:cover; margin:0;
   border-radius:16px; border:1px solid var(--motion-gold); pointer-events:none;
@@ -86,8 +94,7 @@ body:not(.overlay-compact) main #tier-list-body img {
   -webkit-user-drag:none; -webkit-touch-callout:none;
 }
 
-/* Browser owns vertical scrolling and pinch zoom; the pager owns horizontal card gestures.
-   Do not apply this to whole sections: their nested carousels and drag surfaces are independent. */
+/* Card surfaces retain vertical scrolling and pinch zoom. */
 html[data-motion-swipe=on] body:not(.overlay-compact) main .champ-card,
 html[data-motion-swipe=on] body:not(.overlay-compact) main .hero-card,
 html[data-motion-swipe=on] body:not(.overlay-compact) main .tier-cells > button,

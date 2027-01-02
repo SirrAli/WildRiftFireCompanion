@@ -40,9 +40,8 @@ test('Phone layout • all tabs, draft, two builds, input validation and overlay
             const startView=document.getElementById('view-guides');
             const motionTab=()=>state.activeTab;
             const emitTouch=(kind,target,x,y)=>{
-              const t=new Touch({identifier:1,target,clientX:x,clientY:y});
-              const active=kind==='touchend'||kind==='touchcancel'?[]:[t];
-              const ev=new TouchEvent(kind,{touches:active,changedTouches:[t],bubbles:true,cancelable:true});
+              const type={touchstart:'pointerdown',touchmove:'pointermove',touchend:'pointerup',touchcancel:'pointercancel'}[kind];
+              const ev=new PointerEvent(type,{pointerId:1,pointerType:'touch',isPrimary:true,clientX:x,clientY:y,bubbles:true,cancelable:true});
               target.dispatchEvent(ev);
             };
             const profile=document.querySelector('[data-motion-pref="profile"]');
