@@ -49,7 +49,7 @@ class PreviewGestureTest {
         dragFromCenter(-32)
         rule.onNodeWithText("Draft arena").assertIsDisplayed()
         dragFromCenter(-32)
-        rule.onNodeWithText("Tier list").assertIsDisplayed()
+        rule.onNode(hasText("Tier list",substring=false) and hasAnyAncestor(hasTestTag("tiersPage"))).assertIsDisplayed()
         dragFromCenter(32)
         rule.onNodeWithText("Draft arena").assertIsDisplayed()
         dragFromCenter(32)
@@ -166,13 +166,14 @@ class PreviewGestureTest {
     @Test fun switchTeamsWithoutClosingAndKeepSelections() {
         rule.waitUntil(20000) { rule.onAllNodesWithText("Champion library").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Draft", substring = false).performClick()
+        rule.onNodeWithTag("draftScroll").performScrollToNode(hasContentDescription("ally Baron empty"))
         rule.onNodeWithContentDescription("ally Baron empty").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("pickerSearch").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("pickerSearch").performTextInput("Aatrox")
+        rule.onNodeWithTag("pickerSearch").performTextReplacement("Aatrox")
         rule.onNodeWithTag("pick-aatrox").performClick()
         rule.onNodeWithText("Enemy Team", substring = false).performClick()
         rule.onNodeWithTag("pickerSearch").performTextClearance()
-        rule.onNodeWithTag("pickerSearch").performTextInput("Garen")
+        rule.onNodeWithTag("pickerSearch").performTextReplacement("Garen")
         rule.onNodeWithTag("pick-garen").performClick()
         rule.onNodeWithText("Ally Team", substring = false).performClick()
         rule.onNodeWithText("1/4 selected").assertIsDisplayed()

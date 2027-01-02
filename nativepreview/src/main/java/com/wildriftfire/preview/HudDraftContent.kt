@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,6 +15,10 @@ import kotlinx.coroutines.withContext
 /** The same native draft/picker used by the activity, not a second engine or HTML view. */
 @Composable
 internal fun HudDraftContent() {
+    Box(Modifier.fillMaxSize().testTag("hudDraftRoot")) { HudDraftBody() }
+}
+@Composable
+private fun HudDraftBody() {
     val context = LocalContext.current
     val session by remember(context) { NativeDraftStore.observe(context) }.collectAsState()
     val draft = session.draft
