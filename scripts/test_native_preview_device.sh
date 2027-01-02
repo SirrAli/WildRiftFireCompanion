@@ -32,6 +32,9 @@ pid=$!
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then tail -100 "$log" || true; adb devices || true; fi
+  mkdir -p nativepreview/build/device-qa
+  adb pull /data/local/tmp/wrf-hud.png nativepreview/build/device-qa/hud.png >/dev/null 2>&1 || true
+  adb pull /data/local/tmp/wrf-hud.xml nativepreview/build/device-qa/hud.xml >/dev/null 2>&1 || true
   adb emu kill >/dev/null 2>&1 || true
   kill "$pid" 2>/dev/null || true
   exit "$status"

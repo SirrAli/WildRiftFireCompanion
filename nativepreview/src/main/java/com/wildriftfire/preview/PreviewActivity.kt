@@ -573,7 +573,7 @@ private fun Tiers(catalog: Catalog, onOpen: (Champion) -> Unit) {
             Column {
                 Text("Tier list", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Ink)
                 Text("Patch ${catalog.patch} · Bundled rankings", color = Muted, fontSize = 12.sp)
-                SearchField(query,{query=it},"Search tier list")
+                SearchField(query,{query=it},"Search tiers")
                 LaneSelector(lane, { lane = it }, true)
             }
         }

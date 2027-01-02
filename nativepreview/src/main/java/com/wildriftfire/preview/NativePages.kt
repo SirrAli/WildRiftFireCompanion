@@ -491,6 +491,14 @@ private fun PurchaseTracker(catalog: Catalog, session: DraftSession, data: JSONO
     var query by rememberSaveable { mutableStateOf("") }
     Text("Purchase plan", color = Gold, fontWeight = FontWeight.Bold)
     val info = result?.getOrNull()
+    LaunchedEffect(info,owned) {
+        if(info != null) {
+            val normalized = info.optJSONArray("owned").texts()
+            if(normalized != owned) NativeDraftStore.setOptions(context) { current ->
+                if(current.owned == owned) current.copy(owned=normalized) else current
+            }
+        }
+    }
     if (info != null) {
         Text("Next · ${if (info.isNull("next")) "—" else info.optString("next")}", color = Mint, fontWeight = FontWeight.Bold)
         Text("${info.optInt("free")} free item slots", color = Muted, fontSize = 12.sp)
@@ -498,7 +506,7 @@ private fun PurchaseTracker(catalog: Catalog, session: DraftSession, data: JSONO
         info.optJSONArray("offPlan").texts().takeIf { it.isNotEmpty() }?.let { Text("Off plan: ${it.joinToString()}", color = Gold) }
         val candidates = info.optJSONArray("desired").texts()
         candidates.filter { it !in owned }.forEach { name ->
-            TextButton(enabled = owned.size < 5, onClick = { NativeDraftStore.setOptions(context) { it.copy(owned = (it.owned + name).distinct().take(5)) } }) { Text("Bought · $name") }
+            TextButton(enabled = info.optInt("free") > 0 && owned.size < 5, onClick = { NativeDraftStore.setOptions(context) { it.copy(owned = (it.owned + name).distinct().take(5)) } }) { Text("Bought · $name") }
         }
     } else if (result?.isFailure == true) Text("Purchase plan unavailable · retry Compute", color = Rose)
     else Text("Updating purchase plan…", color = Muted, fontSize = 12.sp)

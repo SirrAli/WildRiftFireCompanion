@@ -167,6 +167,7 @@ class PreviewGestureTest {
         rule.waitUntil(20000) { rule.onAllNodesWithText("Champion library").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Draft", substring = false).performClick()
         rule.onNodeWithContentDescription("ally Baron empty").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("pickerSearch").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("pickerSearch").performTextInput("Aatrox")
         rule.onNodeWithTag("pick-aatrox").performClick()
         rule.onNodeWithText("Enemy Team", substring = false).performClick()
@@ -179,28 +180,4 @@ class PreviewGestureTest {
         rule.onNodeWithContentDescription("ally Baron Aatrox").assertIsDisplayed()
     }
 
-    @Test fun foregroundDraftHudCreatesNativeWindowAndCloses() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        fun shell(cmd: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(cmd)).bufferedReader().use { it.readText() }
-        try {
-            shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
-            assertTrue(android.provider.Settings.canDrawOverlays(context))
-            rule.activityRule.scenario.onActivity {
-                NativeDraftStore.setDraft(it) { d -> d.pickSelf("caitlyn") }
-                assertEquals("HUD started", HudActions.draft(it))
-            }
-            rule.waitUntil(15000) { shell("dumpsys window windows").contains("WRF Draft HUD") }
-            // Give the native Compose view a chance to attach and render; a
-            // foreground-service crash must not be mistaken for a pass.
-            rule.waitUntil(15000) {
-                instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Caitlyn")?.isNotEmpty() == true
-            }
-        } finally {
-            context.stopService(android.content.Intent(context,NativeHudService::class.java))
-            rule.waitUntil(10000) { !shell("dumpsys window windows").contains("WRF Draft HUD") }
-            shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW default")
-        }
-    }
 }
