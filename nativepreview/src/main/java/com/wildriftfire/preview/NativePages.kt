@@ -175,6 +175,13 @@ internal fun DraftAnalysisPanel(catalog: Catalog, draft: Draft, onSelect: (Strin
                     }
                 }
             }
+            if (draft.self != null) {
+                val picked = catalog.byId[draft.self]
+                if (picked != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (id in listOf("1","2","3")) if (NativePreferences.record(context, picked.name, draft.ownLane, id) != null)
+                        FilterChip(selected = mode == id, onClick = { mode = id }, label = { Text("Custom $id") })
+                }
+            }
             if (draft.enemies.isNotEmpty()) {
                 Text("Fed enemies", color = Muted, fontSize = 12.sp)
                 draft.enemies.values.forEach { id ->
@@ -213,6 +220,14 @@ internal fun DraftAnalysisPanel(catalog: Catalog, draft: Draft, onSelect: (Strin
 @Composable
 private fun CounterResult(catalog: Catalog, data: JSONObject, onSelect: (String) -> Unit) {
     if (data.isNull("id")) { Text(data.optString("unavailableReason"), color = Muted); return }
+    val context = LocalContext.current
+    var hudStatus by remember { mutableStateOf("") }
+    Button(onClick = {
+        hudStatus = HudActions.pin(context, data.optString("name") + " · Counter",
+            listOf(data.optString("boot")) + data.optJSONArray("items").rows().map { it.optString("item") } + data.optString("upgrade"),
+            data.optJSONArray("runes").texts(), data.optJSONArray("spellDetails").rows().map { it.optString("name") })
+    }, modifier = Modifier.fillMaxWidth()) { Text("Pin Counter HUD") }
+    if (hudStatus.isNotBlank()) Text(hudStatus, color = Muted, fontSize = 12.sp)
     Text("Recommended · ${data.optString("name")}", fontWeight = FontWeight.Black, color = Gold, fontSize = 18.sp, modifier = Modifier.testTag("counterResult"))
     Text("Build · ${data.optString("mode")} · ${data.optJSONObject("confidence")?.optString("basis").orEmpty()}", color = Muted, fontSize = 12.sp)
     data.optJSONArray("threats").texts().takeIf { it.isNotEmpty() }?.let { Text("Threats · ${it.joinToString()}", color = Rose) }

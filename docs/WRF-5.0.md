@@ -82,6 +82,10 @@ The app does not claim these features or simulate recommendations.
 - Data-only HTTPS Live Sync validates the catalog shape, known schema, time
   and required references before atomic replacement. The bundled database
   remains the recovery path. No changes to stable WRF.
-- HUD, custom build editor, full guide details, personalization controls,
-  detailed statistics/history, full draft advice/inventory UI and migration
-  of stable user preferences remain parity work.
+- Native pinned reference HUD with explicit overlay permission, foreground
+  notification, drag, minimize and close; Play launches an installed Wild Rift
+  package. Guide loadout choices, local custom build slots validated by the
+  existing engine, ADC controls and favorite filters preserve offline usage.
+- Full in-game interactive draft HUD, detailed ability/matchup and stats
+  history views, advanced draft advice/inventory UI, automatic update
+  scheduling, and migration of stable preferences remain parity work.

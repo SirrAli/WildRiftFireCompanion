@@ -23,11 +23,15 @@ internal object NativeEngine {
 
     suspend fun analyze(context: Context, rawCatalog: String, draft: Draft, mode: String = "base",
                         fed: Set<String> = emptySet(), threats: Set<String> = emptySet()): JSONObject =
+        execute(context, rawCatalog, request(draft, mode, fed, threats))
+
+    suspend fun execute(context: Context, rawCatalog: String, input: JSONObject): JSONObject =
         lock.withLock {
             withContext(Dispatchers.IO) {
                 check(JavaScriptSandbox.isSupported()) { "JavaScript sandbox unavailable. Update Android System WebView." }
                 val connection = JavaScriptSandbox.createConnectedInstanceAsync(context.applicationContext)
-                connection.get(30, TimeUnit.SECONDS).use { sandbox ->
+                val sandboxInstance = try { connection.get(30, TimeUnit.SECONDS) } catch (e: Exception) { connection.cancel(true); throw e }
+                sandboxInstance.use { sandbox ->
                     sandbox.createIsolate().use { isolate ->
                         fun eval(script: String): String = isolate.evaluateJavaScriptAsync(script).get(30, TimeUnit.SECONDS)
                         // Avoid Binder limits; inputs remain quoted data, never code. Only the APK's
@@ -46,7 +50,9 @@ internal object NativeEngine {
                         stage("wrfSource", source)
                         eval("(0,eval)(globalThis.wrfSource.join('')); delete globalThis.wrfSource; ''")
                         stage("wrfData", rawCatalog)
-                        val q = JSONObject.quote(request(draft, mode, fed, threats).toString())
+                        input.put("customBuilds", NativePreferences.customBuilds(context))
+                        input.put("profile", NativePreferences.profile(context))
+                        val q = JSONObject.quote(input.toString())
                         JSONObject(eval("globalThis.wrfCompute(globalThis.wrfData.join(''), $q)"))
                     }
                 }

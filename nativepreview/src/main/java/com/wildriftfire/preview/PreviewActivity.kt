@@ -311,7 +311,9 @@ private val tabIcons = listOf(Icons.Default.List, Icons.Default.Check, Icons.Def
 
 @Composable
 private fun BrandHeader(patch: String, syncing: Boolean, syncStatus: String, sync: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+    val context = LocalContext.current
+    var playStatus by rememberSaveable { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF28585A), Night)))
@@ -322,8 +324,9 @@ private fun BrandHeader(patch: String, syncing: Boolean, syncStatus: String, syn
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text("WRF COMPANION", color = Gold, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = .6.sp)
-            Text(syncStatus.ifBlank { "Patch $patch · Native preview" }, color = Muted, fontSize = 11.sp, maxLines = 2)
+            Text(playStatus.ifBlank { syncStatus.ifBlank { "Patch $patch · Native preview" } }, color = Muted, fontSize = 11.sp, maxLines = 2)
         }
+        TextButton(onClick = { playStatus = if (HudActions.play(context)) "" else "Wild Rift not installed" }) { Text("Play", color = Mint) }
         IconButton(onClick = sync, enabled = !syncing) { if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, "Live Sync", tint = Gold) }
         Text("5.0 α4", color = Mint, fontWeight = FontWeight.Bold, fontSize = 11.sp,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Mint.copy(alpha = .10f))
@@ -381,7 +384,7 @@ private fun NavigationRailContent(pager: PagerState, navigate: (Int) -> Unit) {
 }
 
 @Composable
-private fun FullScreenPanel(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun FullScreenPanel(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         // A full-screen native dialog preserves the underlying pager and scroll position.
         var shown by remember { mutableStateOf(false) }
@@ -395,7 +398,13 @@ private fun FullScreenPanel(onDismiss: () -> Unit, content: @Composable () -> Un
 @Composable
 private fun Guides(catalog: Catalog, query: String, lane: String?, onQuery: (String) -> Unit,
                    onLane: (String?) -> Unit, onOpen: (Champion) -> Unit) {
-    val champions = remember(catalog, query, lane) { catalog.search(query, lane) }
+    val context = LocalContext.current
+    var favorites by remember { mutableStateOf(NativePreferences.favorites(context)) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var verifiedOnly by rememberSaveable { mutableStateOf(false) }
+    val champions = remember(catalog, query, lane, favorites, favoritesOnly, verifiedOnly) {
+        catalog.search(query, lane).filter { (!favoritesOnly || it.id in favorites) && (!verifiedOnly || it.verified) }
+    }
     val scroll = rememberLazyGridState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= 620.dp) 2 else 1
@@ -409,20 +418,27 @@ private fun Guides(catalog: Catalog, query: String, lane: String?, onQuery: (Str
                     Spacer(Modifier.height(8.dp))
                     SearchField(query, onQuery, "Search champions")
                     LaneSelector(lane, onLane, true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text("Favorites (${favorites.size})") })
+                        FilterChip(selected = verifiedOnly, onClick = { verifiedOnly = !verifiedOnly }, label = { Text("Verified only") })
+                    }
                 }
             }
             if (champions.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("No matching champions", Modifier.padding(18.dp), color = Muted)
             }
             items(champions, key = { it.id }) { champion ->
-                ChampionCard(catalog, champion, lane, onOpen = { onOpen(champion) })
+                ChampionCard(catalog, champion, lane, champion.id in favorites, {
+                    favorites = if (champion.id in favorites) favorites - champion.id else favorites + champion.id
+                    NativePreferences.favorites(context, favorites)
+                }, onOpen = { onOpen(champion) })
             }
         }
     }
 }
 
 @Composable
-private fun ChampionCard(catalog: Catalog, champion: Champion, lane: String?, onOpen: () -> Unit) {
+private fun ChampionCard(catalog: Catalog, champion: Champion, lane: String?, favorite: Boolean, toggleFavorite: () -> Unit, onOpen: () -> Unit) {
     val role = lane ?: champion.roles.firstOrNull()
     val guide = champion.guide(role)
     val interaction = remember { MutableInteractionSource() }
@@ -471,6 +487,9 @@ private fun ChampionCard(catalog: Catalog, champion: Champion, lane: String?, on
                     Spacer(Modifier.width(5.dp))
                 }
                 Text(keystone, color = Mint, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                IconButton(onClick = toggleFavorite, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Star, if (favorite) "Remove favorite" else "Add favorite", tint = if (favorite) Gold else Muted)
+                }
                 Text("Open guide", fontWeight = FontWeight.Bold, color = Gold, fontSize = 12.sp)
                 Icon(Icons.Default.KeyboardArrowRight, null, Modifier.size(19.dp), tint = Gold)
             }
@@ -506,6 +525,9 @@ private fun GuideDetail(catalog: Catalog, champion: Champion, lane: String?, onL
         item(span = { GridItemSpan(maxLineSpan) }) { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             champion.roles.forEach { role -> FilterChip(selected = role == lane, onClick = { onLane(role) }, label = { Text(role) }) }
         } }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            LoadoutPanel(catalog, champion, lane ?: champion.roles.first(), guide)
+        }
         item {
             Section("Base build") {
                 guide.items.forEach { name ->
